@@ -119,11 +119,11 @@
     if (ns !== s) { S.jouer("page"); sauter(ns); } else majOnglets();
     return true;
   };
-  K.ajouterIntercalaire = function (titreI, sansRenommer) { // nouvel intercalaire : la page de droite et la suite de sa section y passent
+  K.ajouterIntercalaire = function (titreI, sansRenommer, dePage) { // nouvel intercalaire : la page de droite et la suite de sa section y passent
     if (!ouvert || anime || !k) return null;
     poserTout();
     if (!Array.isArray(k.intercalaires)) k.intercalaires = [];
-    const v = pages(), i0 = Math.min(v.length - 1, double ? 2 * s : s), pg = v[i0];
+    const v = pages(), i0 = Math.min(v.length - 1, double ? 2 * s : s), pg = v.includes(dePage) ? dePage : v[i0];
     const ancien = pg ? pg.inter || null : null;
     const it = { id: U.id("i"), titre: String(titreI || "").trim().slice(0, 60) || "Intercalaire " + (k.intercalaires.length + 1) };
     const pos = ancien ? k.intercalaires.findIndex((x) => x.id === ancien) + 1 : 0;
@@ -150,6 +150,22 @@
   }
   K.renommerIntercalaire = (iid, t) => { const it = inters().find((x) => x.id === iid); if (!it || !t) return false; it.titre = String(t).slice(0, 60); ongl.__sig = ""; majOnglets(); P.sauver(k); return true; };
   K.onglets = () => (ongl.hidden ? [] : [...ongl.querySelectorAll("button[data-inter]")].map((b) => ({ id: b.dataset.inter, titre: b.textContent, courant: b.classList.contains("courant"), rect: b.getBoundingClientRect().toJSON() })));
+  // branchements de js/intercalaires.js (menu d'un onglet, ranger une page) : changer la liste puis tout remettre en ordre
+  K.intercalaires = () => inters().map((i) => ({ id: i.id, titre: i.titre }));
+  K.pageVue = (i) => (k ? pages()[i] || null : null);
+  K.changerInter = function (fn) {
+    if (!ouvert || anime || !k) return false;
+    poserTout(); if (!Array.isArray(k.intercalaires)) k.intercalaires = [];
+    const vue = pages(), cour = vue[Math.min(vue.length - 1, double ? 2 * s : s)];
+    if (fn(k, k.intercalaires) === false) return false;
+    regrouper(); touche(); ongl.__sig = "";
+    const i = cour ? pages().indexOf(cour) : -1; if (i >= 0) s = double ? Math.ceil(i / 2) : i;   // on reste sur la même page
+    s = U.borne(s, 0, maxS());
+    if (!fouille.hidden) construire(); else majStatiques();
+    B.majClasseur(kv); P.sauver(k); S.jouer("feuille");
+    return true;
+  };
+  K.renommerOnglet = (iid) => renommerOnglet(iid);
   ongl.addEventListener("pointerdown", (e) => e.stopPropagation());
   ongl.addEventListener("click", (e) => { const b = e.target.closest("button[data-inter]"); if (!b) return; e.stopPropagation(); if (b.dataset.inter === "+") K.ajouterIntercalaire(); else K.intercalaire(b.dataset.inter); });
   ongl.addEventListener("dblclick", (e) => { const b = e.target.closest("button[data-inter]"); if (b && b.dataset.inter !== "+") { e.stopPropagation(); renommerOnglet(b.dataset.inter); } });
@@ -293,7 +309,7 @@
     const plus = U.el("button", "plus", e); plus.title = "Options de la page"; plus.setAttribute("aria-label", "Options de la page"); plus.setAttribute("aria-haspopup", "menu");
     plus.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>`;
     const menu = U.el("div", "menu-page", e); menu.setAttribute("role", "menu");
-    for (const [quoi, nom, aide, ic] of [["sortir", "Sortir", "Sortir sur le bureau", IC_P.sortir], ["jeter", "Jeter", "Jeter à la corbeille (Suppr)", IC_P.jeter], ["ranger", "Ranger, trier", "Ranger et trier les pages (Espace)", IC_R],
+    for (const [quoi, nom, aide, ic] of [["sortir", "Sortir", "Sortir sur le bureau", IC_P.sortir], ["jeter", "Jeter", "Jeter à la corbeille (Suppr)", IC_P.jeter], ["ranger", "Ranger, trier", "Ranger et trier les pages (Espace)", IC_R], ["inter", "Intercalaire…", "Mettre cette page dans un intercalaire", "M5 4h11v16H5z M16 7h4v5h-4"],
       ["partition", "Lire comme partition", "Photo de partition : en faire une page Partition jouable, à la même place", IC_PART]]) {
       const b = U.el("button", "", menu); b.dataset.quoi = quoi; b.title = aide; b.setAttribute("aria-label", aide); b.setAttribute("role", "menuitem");
       b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ic}"/></svg>`;
@@ -306,7 +322,7 @@
       choix = c;
       if (b === plus) { const o = !x.ouvert; fermerMenus(); x.ouvert = o; e.classList.toggle("ouvert", o); S.jouer("pose", 0.35); return; }
       fermerMenus();
-      if (b.dataset.quoi === "jeter") K.jeterPage(x.i); else if (b.dataset.quoi === "sortir") K.sortirPage(x.i); else if (b.dataset.quoi === "partition") K.lirePartition(x.i); else K.fouiller();
+      if (b.dataset.quoi === "jeter") K.jeterPage(x.i); else if (b.dataset.quoi === "sortir") K.sortirPage(x.i); else if (b.dataset.quoi === "partition") K.lirePartition(x.i); else if (b.dataset.quoi === "inter") C.intercalaires.menuPage(x.i, plus); else K.fouiller();
     });
     e.addEventListener("pointerenter", () => choisir(c));
     return x;
