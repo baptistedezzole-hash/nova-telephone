@@ -114,6 +114,7 @@
     trG.style.width = U.borne(lo * 1.3, 0, 10).toFixed(1) + "px"; trD.style.width = U.borne((nF() - hi) * 1.3, 0, 10).toFixed(1) + "px";
     const n = nb();
     conseil.hidden = n > 0;
+    if (!n) conseil.textContent = enDevoirs() ? "Aucun devoir. Touche + pour en ajouter un." : "Classeur vide. Touche + pour ajouter une page.";
     if (!n) compte.textContent = enDevoirs() ? "aucun devoir" : "vide";
     else if (!double) compte.textContent = (s + 1) + " / " + n;
     else { const a = 2 * s, b = Math.min(n, 2 * s + 1); compte.textContent = (a < 1 ? "1" : b > a ? a + " – " + b : String(a)) + " / " + n; }
