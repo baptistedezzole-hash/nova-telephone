@@ -643,7 +643,7 @@ body.etroit .msg { font-size: 13.5px; }
 #classeur .nav-livre small { flex: none; font-size: 13px; white-space: nowrap; }
 #classeur.livre-ouvert .compte { display: none; }
 #classeur.simple .nav-livre { margin: 0 4px; gap: 5px; }
-#classeur.simple .nav-livre .num { width: 52px; }
+#classeur.simple .nav-livre .num { width: 60px; padding: 0 2px; }
 #coffret { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(16, 9, 4, 0.7); opacity: 0; transition: opacity 0.22s; }
 #coffret.la { opacity: 1; }
 #coffret .carte { width: min(640px, calc(100vw - 28px)); padding: 22px 26px 18px; border-radius: 18px; color: #3a2a1c; background: linear-gradient(#fcf7ea, #f1e7d1);
@@ -668,3 +668,4 @@ body.etroit .msg { font-size: 13.5px; }
 #coffret .bas .ok { margin-left: auto; padding: 10px 24px; border-radius: 22px; font-weight: 600; background: #5a3a22; color: #fff3dc; }
 body.etroit #coffret .carte { padding: 18px 14px 14px; }
 body.etroit #coffret .tome { width: 128px; height: 172px; }
+#classeur.livre-ouvert .anneaux { display: none; }
