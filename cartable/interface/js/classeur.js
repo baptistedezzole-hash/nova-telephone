@@ -379,8 +379,9 @@
   function suivreArr(e) {
     const a = arr; if (!a || a.vue || a.retour) return;
     a.px = e.clientX; a.py = e.clientY; a.vit.noter(a.px, a.py);
-    const hors = a.py < by - 10 || a.py > by + ph + 24 || a.px < (double ? bx : bx + pw) - 24 || a.px > bx + 2 * pw + 24;
-    if (hors || Math.hypot(a.px - a.x0, a.py - a.y0) > (double ? Math.min(0.22 * ph, 170) : 110)) arracher(e);
+    // 30/11 : seule la distance vers le HAUT ou le BAS compte ; partir de côté ne détache jamais
+    const dy = Math.abs(a.py - a.y0), hors = a.py < by - 10 || a.py > by + ph + 24;
+    if (dy > Math.max(150, 0.32 * ph) || (hors && dy > 110)) arracher(e);
   }
   // elle sort du classeur : le classeur se referme vite, et le bureau prend la page sous le doigt (inertie, corbeille, autre classeur)
   function arracher(e) {
@@ -703,7 +704,7 @@
     p.i = p.dehors || vols.length ? -1 : indexVu(cote);
     if (p.i >= 0) {
       choisir(cote);
-      p.long = setTimeout(() => { if (ptr === p && !p.bouge && !p.f && ouvert && !anime && saisirPage(p.i, p.x0, p.y0)) p.pris = true; }, 380);   // appui long : la page se décolle
+      p.long = setTimeout(() => { if (ptr === p && !p.bouge && !p.f && ouvert && !anime && saisirPage(p.i, p.x0, p.y0)) p.pris = p.arme = true; }, 650);   // appui long sans bouger : la page se soulève (puis la tirer vers le haut ou le bas la détache)
     }
   });
   scene.addEventListener("pointermove", (e) => { if (!ptr && !arr && ouvert && double && e.pointerType === "mouse") choisir(e.clientX < bx + pw ? 0 : 1); });
@@ -711,13 +712,18 @@
     if (!ptr || e.pointerId !== ptr.id) return;
     const x = e.clientX, dos = bx + pw;
     ptr.vit.noter(x, e.clientY);
+    const ax = Math.abs(x - ptr.x0), ay = Math.abs(e.clientY - ptr.y0);
+    if (ptr.arme) {                                           // page soulevée par l'appui long : la direction franche décide
+      if (Math.hypot(ax, ay) < 16) return;
+      ptr.arme = false; ptr.bouge = true;
+      if (ay < 2 * ax) { ptr.pris = false; document.body.classList.remove("porte", "corb-haut"); finFantome(); }   // de côté ou en diagonale : on tourne
+    }
     if (ptr.pris) { ptr.bouge = true; return suivreArr(e); }
-    if (!ptr.bouge) {
-      if (Math.hypot(x - ptr.x0, e.clientY - ptr.y0) < 6) return;
-      ptr.bouge = true; clearTimeout(ptr.long);
-      if (ptr.dehors) return;
-      // tirée vers le haut ou le bas : on l'attrape pour la sortir (de côté : on tourne la page, comme avant)
-      if (ptr.i >= 0 && Math.abs(e.clientY - ptr.y0) > 1.4 * Math.abs(x - ptr.x0) && saisirPage(ptr.i, ptr.x0, ptr.y0)) { ptr.pris = true; return suivreArr(e); }
+    if (!ptr.bouge && Math.hypot(ax, ay) >= 6) { ptr.bouge = true; clearTimeout(ptr.long); }
+    // 30/11 : sans appui long, un geste ne détache JAMAIS la page ; dès qu'il part de côté, il la tourne
+    if (!ptr.f && !ptr.essai) {
+      if (ptr.dehors || !ptr.bouge || ax < 6) return;
+      ptr.essai = true;
       const avant = double ? ptr.x0 > dos : x < ptr.x0;
       if (avant ? s < maxS() : s > 0) {
         const f = prendre(avant ? s : s - 1, avant ? 0 : 1);

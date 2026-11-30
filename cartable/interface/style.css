@@ -504,3 +504,90 @@ body.etroit .msg { font-size: 13.5px; }
 #classeur .onglets.simple .onglet.courant { transform: translateY(0); }
 #classeur .onglets.simple .onglet.plus { width: 34px; min-width: 34px; border: 1.5px dashed rgba(240, 182, 90, 0.7); border-bottom: none; background: rgba(38, 24, 14, 0.78); }
 #classeur .onglets.simple .renomme { height: 32px; border-radius: 10px 10px 0 0; }
+
+/* 30/11 la page vidéo d'un classeur (Compo à l'image) : le lecteur vient sur la page ; Vidéo · Avec la partition · Avec la musique ; commentaires timecodés */
+#videop { position: fixed; inset: 0; z-index: 57; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 10px;
+  padding: calc(10px + var(--haut)) 16px calc(14px + var(--bas)); background: rgba(14, 9, 5, 0.95); opacity: 0; transition: opacity 0.25s;
+  font: 500 15px "Segoe UI", system-ui, sans-serif; color: #e6d6b8; }
+#videop.la { opacity: 1; }
+#videop[hidden] { display: none; }
+#videop button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+#videop svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#videop .haut { display: flex; justify-content: center; align-items: center; min-height: 48px; position: relative; }
+#videop .fermer { position: absolute; right: 0; top: 0; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(30, 18, 9, 0.94); border: 1.5px solid rgba(240, 182, 90, 0.5); }
+#videop .fermer svg { width: 20px; height: 20px; stroke-width: 2.2; }
+#videop .pastille { position: relative; display: flex; height: 48px; padding: 4px; border-radius: 26px; background: rgba(30, 18, 9, 0.94);
+  border: 1.5px solid rgba(240, 182, 90, 0.75); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5); user-select: none; -webkit-user-select: none; box-sizing: border-box; }
+#videop .pastille[hidden] { display: none; }
+#videop .glisse { position: absolute; left: 4px; top: 4px; bottom: 4px; width: 100px; border-radius: 22px; pointer-events: none;
+  background: linear-gradient(#ffd995, #f0b65a); transition: transform 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), width 0.3s cubic-bezier(0.3, 1.3, 0.5, 1); }
+#videop .pastille button { position: relative; display: flex; align-items: center; gap: 7px; padding: 0 15px; border-radius: 22px; white-space: nowrap; font-weight: 600; transition: color 0.2s; }
+#videop .pastille button[hidden] { display: none; }
+#videop .pastille button svg { width: 19px; height: 19px; }
+#videop .pastille button[aria-pressed="true"] { color: #2a1808; }
+#videop .court { display: none; }
+#videop .scene { min-height: 0; display: flex; gap: 14px; align-items: stretch; justify-content: center; }
+#videop .ecran { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: grid; place-items: center; border-radius: 12px; overflow: hidden; background: #000; }
+#videop video { width: 100%; height: 100%; object-fit: contain; display: block; cursor: pointer; }
+#videop .attente { position: absolute; color: #cdbb9c; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+#videop.charge .attente { opacity: 1; }
+#videop .partition { position: relative; flex: 0 0 40%; min-width: 0; min-height: 0; border-radius: 12px; background: #fcf7ea; display: grid; place-items: center; overflow: hidden; }
+#videop .partition[hidden] { display: none; }
+#videop .partition img { max-width: 100%; max-height: 100%; object-fit: contain; }
+#videop .tourne { position: absolute; top: 50%; width: 40px; height: 64px; margin-top: -32px; border-radius: 12px; font-size: 32px; line-height: 1;
+  color: #2a1808; background: rgba(240, 182, 90, 0.35); }
+#videop .tourne.avant { left: 6px; } #videop .tourne.apres { right: 6px; }
+#videop .tourne[hidden] { display: none; }
+#videop .num { position: absolute; bottom: 8px; right: 12px; color: #6b5640; font-size: 13px; }
+#videop .commandes, #videop .commenter { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 8px 0 6px; border-radius: 26px; margin: 0;
+  background: rgba(30, 18, 9, 0.94); border: 1px solid rgba(240, 182, 90, 0.5); max-width: 1100px; width: 100%; justify-self: center; box-sizing: border-box; }
+#videop .jouer, #videop .envoyer { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(#ffd995, #f0b65a); color: #2a1808; }
+#videop .jouer svg, #videop .envoyer svg { width: 17px; height: 17px; fill: currentColor; stroke-width: 2.2; }
+#videop .piste { position: relative; flex: 1; height: 26px; cursor: pointer; touch-action: none; }
+#videop .piste::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: rgba(230, 214, 184, 0.22); }
+#videop .plein { position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; width: 0; border-radius: 2px; background: #f0b65a; }
+#videop .tete { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #ffd995; }
+#videop .reperes i { position: absolute; top: 1px; width: 4px; height: 8px; margin-left: -2px; border-radius: 2px; background: #6fcf8a; }
+#videop .reperes i.attente { background: #e0a23c; }
+#videop .temps { font-size: 13px; color: #cdbb9c; font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
+#videop .voir-notes { padding: 6px 12px; border-radius: 16px; background: rgba(240, 182, 90, 0.14); white-space: nowrap; font-size: 13px; }
+#videop .voir-notes.attente b { color: #e0a23c; }
+#videop .tc { flex: none; min-width: 46px; padding: 4px 8px; border-radius: 12px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums;
+  color: #cdbb9c; background: rgba(230, 214, 184, 0.1); }
+#videop .tc.fige { color: #2a1808; background: #f0b65a; }
+#videop .commenter input { flex: 1; min-width: 0; height: 38px; border: 0; outline: 0; background: transparent; color: #f6efe1; font: inherit; }
+#videop .commenter input::placeholder { color: #9b8a70; }
+#videop .micro { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid rgba(240, 182, 90, 0.6); }
+#videop .micro svg { width: 19px; height: 19px; }
+#videop.dicte .micro { background: #d8544a; color: #fff; border-color: #d8544a; animation: scintille 0.9s ease-in-out infinite; }
+#videop.transcrit .micro { opacity: 0.5; }
+#videop.parti .envoyer { animation: videop-parti 0.5s ease-out; }
+@keyframes videop-parti { 40% { transform: translateX(6px) scale(1.12); } }
+#videop .notes { position: fixed; right: 16px; top: calc(70px + var(--haut)); bottom: calc(134px + var(--bas)); width: min(340px, 42vw); overflow: auto; box-sizing: border-box;
+  padding: 10px 12px; border-radius: 14px; background: rgba(30, 18, 9, 0.97); border: 1px solid rgba(240, 182, 90, 0.5); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); }
+#videop .notes[hidden] { display: none; }
+#videop.avec-notes .scene { margin-right: min(356px, 44vw); }
+#videop .notes .titre { font-weight: 700; margin-bottom: 8px; }
+#videop .notes .etat { font-weight: 500; font-size: 12px; color: #9b8a70; margin-left: 6px; }
+#videop .notes ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#videop .notes li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; padding: 7px 8px; border-radius: 10px; background: rgba(230, 214, 184, 0.06); cursor: pointer; font-size: 14px; }
+#videop .notes li.vide { display: block; cursor: default; color: #9b8a70; }
+#videop .notes li b { color: #f0b65a; font-variant-numeric: tabular-nums; }
+#videop .notes li span { overflow-wrap: anywhere; }
+#videop .notes li i { font-style: normal; font-size: 12px; color: #6fcf8a; white-space: nowrap; }
+#videop .notes li.attente i { color: #e0a23c; }
+#ecriture.avec-video .bascule { display: none; }
+@media (max-width: 760px), (orientation: portrait) {
+  #videop { padding-left: 8px; padding-right: 8px; gap: 8px; }
+  #videop .scene { flex-direction: column; }
+  #videop .partition { flex: 1 1 50%; }
+  #videop .pastille button { padding: 0 10px; font-size: 13px; }
+  #videop .long { display: none; } #videop .court { display: inline; }
+  #videop .haut { justify-content: flex-start; }
+  #videop .notes { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(126px + var(--bas)); max-height: 40vh; }
+  #videop.avec-notes .scene { margin-right: 0; }
+  #videop .temps { min-width: 0; }
+  #videop .voir-notes span { display: none; }
+}
