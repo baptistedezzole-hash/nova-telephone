@@ -550,8 +550,10 @@
         const texte = String((n && n.texte) || "").replace(/[\x00-\x1f]+/g, " ").trim().slice(0, 1000);
         if (!texte) throw new Error("commentaire vide");
         const t = Math.max(0, Math.min(36000, Math.round((+(n && n.t) || 0) * 100) / 100));
-        const id = hasard(12), ve = String(o.ext_video.version || "").slice(0, 20);
-        ecrire(feuille, { ["ext_vn" + id]: { id: appareil + "-" + id, t, texte, titre: String(o.titre || "").slice(0, 200), version: ve,   // le titre et la version AU MOMENT de l'écriture
+        const impose = /^[a-z0-9]{12}$/.test(String((n && n.id) || ""));       // une dictée en attente a un identifiant fixe : jamais deux fois la même
+        if (impose && ("ext_vn" + n.id) in o) return "ext_vn" + n.id;
+        const id = impose ? n.id : hasard(12), ve = String((n && n.version != null ? n.version : o.ext_video.version) || "").slice(0, 20);
+        ecrire(feuille, { ["ext_vn" + id]: { id: appareil + "-" + id, t, texte, titre: String((n && n.titre) || o.titre || "").slice(0, 200), version: ve,   // le titre et la version AU MOMENT de l'écriture
                            source: n && n.source === "voix" ? "voix" : "texte", cree: Date.now(), par: appareil, envoye: 0 } });
         setTimeout(() => api.envoyerCommentaires().catch(() => {}), 0);
         return "ext_vn" + id;

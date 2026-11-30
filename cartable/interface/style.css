@@ -603,3 +603,9 @@ body.etroit .msg { font-size: 13.5px; }
 .menu-inter button.actif { color: #f0b65a; }
 .menu-inter button.actif::after { content: " \2713"; }
 .menu-inter button:disabled { opacity: 0.35; cursor: default; }
+
+/* 30/11 : page vidéo, la bande son est plus courte que la vidéo ; glisser sur l'image tourne la page */
+#videop .ecran::after { content: "La bande son est finie"; position: absolute; left: 12px; bottom: 10px; padding: 5px 10px; border-radius: 10px; font: 600 13px "Segoe UI", system-ui, sans-serif;
+  color: #f6efe1; background: rgba(30, 18, 9, 0.85); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+#videop.son-fini .ecran::after { opacity: 1; }
+#videop .scene { touch-action: pan-y; }
