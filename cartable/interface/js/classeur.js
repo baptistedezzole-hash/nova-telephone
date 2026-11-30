@@ -17,12 +17,63 @@
   K.ouvert = () => ouvert;
   K.courant = () => (ouvert && k ? k : null);                 // le classeur ouvert (pour Nova : « rajoute une feuille »)
 
+  // ---------- 30/11 section « Devoirs » : un classeur qui en a une montre soit ses pages « classeur », soit ses devoirs ----------
+  // k.pages reste la vraie liste (sauvée telle quelle) ; pages() = ce qui est montré ; les changements faits dans la vue y sont recousus
+  const modes = new Map(), posC = new Map();               // id du classeur -> "devoirs" ; -> page où on était côté Classeur
+  let vv = 0, vc = null;
+  const aDevoirs = () => !!(k && k.devoirs);
+  const enDevoirs = () => aDevoirs() && modes.get(k.id) === "devoirs";
+  function pages() {
+    if (!k) return [];
+    const r = k.pages, m = aDevoirs() ? (enDevoirs() ? 1 : 2) : 0;
+    if (vc && vc.r === r && vc.n === r.length && vc.m === m && vc.vv === vv) return vc.l;
+    const l = m === 0 ? r : r.filter((p) => (m === 1 ? !!p.devoir : !p.devoir));
+    vc = { r, n: r.length, m, vv, l }; return l;
+  }
+  const touche = () => { vv++; vc = null; };
+  // la vue réordonnée (ou une page en moins) : ses places dans la vraie liste reçoivent le nouvel ordre, les autres pages ne bougent pas
+  function remplacerVue(l) {
+    const v = new Set(pages()), r = k.pages, out = []; let j = 0;
+    for (const p of r) { if (v.has(p)) { if (j < l.length) out.push(l[j++]); } else out.push(p); }
+    while (j < l.length) out.push(l[j++]);
+    r.splice(0, r.length, ...out); touche();
+  }
+  const secs = U.el("div", "sections"); barre.insertBefore(secs, compte.nextSibling);
+  secs.setAttribute("role", "group"); secs.setAttribute("aria-label", "Section du classeur"); secs.hidden = true;
+  secs.innerHTML = '<i class="glisse"></i><button type="button" data-section="classeur" title="Les pages du classeur"><span>Classeur</span><b></b></button>'
+                 + '<button type="button" data-section="devoirs" title="Les feuilles de devoirs"><span>Devoirs</span><b></b></button>';
+  function majSections() {
+    const a = ouvert && aDevoirs(); secs.hidden = !a; if (!a) return;
+    const d = enDevoirs(), nd = k.pages.filter((p) => p.devoir).length;
+    secs.classList.toggle("devoirs", d);
+    const [b1, b2] = secs.querySelectorAll("button");
+    b1.setAttribute("aria-pressed", String(!d)); b2.setAttribute("aria-pressed", String(d));
+    b1.querySelector("b").textContent = String(k.pages.length - nd); b2.querySelector("b").textContent = String(nd);
+    secs.style.top = double ? "" : Math.round(Math.max(62, (58 + by) / 2 - 21)) + "px";
+  }
+  K.section = function (m) {                                // "classeur" | "devoirs" ; sans argument : bascule
+    if (!ouvert || anime || !aDevoirs() || arr || enVol || ptr || pf) return false;
+    const veut = m === undefined ? (enDevoirs() ? "classeur" : "devoirs") : m === "devoirs" ? "devoirs" : "classeur";
+    if ((veut === "devoirs") === enDevoirs()) return true;
+    poserTout(); fermerMenus();
+    if (!enDevoirs()) posC.set(k.id, s);
+    modes.set(k.id, veut); touche();
+    s = veut === "devoirs" ? 0 : U.borne(posC.has(k.id) ? posC.get(k.id) : k.s || 0, 0, maxS());
+    k.s = s;
+    majStatiques(); precharger(); majSections();
+    if (!fouille.hidden) construire(); else majBascules();
+    S.jouer("feuille");
+    return true;
+  };
+  K.sectionCourante = () => (ouvert && aDevoirs() ? (enDevoirs() ? "devoirs" : "classeur") : null);
+  secs.addEventListener("click", (e) => { const b = e.target.closest("button[data-section]"); if (b) { e.stopPropagation(); K.section(b.dataset.section); } });
+
   // ---------- les pages et les feuillets ----------
-  const nb = () => k.pages.length;
+  const nb = () => pages().length;
   const nF = () => (double ? Math.ceil(nb() / 2) : nb());
   const maxS = () => (double ? Math.floor(nb() / 2) : Math.max(0, nb() - 1));
-  const recto = (j) => (double ? k.pages[2 * j] : k.pages[j]) || null;
-  const verso = (j) => (double ? k.pages[2 * j + 1] || null : null);
+  const recto = (j) => (double ? pages()[2 * j] : pages()[j]) || null;
+  const verso = (j) => (double ? pages()[2 * j + 1] || null : null);
   function mesurer() {
     const W = innerWidth, H = innerHeight, haut = 58;
     double = W > H;
@@ -51,7 +102,7 @@
   function precharger() {
     const i0 = double ? 2 * s : s;
     for (let i = Math.max(0, i0 - 5); i < Math.min(nb(), i0 + 7); i++) {
-      const pg = k.pages[i];
+      const pg = pages()[i];
       if (!T.urlPrete(pg)) T.urlPage(pg).then((u) => { const im = new Image(); im.src = u; if (im.decode) im.decode().catch(() => {}); });
     }
   }
@@ -63,7 +114,7 @@
     trG.style.width = U.borne(lo * 1.3, 0, 10).toFixed(1) + "px"; trD.style.width = U.borne((nF() - hi) * 1.3, 0, 10).toFixed(1) + "px";
     const n = nb();
     conseil.hidden = n > 0;
-    if (!n) compte.textContent = "vide";
+    if (!n) compte.textContent = enDevoirs() ? "aucun devoir" : "vide";
     else if (!double) compte.textContent = (s + 1) + " / " + n;
     else { const a = 2 * s, b = Math.min(n, 2 * s + 1); compte.textContent = (a < 1 ? "1" : b > a ? a + " – " + b : String(a)) + " / " + n; }
     q('[data-action="avant"]').disabled = s <= 0; q('[data-action="apres"]').disabled = s >= maxS();
@@ -130,7 +181,7 @@
   // la page visible d'un côté (0 = gauche, 1 = droite) : son rang dans le classeur, ou -1
   const indexVu = (c) => { if (!k) return -1; const j = double ? (c ? 2 * s : 2 * s - 1) : (c ? s : -1); return j >= 0 && j < nb() ? j : -1; };
   const centre = (i) => ({ x: bx + (double && i % 2 === 1 ? 0.5 : 1.5) * pw, y: by + ph / 2 });
-  const signature = () => (k ? k.pages.map((pg) => pg.id + ":" + (pg.v || 0)).join(",") + "|" + k.nom : "");
+  const signature = () => (k ? k.pages.map((pg) => pg.id + ":" + (pg.v || 0) + (pg.devoir ? "d" : "")).join(",") + "|" + k.nom + "|" + (k.devoirs ? (enDevoirs() ? "D" : "C") : "") : "");
   // un petit rond « ⋯ » discret au coin de la page ; il ouvre un mini-menu Sortir / Jeter / Ranger (le geste de tirer la page reste le moyen rapide)
   const IC_R = "M4 4h6v7H4zM14 4h6v7h-6zM4 14h6v6H4zM14 14h6v6h-6z";
   const IC_PART = "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";   // une double croche
@@ -138,7 +189,7 @@
   // (l'hôte PC lance cartable.py partition-depuis par le pont « apprendre », marqueur dans un faux MusicXML ; main.js inchangé)
   const lisible = (pg) => !!(pg && pg.image && !(C.partition && C.partition.estPartition(pg)));
   K.lirePartition = function (i) {
-    const pg = k && k.pages[i];
+    const pg = k && pages()[i];
     if (!pg) return false;
     if (!lisible(pg)) { C.dire(pg.image ? "C'est déjà une partition jouable." : "Seule une photo de partition peut être lue."); return false; }
     const h = window.cartableHote, id = (P.idNoyau && P.idNoyau(pg.id)) || pg.id;
@@ -189,8 +240,8 @@
       if (j !== p.i) { p.ouvert = false; p.el.classList.remove("ouvert"); }   // la page a changé (tournée, sortie) : menu refermé
       p.i = j; p.el.hidden = j < 0;
       if (j < 0) return;
-      const bp = p.el.querySelector('button[data-quoi="partition"]'); if (bp) bp.hidden = !lisible(k.pages[j]);
-      const photo = !!k.pages[j].image, enHaut = !double || (photo && pw < 470);       // téléphone (une seule page) : en haut, loin des messages et de la pastille photo
+      const bp = p.el.querySelector('button[data-quoi="partition"]'); if (bp) bp.hidden = !lisible(pages()[j]);
+      const photo = !!pages()[j].image, enHaut = !double || (photo && pw < 470);       // téléphone (une seule page) : en haut, loin des messages et de la pastille photo
       p.el.classList.toggle("a-gauche", !c); p.el.classList.toggle("en-haut", enHaut);
       p.el.classList.toggle("choisie", c === choix && indexVu(1 - c) >= 0);
       p.el.style.left = Math.round(c ? bx + 2 * pw - 8 : bx + 8) + "px"; p.el.style.top = Math.round(enHaut ? by + 8 : by + ph - 8) + "px";
@@ -212,7 +263,7 @@
   function saisirPage(i, x, y) {
     if (arr || enVol || !fouille.hidden) return false;
     poserTout();
-    const pg = k.pages[i]; if (!pg) return false;
+    const pg = pages()[i]; if (!pg) return false;
     const a = arr = fantome(pg, i);
     a.gx = x - a.x; a.gy = y - a.y; a.px = x; a.py = y; a.x0 = x; a.y0 = y;
     a.m = new U.Ressort(0, 190, 21); a.m.c = 1; a.inc = new U.Ressort(0, 130, 15); a.vit = new U.Vitesse(); a.vit.noter(x, y);
@@ -248,7 +299,7 @@
   function arracher(e) {
     const a = arr, pg = a.pg, cl = k, d = P.donnees(), i = cl.pages.indexOf(pg);
     if (i < 0) return reposer();
-    cl.pages.splice(i, 1); d.objets.push(pg);
+    cl.pages.splice(i, 1); d.objets.push(pg); touche();
     s = U.borne(s, 0, maxS()); cl.s = s; pg.r = (Math.random() - 0.5) * 7;
     stG.classList.remove("otee"); stD.classList.remove("otee");
     try { scene.releasePointerCapture(e.pointerId); } catch (x) { /* pointeur d'essai */ }
@@ -280,9 +331,9 @@
   function retirer(i) {
     if (!ouvert || anime || arr || enVol || !fouille.hidden || ptr) return null;
     poserTout();
-    const pg = k.pages[i]; if (!pg) return null;
-    const a = fantome(pg, i);
-    k.pages.splice(i, 1); s = U.borne(s, 0, maxS()); k.s = s;
+    const pg = pages()[i]; if (!pg) return null;
+    const a = fantome(pg, i), ri = k.pages.indexOf(pg);
+    k.pages.splice(ri, 1); touche(); a.ri = ri; s = U.borne(s, 0, maxS()); k.s = s;
     majStatiques(); B.majClasseur(kv); precharger();
     return a;
   }
@@ -293,10 +344,10 @@
     const j = d.objets.indexOf(pg), c = d.corbeille.indexOf(pg);
     if (j < 0 && c < 0) return false;                         // elle est déjà rangée ailleurs
     if (j >= 0) { d.objets.splice(j, 1); B.retirer(pg.id); } else d.corbeille.splice(c, 1);
-    i = Math.min(i, cl.pages.length); cl.pages.splice(i, 0, pg);
+    i = Math.min(i, cl.pages.length); cl.pages.splice(i, 0, pg); touche();
     const v = B.vue(cl.id); if (v) { B.majClasseur(v); if (!(ouvert && k === cl)) B.sursaut(v); }
     S.jouer("range"); P.sauver();
-    if (ouvert && k === cl && !anime) { if (!fouille.hidden) construire(); else sauter(double ? Math.ceil(i / 2) : i); }
+    if (ouvert && k === cl && !anime) { if (!fouille.hidden) construire(); else { const vi = Math.max(0, pages().indexOf(pg)); sauter(double ? Math.ceil(vi / 2) : vi); } }
     return true;
   }
   // bouton « Sortir » : la page quitte le classeur (qui reste ouvert) et se pose sur le bureau, à côté
@@ -313,7 +364,7 @@
       a.x = x0 + dx * e; a.y = y0 + ph * 0.16 * e - Math.sin(Math.PI * t) * 46; a.ech = U.melange(1, 0.4, e); a.r = sens * 16 * e; a.op = 1 - t * t * t;
       poserF(a);
     }, () => { a.el.remove(); enVol--; S.jouer("pose", 0.7); if (ouvert) majBascules(); });
-    C.dire("Page sortie sur le bureau", { libelle: "Annuler", action() { remettre(pg, cl, i); } });
+    C.dire("Page sortie sur le bureau", { libelle: "Annuler", action() { remettre(pg, cl, a.ri); } });
     return true;
   };
   // bouton « Jeter » ou touche Suppr : la page file dans la corbeille (rien n'est détruit)
@@ -335,7 +386,7 @@
       setTimeout(() => { if (enVol || arr || B.occupe()) return; elCorb.classList.remove("chaud"); document.body.classList.remove("porte", "corb-haut"); }, 260);
       if (ouvert) majBascules();
     });
-    C.dire(pg.type === "photo" || pg.image ? "Photo jetée" : "Feuille jetée", { libelle: "Annuler", duree: 7000, action() { remettre(pg, cl, i); } });
+    C.dire(pg.type === "photo" || pg.image ? "Photo jetée" : "Feuille jetée", { libelle: "Annuler", duree: 7000, action() { remettre(pg, cl, a.ri); } });
     return true;
   };
   // le classeur ouvert a changé ailleurs (Nova, un autre appareil) : on montre tout de suite ses vraies pages
@@ -343,10 +394,10 @@
     if (!ouvert || !k || anime || ptr || arr || pf) return false;
     if (P.donnees().objets.indexOf(k) < 0) { if (!fouille.hidden) fermerFouille(); K.fermer(); return true; }
     if (signature() === vues0) return false;
-    poserTout(); s = U.borne(s, 0, maxS()); k.s = s;
+    poserTout(); touche(); s = U.borne(s, 0, maxS()); if (!enDevoirs()) k.s = s;
     if (document.activeElement !== titre) titre.value = k.nom;
     couvNom.textContent = k.nom;
-    majStatiques(); precharger();
+    majStatiques(); precharger(); majSections();
     if (!fouille.hidden) construire();
     return true;
   };
@@ -502,9 +553,10 @@
     if (ouvert || F.ouvert()) return false;
     k = v.o; kv = v; ouvert = true; anime = true;
     el.hidden = false; fouille.hidden = true; el.classList.remove("fouille-la", "la");
-    mesurer(); vols = [];
-    s = U.borne(k.s || 0, 0, maxS());
+    mesurer(); vols = []; touche();
+    s = enDevoirs() ? 0 : U.borne(k.s || 0, 0, maxS());
     titre.value = k.nom; couvNom.textContent = k.nom; el.style.setProperty("--couleur", k.couleur);
+    majSections();
     poserCouv();                                             // couverture choisie (sinon le cuir d'origine), réduite et décodée d'avance
     majStatiques();
     const a = B.rectEcran(v);
@@ -529,7 +581,7 @@
     fermer(520);
   };
   function fermer(duree) {
-    poserTout(); anime = true; k.s = s; el.classList.remove("la"); majBascules();
+    poserTout(); anime = true; if (!enDevoirs()) k.s = s; el.classList.remove("la"); majBascules(); secs.hidden = true;
     if (document.activeElement === titre) titre.blur();
     const a = B.rectEcran(kv);
     S.jouer("classeur");
@@ -547,7 +599,7 @@
   }
   K.redimensionner = function () {
     if (!ouvert || anime) return;
-    poserTout(); mesurer(); s = U.borne(s, 0, maxS()); majStatiques();
+    poserTout(); mesurer(); s = U.borne(s, 0, maxS()); majStatiques(); majSections();
     if (!fouille.hidden) disposer();
   };
 
@@ -614,14 +666,14 @@
   addEventListener("pointerup", finPtr);
   addEventListener("pointercancel", finPtr);
   function ouvrirPage(i) {
-    const pg = k.pages[i]; if (!pg || vols.length) return;
+    const pg = pages()[i]; if (!pg || vols.length) return;
     const gauche = double && i % 2 === 1;
     F.ouvrir(pg, () => ({ x: bx + (gauche ? 0.5 : 1.5) * pw, y: by + ph / 2, l: pw * (pg.l && pg.l > pg.h ? 0.94 : pg.l ? 0.66 : 1), r: 0 }), {
       avantRetour: (page) => T.urlPage(page),
       fini() { if (ouvert) majStatiques(); },
     });
   }
-  K.pageCourante = () => (k ? k.pages[double ? Math.min(nb() - 1, 2 * s) : s] || null : null);
+  K.pageCourante = () => (k ? pages()[double ? Math.min(nb() - 1, 2 * s) : s] || null : null);
   el.addEventListener("wheel", (e) => {
     if (!fouille.hidden) return;
     e.preventDefault();
@@ -642,10 +694,12 @@
   K.ajouter = function () {
     if (!ouvert || anime) return;
     poserTout();
-    const n = nb(), i0 = double ? 2 * s : s, cour = k.pages[Math.min(n - 1, i0)];
+    const n = nb(), i0 = double ? 2 * s : s, vue = pages(), cour = vue[Math.min(n - 1, i0)];
     const pg = { id: U.id("f"), type: "feuille", papier: (cour && cour.papier) || K.papier || "ligne", traits: [], v: 1, cree: Date.now() };
     const i = n === 0 ? 0 : Math.min(n, i0 + 1);
-    k.pages.splice(i, 0, pg); B.majClasseur(kv); P.sauver(k);
+    if (enDevoirs()) pg.devoir = true;                        // une feuille ajoutée côté Devoirs est un devoir
+    const ri = i < n ? k.pages.indexOf(vue[i]) : n ? k.pages.indexOf(vue[n - 1]) + 1 : k.pages.length;
+    k.pages.splice(ri < 0 ? k.pages.length : ri, 0, pg); touche(); majSections(); B.majClasseur(kv); P.sauver(k);
     S.jouer("feuille");
     T.urlPage(pg).then(() => {
       if (!ouvert) return;
@@ -687,7 +741,7 @@
     const change = apres.some((p, i) => p.id !== avant[i]);
     if (mode === "origine") k.ordreAvant = null;
     else if (change && !(Array.isArray(k.ordreAvant) && k.ordreAvant.length)) k.ordreAvant = avant.slice(0, 1200);
-    pages.splice(0, pages.length, ...apres);
+    pages.splice(0, pages.length, ...apres); touche();
     if (ouvert) { if (!fouille.hidden) construire(); else { s = U.borne(s, 0, maxS()); majStatiques(); } }
     B.majClasseur(kv); P.sauver(k);
     if (change) S.jouer("pose");
@@ -696,7 +750,7 @@
   };
   function construire() {
     grille.textContent = "";
-    vigs = k.pages.map((pg) => { const e = U.el("div", "vig", grille); fond(U.el("div", "im", e), pg); const g = { el: e, pg, num: U.el("b", "", e), tenu: false }; e.__g = g; return g; });
+    vigs = pages().map((pg) => { const e = U.el("div", "vig", grille); fond(U.el("div", "im", e), pg); const g = { el: e, pg, num: U.el("b", "", e), tenu: false }; e.__g = g; return g; });
     geo = { cale: U.el("div", "cale", grille) };
     disposer();
   }
@@ -756,25 +810,25 @@
     g.tenu = false; g.el.classList.remove("tenu");
     if (p.sort && e.type === "pointerup") return sortir(g, p);
     disposer();
-    k.pages.splice(0, k.pages.length, ...vigs.map((x) => x.pg));
+    remplacerVue(vigs.map((x) => x.pg));
     S.jouer("pose"); P.sauver(k);
   }
   addEventListener("pointerup", finFouille);
   addEventListener("pointercancel", finFouille);
   // la page quitte le classeur et se pose sur le bureau, à côté
   function sortir(g, p) {
-    const pg = g.pg, cl = k, v = kv, d = P.donnees(), i = vigs.indexOf(g);
-    vigs.splice(i, 1); g.el.remove(); disposer();
-    cl.pages.splice(0, cl.pages.length, ...vigs.map((x) => x.pg));
+    const pg = g.pg, cl = k, v = kv, d = P.donnees(), i = cl.pages.indexOf(pg);
+    vigs.splice(vigs.indexOf(g), 1); g.el.remove(); disposer();
+    remplacerVue(vigs.map((x) => x.pg));
     pg.x = U.borne(cl.x + 190 + Math.random() * 50, 100, B.ML - 100); pg.y = U.borne(cl.y + (Math.random() - 0.5) * 120, 120, B.MH - 120); pg.r = (Math.random() - 0.5) * 12; pg.z = 0;
     d.objets.push(pg); B.ajouter(pg, { x: p.x, y: p.y });
     B.majClasseur(v); P.sauver();
     C.dire("Page sortie sur le bureau", { libelle: "Annuler", action() {
       const j = d.objets.indexOf(pg); if (j < 0) return;
       d.objets.splice(j, 1); B.retirer(pg.id);
-      cl.pages.splice(Math.min(i, cl.pages.length), 0, pg); B.majClasseur(v); P.sauver();
+      cl.pages.splice(Math.min(i, cl.pages.length), 0, pg); touche(); B.majClasseur(v); P.sauver();
       if (ouvert && k === cl) { if (!fouille.hidden) construire(); else majStatiques(); }
     } });
   }
-  K.etat = () => ({ ouvert, anime, double, s, n: k ? nb() : 0, vols: vols.length, pw, ph, bx, by, fouille: !fouille.hidden, choix, pastilles: K.pastilles(), tenue: arr ? { i: arr.i, sortie: !!arr.vue } : null, geo: geo && { tw: geo.tw, th: geo.th, esp: geo.esp, bas: geo.bas, cols: geo.cols, x0: geo.x0 } });
+  K.etat = () => ({ ouvert, anime, double, s, n: k ? nb() : 0, total: k ? k.pages.length : 0, section: K.sectionCourante(), sections: !secs.hidden && secs.getBoundingClientRect().toJSON(), vols: vols.length, pw, ph, bx, by, fouille: !fouille.hidden, choix, pastilles: K.pastilles(), tenue: arr ? { i: arr.i, sortie: !!arr.vue } : null, geo: geo && { tw: geo.tw, th: geo.th, esp: geo.esp, bas: geo.bas, cols: geo.cols, x0: geo.x0 } });
 })(window.Cartable);

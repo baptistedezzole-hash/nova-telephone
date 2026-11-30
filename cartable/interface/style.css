@@ -257,6 +257,26 @@ body.corb-haut #corbeille { z-index: 60; }
 #classeur.simple .titre { width: 120px; font-size: 16px; padding: 0 6px; }
 #classeur.simple .barre { padding-left: 8px; padding-right: 4px; gap: 0; }
 #classeur.simple .barre button { width: 40px; }
+/* 30/11 l'interrupteur « Classeur | Devoirs » (seulement dans un classeur qui a une section Devoirs) : même pilule dorée que la bascule Écriture/Photo */
+#classeur .sections { position: relative; flex: none; display: grid; grid-template-columns: 1fr 1fr; height: 42px; margin-left: 14px; padding: 3px; border-radius: 24px;
+  background: rgba(30, 18, 9, 0.94); border: 1.5px solid rgba(240, 182, 90, 0.75); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 4px rgba(240, 182, 90, 0.10);
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#classeur .sections[hidden] { display: none; }
+#classeur .sections .glisse { position: absolute; left: 3px; top: 3px; bottom: 3px; width: calc(50% - 3px); border-radius: 20px; pointer-events: none;
+  background: linear-gradient(#ffd995, #f0b65a); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.5); transition: transform 0.28s cubic-bezier(0.3, 1.3, 0.5, 1); }
+#classeur .sections.devoirs .glisse { transform: translateX(100%); }
+#classeur .barre .sections button { position: relative; width: auto; height: auto; min-width: 104px; padding: 0 14px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 7px;
+  font: 600 14.5px "Segoe UI", system-ui, sans-serif; color: #e6d6b8; white-space: nowrap; cursor: pointer; transition: color 0.2s; }
+#classeur .barre .sections button:hover { background: transparent; }
+#classeur .barre .sections button[aria-pressed="false"]:hover { color: #fff3dc; }
+#classeur .barre .sections button[aria-pressed="true"] { color: #2a1808; }
+#classeur .barre .sections button:active { transform: none; }
+#classeur .barre .sections button:active span { transform: scale(0.94); }
+#classeur .sections b { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; font: 700 11.5px "Segoe UI", system-ui, sans-serif;
+  background: rgba(255, 240, 215, 0.12); font-variant-numeric: tabular-nums; }
+#classeur .sections button[aria-pressed="true"] b { background: rgba(42, 24, 8, 0.16); }
+#classeur.simple .sections { position: absolute; left: 0; right: 0; width: max-content; margin: 0 auto; height: 40px; }
+#classeur.simple .barre .sections button { min-width: 0; padding: 0 12px; font-size: 14px; gap: 6px; }
 
 #classeur .fouille { position: absolute; left: 0; right: 0; top: 58px; bottom: 0; background: rgba(22, 13, 6, 0.93); z-index: 2; animation: monte 0.22s ease-out; }
 @keyframes monte { from { opacity: 0; transform: translateY(14px); } }
