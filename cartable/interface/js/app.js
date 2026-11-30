@@ -147,6 +147,7 @@
       else if (k === "End") K.aller(9999);
       else if (k === "Delete" || k === "Backspace") K.jeterPage();
       else if (!m && l === "p") { if (!K.basculerPropre()) return; }
+      else if (!m && l === "o") { if (!K.ouvrirPartition()) return; }
       else return;
       return e.preventDefault();
     }

@@ -252,6 +252,8 @@ body.corb-haut #corbeille { z-index: 60; }
   font: 600 19px "Segoe UI", system-ui, sans-serif; outline: none; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
 #classeur .titre:hover { border-color: var(--trait); }
 #classeur .titre:focus { border-color: rgba(240, 182, 90, 0.7); background: rgba(0, 0, 0, 0.3); }
+#classeur .titre-doc { min-width: 0; max-width: 280px; height: 38px; line-height: 38px; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff3dc; font: 600 16px/38px "Segoe Print", "Segoe UI", sans-serif; }
+#classeur.simple .titre-doc { max-width: 120px; padding: 0 6px; }
 #classeur .compte { font-size: 13.5px; color: #cdbb9c; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #classeur .pousse { flex: 1; }
 #classeur .barre button { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #e6d6b8; transition: background 0.12s, transform 0.12s; }
@@ -303,6 +305,7 @@ body.corb-haut #corbeille { z-index: 60; }
 #classeur .vig.tenu { transition: none; z-index: 5; cursor: grabbing; }
 #classeur .vig .im { width: var(--tw); height: var(--th); background: #fbf8f0 0 0 / 100% 100% no-repeat; border-radius: 2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 5px 12px rgba(0, 0, 0, 0.4); transition: box-shadow 0.15s; }
 #classeur .vig.tenu .im { box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4), 0 22px 40px rgba(0, 0, 0, 0.6); }
+#classeur .vig .paquet { position: absolute; right: 4px; top: calc(var(--th) - 24px); padding: 1px 8px; border-radius: 10px; font-size: 12px; line-height: 18px; color: #2a1808; background: #f0b65a; pointer-events: none; }
 #classeur .vig b { display: block; height: 26px; line-height: 28px; text-align: center; font-weight: 500; font-size: 12.5px; color: #cdbb9c; }
 #classeur .cale { width: 1px; }
 #classeur .sortie { position: absolute; left: 50%; bottom: calc(14px + var(--bas)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 12px 24px; white-space: nowrap;

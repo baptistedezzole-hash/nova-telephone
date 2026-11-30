@@ -20,30 +20,73 @@
   // ---------- 30/11 section « Devoirs » : un classeur qui en a une montre soit ses pages « classeur », soit ses devoirs ----------
   // k.pages reste la vraie liste (sauvée telle quelle) ; pages() = ce qui est montré ; les changements faits dans la vue y sont recousus
   const modes = new Map(), posC = new Map();               // id du classeur -> "devoirs" ; -> page où on était côté Classeur
+  const RP = C.replis;
+  let docOuv = null;                                       // 30/11 partition ouverte (mini-classeur) : { cle, couv, s } ; null = le classeur
   let vv = 0, vc = null;
   const aDevoirs = () => !!(k && k.devoirs);
   const enDevoirs = () => aDevoirs() && modes.get(k.id) === "devoirs";
   function pages() {
     if (!k) return [];
     const r = k.pages, m = aDevoirs() ? (enDevoirs() ? 1 : 2) : 0;
-    if (vc && vc.r === r && vc.n === r.length && vc.m === m && vc.vv === vv) return vc.l;
-    const l = m === 0 ? r : r.filter((p) => (m === 1 ? !!p.devoir : !p.devoir));
-    vc = { r, n: r.length, m, vv, l }; return l;
+    if (vc && vc.r === r && vc.n === r.length && vc.m === m && vc.vv === vv && vc.d === docOuv) return vc.l;
+    const l0 = m === 0 ? r : r.filter((p) => (m === 1 ? !!p.devoir : !p.devoir));
+    const l = docOuv ? l0.filter((p) => RP.cle(k, p) === docOuv.cle) : RP.replier(k, l0);
+    vc = { r, n: r.length, m, vv, d: docOuv, l }; return l;
   }
   const touche = () => { vv++; vc = null; };
+
+  // ---------- 30/11 : partitions repliées (une partition = sa couverture ; ouverte, c'est un mini-classeur) ----------
+  const noter = () => { if (!docOuv) k.s = s; };           // la place dans le mini-classeur ne remplace jamais celle du classeur
+  const placeDe = (i) => (double ? Math.ceil(i / 2) : i);
+  const indexDe = (pg) => { const v = pages(); let i = v.indexOf(pg); if (i < 0 && pg && !docOuv) { const g = RP.groupe(k, pg); if (g) i = v.indexOf(RP.couverture(g)); } return i; };
+  const refuse = (pg) => { if (docOuv || RP.bloc(k, pg).length < 2) return false; C.dire("Ouvre la partition pour sortir une page"); return true; };
+  function majDoc() {                                      // la barre : le titre de la partition à la place de celui du classeur
+    const d = docOuv;
+    titre.hidden = !!d; nomDoc.hidden = !d; nomDoc.textContent = d ? (d.couv.doc && d.couv.doc.titre) || "Partition" : "";
+    for (const b of el.querySelectorAll('[data-action="ajouter"]')) b.hidden = !!d;
+    el.classList.toggle("partition-ouverte", !!d);
+  }
+  function quitterDoc() {
+    if (!docOuv) return false;
+    poserTout();
+    const d = docOuv, g = RP.membres(k, d.cle), c = g.length ? RP.couverture(g) : d.couv;
+    docOuv = null; touche(); ongl.__sig = "";
+    const i = indexDe(c); s = U.borne(i >= 0 ? placeDe(i) : d.s, 0, maxS()); if (!enDevoirs()) noter();
+    majDoc(); return true;
+  }
+  const verifierDoc = () => !!docOuv && RP.membres(k, docOuv.cle).length < 2 && quitterDoc();
+  K.ouvrirPartition = function (i) {
+    if (!ouvert || anime || !k || arr || enVol || ptr || pf || docOuv || vols.length || !fouille.hidden) return false;
+    const tete = (j) => { const pg = j >= 0 ? pages()[j] : null; return pg && RP.bloc(k, pg).length > 1 ? pg : null; };
+    const pg = i !== undefined ? tete(i) : tete(indexVu(choix)) || tete(indexVu(1 - choix));
+    if (!pg) return false;
+    fermerMenus(); docOuv = { cle: RP.cle(k, pg), couv: pg, s }; touche(); ongl.__sig = ""; s = 0;
+    majDoc(); majStatiques(); majSections(); precharger(); S.jouer("classeur");
+    return true;
+  };
+  K.refermerPartition = function () {
+    if (!docOuv || anime || arr || ptr || pf) return false;
+    if (!fouille.hidden) fermerFouille();
+    fermerMenus(); quitterDoc(); majStatiques(); majSections(); precharger(); S.jouer("classeur"); return true;
+  };
+  K.partitionOuverte = () => (docOuv ? { cle: docOuv.cle, titre: nomDoc.textContent } : null);
+  K.blocDe = (pg) => (k && !docOuv ? RP.bloc(k, pg) : [pg]);
   // la vue réordonnée (ou une page en moins) : ses places dans la vraie liste reçoivent le nouvel ordre, les autres pages ne bougent pas
   function remplacerVue(l) {
-    const v = new Set(pages()), r = k.pages, out = []; let j = 0;
+    const vue = pages(); if (l.length === vue.length && l.every((p, i) => p === vue[i])) return;
+    const bl = (p) => K.blocDe(p), v = new Set(vue.flatMap(bl)), r = k.pages, out = []; let j = 0;
+    l = l.flatMap(bl);                                     // tout est calculé avant de changer la liste
     for (const p of r) { if (v.has(p)) { if (j < l.length) out.push(l[j++]); } else out.push(p); }
     while (j < l.length) out.push(l[j++]);
     r.splice(0, r.length, ...out); touche();
   }
+  const nomDoc = U.el("div", "titre-doc"); nomDoc.hidden = true; titre.parentNode.insertBefore(nomDoc, titre.nextSibling);
   const secs = U.el("div", "sections"); barre.insertBefore(secs, compte.nextSibling);
   secs.setAttribute("role", "group"); secs.setAttribute("aria-label", "Section du classeur"); secs.hidden = true;
   secs.innerHTML = '<i class="glisse"></i><button type="button" data-section="classeur" title="Les pages du classeur"><span>Classeur</span><b></b></button>'
                  + '<button type="button" data-section="devoirs" title="Les feuilles de devoirs"><span>Devoirs</span><b></b></button>';
   function majSections() {
-    const a = ouvert && aDevoirs(); secs.hidden = !a; if (!a) return;
+    const a = ouvert && aDevoirs() && !docOuv; secs.hidden = !a; if (!a) return;
     const d = enDevoirs(), nd = k.pages.filter((p) => p.devoir).length;
     secs.classList.toggle("devoirs", d);
     const [b1, b2] = secs.querySelectorAll("button");
@@ -54,6 +97,7 @@
   K.section = function (m) {                                // "classeur" | "devoirs" ; sans argument : bascule
     if (!ouvert || anime || !aDevoirs() || arr || enVol || ptr || pf) return false;
     const veut = m === undefined ? (enDevoirs() ? "classeur" : "devoirs") : m === "devoirs" ? "devoirs" : "classeur";
+    if (docOuv && !K.refermerPartition()) return false;
     if ((veut === "devoirs") === enDevoirs()) return true;
     poserTout(); fermerMenus();
     if (!enDevoirs()) posC.set(k.id, s);
@@ -88,7 +132,7 @@
     return (pd && pd.inter) || (pg && pg.inter) || null;
   }
   function majOnglets() {
-    const l = inters(), voir = ouvert && !!k && l.length > 0 && fouille.hidden;
+    const l = inters(), voir = ouvert && !!k && l.length > 0 && fouille.hidden && !docOuv;
     ongl.hidden = !voir; if (!voir) return;
     const sig = l.map((i) => i.id + ":" + i.titre).join("|");
     if (ongl.__sig !== sig) {
@@ -110,6 +154,7 @@
   }
   K.intercalaire = function (iid) {                         // saute à la 1re page d'une section (id ou titre)
     if (!ouvert || anime || !k) return false;
+    if (docOuv && !K.refermerPartition()) return false;
     const it = inters().find((i) => i.id === iid) || inters().find((i) => String(i.titre).toLowerCase() === String(iid).toLowerCase());
     if (!it) return false;
     const i = debutSection(it.id);
@@ -121,6 +166,7 @@
   };
   K.ajouterIntercalaire = function (titreI, sansRenommer, dePage) { // nouvel intercalaire : la page de droite et la suite de sa section y passent
     if (!ouvert || anime || !k) return null;
+    if (docOuv && !K.refermerPartition()) return null;
     poserTout();
     if (!Array.isArray(k.intercalaires)) k.intercalaires = [];
     const v = pages(), i0 = Math.min(v.length - 1, double ? 2 * s : s), pg = v.includes(dePage) ? dePage : v[i0];
@@ -128,7 +174,7 @@
     const it = { id: U.id("i"), titre: String(titreI || "").trim().slice(0, 60) || "Intercalaire " + (k.intercalaires.length + 1) };
     const pos = ancien ? k.intercalaires.findIndex((x) => x.id === ancien) + 1 : 0;
     k.intercalaires.splice(pg ? pos : k.intercalaires.length, 0, it);
-    if (pg) { const r = k.pages, j0 = r.indexOf(pg); for (let j = j0; j < r.length; j++) if ((r[j].inter || null) === ancien) r[j].inter = it.id; }
+    if (pg) { const t = RP.replier(k, k.pages), bl = t.slice(t.indexOf(pg)).filter((p) => (p.inter || null) === ancien).flatMap((p) => RP.bloc(k, p)); for (const p of bl) p.inter = it.id; }
     regrouper(); touche(); ongl.__sig = "";
     majStatiques(); P.sauver(k); S.jouer("feuille");
     if (!sansRenommer) renommerOnglet(it.id);
@@ -155,11 +201,12 @@
   K.pageVue = (i) => (k ? pages()[i] || null : null);
   K.changerInter = function (fn) {
     if (!ouvert || anime || !k) return false;
+    if (docOuv && !K.refermerPartition()) return false;
     poserTout(); if (!Array.isArray(k.intercalaires)) k.intercalaires = [];
     const vue = pages(), cour = vue[Math.min(vue.length - 1, double ? 2 * s : s)];
     if (fn(k, k.intercalaires) === false) return false;
     regrouper(); touche(); ongl.__sig = "";
-    const i = cour ? pages().indexOf(cour) : -1; if (i >= 0) s = double ? Math.ceil(i / 2) : i;   // on reste sur la même page
+    const i = cour ? indexDe(cour) : -1; if (i >= 0) s = double ? Math.ceil(i / 2) : i;   // on reste sur la même page
     s = U.borne(s, 0, maxS());
     if (!fouille.hidden) construire(); else majStatiques();
     B.majClasseur(kv); P.sauver(k); S.jouer("feuille");
@@ -222,6 +269,7 @@
     else { const a = 2 * s, b = Math.min(n, 2 * s + 1); compte.textContent = (a < 1 ? "1" : b > a ? a + " – " + b : String(a)) + " / " + n; }
     q('[data-action="avant"]').disabled = s <= 0; q('[data-action="apres"]').disabled = s >= maxS();
     vues0 = signature();
+    pgVue0 = pages()[Math.min(n - 1, double ? 2 * s : s)] || null; nbDoc0 = k ? k.pages.filter((p) => p.doc).length : 0;
     majBascules(); majOnglets();
   }
 
@@ -239,7 +287,11 @@
     return x;
   });
   // une page qui s'ouvre (30/11 : la vidéo) a son bouton sous la page, à la place de « Original / Au propre »
-  const quoiOuvre = (pg) => (C.video && C.video.estVideo(pg) ? { icone: "M8 5l11 7-11 7z", nom: "Lire la vidéo", faire: (i) => ouvrirPage(i) } : null);
+  const quoiOuvre = (pg) => {
+    const n = docOuv || !k ? 1 : RP.bloc(k, pg).length;
+    if (n > 1) return { icone: "M4 5h7v14H4zM13 5h7v14h-7z", nom: "Ouvrir · " + n + " pages", faire: (i) => K.ouvrirPartition(i) };
+    return C.video && C.video.estVideo(pg) ? { icone: "M8 5l11 7-11 7z", nom: "Lire la vidéo", faire: (i) => ouvrirPage(i) } : null;
+  };
   const ouvr = [0, 1].map((i) => {
     const e = U.el("button", "ouvre-page", el); e.type = "button"; e.hidden = true;
     e.innerHTML = '<svg viewBox="0 0 24 24"><path d=""/></svg><span></span>';
@@ -295,11 +347,11 @@
   // ---------- enlever une page : la pastille « Sortir / Jeter » au coin de la page, ou on l'attrape et on la tire dehors ----------
   const elCorb = document.getElementById("corbeille");
   const IC_P = { sortir: "M12 4v11M7 10l5 5 5-5M4 20h16", jeter: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" };
-  let choix = 1, arr = null, enVol = 0, vues0 = "";
+  let choix = 1, arr = null, enVol = 0, vues0 = "", pgVue0 = null, nbDoc0 = 0;
   // la page visible d'un côté (0 = gauche, 1 = droite) : son rang dans le classeur, ou -1
   const indexVu = (c) => { if (!k) return -1; const j = double ? (c ? 2 * s : 2 * s - 1) : (c ? s : -1); return j >= 0 && j < nb() ? j : -1; };
   const centre = (i) => ({ x: bx + (double && i % 2 === 1 ? 0.5 : 1.5) * pw, y: by + ph / 2 });
-  const signature = () => (k ? k.pages.map((pg) => pg.id + ":" + (pg.v || 0) + (pg.devoir ? "d" : "") + (pg.inter ? "@" + pg.inter : "")).join(",") + "|" + k.nom + "|" + (k.devoirs ? (enDevoirs() ? "D" : "C") : "") + "|" + (Array.isArray(k.intercalaires) ? k.intercalaires.map((i) => i.id + ":" + i.titre).join(",") : "") : "");
+  const signature = () => (k ? k.pages.map((pg) => pg.id + ":" + (pg.v || 0) + (pg.devoir ? "d" : "") + (pg.inter ? "@" + pg.inter : "") + (pg.doc ? "#" + pg.doc.id + ":" + pg.doc.n + ":" + pg.doc.titre : "")).join(",") + "|" + k.nom + "|" + (k.devoirs ? (enDevoirs() ? "D" : "C") : "") + "|" + (Array.isArray(k.intercalaires) ? k.intercalaires.map((i) => i.id + ":" + i.titre).join(",") : "") : "");
   // un petit rond « ⋯ » discret au coin de la page ; il ouvre un mini-menu Sortir / Jeter / Ranger (le geste de tirer la page reste le moyen rapide)
   const IC_R = "M4 4h6v7H4zM14 4h6v7h-6zM4 14h6v6H4zM14 14h6v6h-6z";
   const IC_PART = "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";   // une double croche
@@ -359,6 +411,7 @@
       p.i = j; p.el.hidden = j < 0;
       if (j < 0) return;
       const bp = p.el.querySelector('button[data-quoi="partition"]'); if (bp) bp.hidden = !lisible(pages()[j]);
+      const bi = p.el.querySelector('button[data-quoi="inter"]'); if (bi) bi.hidden = !!docOuv;
       const photo = !!pages()[j].image, enHaut = !double || (photo && pw < 470);       // téléphone (une seule page) : en haut, loin des messages et de la pastille photo
       p.el.classList.toggle("a-gauche", !c); p.el.classList.toggle("en-haut", enHaut);
       p.el.classList.toggle("choisie", c === choix && indexVu(1 - c) >= 0);
@@ -417,8 +470,8 @@
   // elle sort du classeur : le classeur se referme vite, et le bureau prend la page sous le doigt (inertie, corbeille, autre classeur)
   function arracher(e) {
     const a = arr, pg = a.pg, cl = k, d = P.donnees(), i = cl.pages.indexOf(pg);
-    if (i < 0) return reposer();
-    cl.pages.splice(i, 1); d.objets.push(pg); touche();
+    if (i < 0 || refuse(pg)) return reposer();
+    cl.pages.splice(i, 1); d.objets.push(pg); touche(); if (docOuv) quitterDoc();
     s = U.borne(s, 0, maxS()); cl.s = s; pg.r = (Math.random() - 0.5) * 7;
     stG.classList.remove("otee"); stD.classList.remove("otee");
     try { scene.releasePointerCapture(e.pointerId); } catch (x) { /* pointeur d'essai */ }
@@ -450,9 +503,9 @@
   function retirer(i) {
     if (!ouvert || anime || arr || enVol || !fouille.hidden || ptr) return null;
     poserTout();
-    const pg = pages()[i]; if (!pg) return null;
+    const pg = pages()[i]; if (!pg || refuse(pg)) return null;
     const a = fantome(pg, i), ri = k.pages.indexOf(pg);
-    k.pages.splice(ri, 1); touche(); a.ri = ri; s = U.borne(s, 0, maxS()); k.s = s;
+    k.pages.splice(ri, 1); touche(); a.ri = ri; verifierDoc(); s = U.borne(s, 0, maxS()); noter(); majSections();
     majStatiques(); B.majClasseur(kv); precharger();
     return a;
   }
@@ -466,7 +519,7 @@
     i = Math.min(i, cl.pages.length); cl.pages.splice(i, 0, pg); touche();
     const v = B.vue(cl.id); if (v) { B.majClasseur(v); if (!(ouvert && k === cl)) B.sursaut(v); }
     S.jouer("range"); P.sauver();
-    if (ouvert && k === cl && !anime) { if (!fouille.hidden) construire(); else { const vi = Math.max(0, pages().indexOf(pg)); sauter(double ? Math.ceil(vi / 2) : vi); } }
+    if (ouvert && k === cl && !anime) { if (!fouille.hidden) construire(); else { const vi = indexDe(pg); if (vi >= 0) sauter(placeDe(vi)); else { s = U.borne(s, 0, maxS()); majStatiques(); } } }
     return true;
   }
   // bouton « Sortir » : la page quitte le classeur (qui reste ouvert) et se pose sur le bureau, à côté
@@ -511,9 +564,12 @@
   // le classeur ouvert a changé ailleurs (Nova, un autre appareil) : on montre tout de suite ses vraies pages
   K.rafraichir = function () {
     if (!ouvert || !k || anime || ptr || arr || pf) return false;
-    if (P.donnees().objets.indexOf(k) < 0) { if (!fouille.hidden) fermerFouille(); K.fermer(); return true; }
+    if (P.donnees().objets.indexOf(k) < 0) { if (!fouille.hidden) fermerFouille(); docOuv = null; touche(); majDoc(); K.fermer(); return true; }
     if (signature() === vues0) return false;
-    poserTout(); regrouper(); touche(); ongl.__sig = ""; s = U.borne(s, 0, maxS()); if (!enDevoirs()) k.s = s;
+    const cour = pgVue0, nd = nbDoc0;                        // à lire AVANT poserTout (il refait majStatiques)
+    poserTout(); regrouper(); touche(); ongl.__sig = ""; verifierDoc(); majDoc();
+    if (cour && (k.pages.filter((p) => p.doc).length !== nd || !pages().includes(cour))) { const i = indexDe(cour); if (i >= 0) s = placeDe(i); }
+    s = U.borne(s, 0, maxS()); if (!enDevoirs()) noter();
     if (document.activeElement !== titre) titre.value = k.nom;
     couvNom.textContent = k.nom;
     majStatiques(); precharger(); majSections();
@@ -590,10 +646,10 @@
     let i = 0;
     if (ns > s) for (let j = s; j < ns; j++) { const f = prendre(j, 0); f.p.c = 1; f.retard = f.p.v > 0 ? 0 : i++ * 0.07; }
     else for (let j = s - 1; j >= ns; j--) { const f = prendre(j, 1); f.p.c = 0; f.retard = f.p.v < 1 ? 0 : i++ * 0.07; }
-    s = ns; k.s = s;
+    s = ns; noter();
     S.jouer("page"); majStatiques(); precharger(); lancer();
   }
-  function sauter(ns) { poserTout(); s = U.borne(ns, 0, maxS()); k.s = s; majStatiques(); precharger(); }
+  function sauter(ns) { poserTout(); s = U.borne(ns, 0, maxS()); noter(); majStatiques(); precharger(); }
   K.suivant = () => aller(s + 1);
   K.precedent = () => aller(s - 1);
   K.aller = aller;
@@ -672,7 +728,7 @@
     if (ouvert || F.ouvert()) return false;
     k = v.o; kv = v; ouvert = true; anime = true;
     el.hidden = false; fouille.hidden = true; el.classList.remove("fouille-la", "la");
-    mesurer(); vols = []; regrouper(); touche(); ongl.__sig = "";
+    docOuv = null; majDoc(); mesurer(); vols = []; regrouper(); touche(); ongl.__sig = "";
     s = enDevoirs() ? 0 : U.borne(k.s || 0, 0, maxS());
     titre.value = k.nom; couvNom.textContent = k.nom; el.style.setProperty("--couleur", k.couleur);
     majSections();
@@ -697,10 +753,11 @@
   K.fermer = function () {
     if (!ouvert || anime || arr) return;
     if (!fouille.hidden) return fermerFouille();
+    if (docOuv) return K.refermerPartition();
     fermer(520);
   };
   function fermer(duree) {
-    poserTout(); anime = true; if (!enDevoirs()) k.s = s; el.classList.remove("la"); majBascules(); secs.hidden = true; ongl.hidden = true;
+    poserTout(); anime = true; if (!enDevoirs()) noter(); el.classList.remove("la"); majBascules(); secs.hidden = true; ongl.hidden = true;
     if (document.activeElement === titre) titre.blur();
     const a = B.rectEcran(kv);
     S.jouer("classeur");
@@ -712,7 +769,7 @@
     }, () => {
       el.hidden = true; ouvert = false; anime = false; livre.style.transform = ""; bouge(false);
       B.cacher(kv, false); B.majClasseur(kv); B.sursaut(kv); P.sauver(k);
-      k = null; kv = null;
+      docOuv = null; k = null; kv = null;
       finFantome();
     });
   }
@@ -780,7 +837,7 @@
       f.tenu = false; f.p.k = 140; f.p.a = 22; f.p.c = cible;
       f.p.vit = U.borne(f.p.vit, -6, 6);
       const avant = s;
-      s = U.borne(cible === 1 ? Math.max(s, f.j + 1) : Math.min(s, f.j), 0, maxS()); k.s = s;
+      s = U.borne(cible === 1 ? Math.max(s, f.j + 1) : Math.min(s, f.j), 0, maxS()); noter();
       if (s !== avant) { S.jouer("page"); precharger(); }
       majStatiques(); lancer();
       return;
@@ -819,19 +876,20 @@
   titre.addEventListener("input", () => { if (!k) return; k.nom = titre.value.trim() || "Classeur"; couvNom.textContent = k.nom; B.majClasseur(kv); P.sauver(k); });
   K.ajouter = function () {
     if (!ouvert || anime) return;
+    if (docOuv) { C.dire("Referme d'abord la partition"); return; }
     poserTout();
     const n = nb(), i0 = double ? 2 * s : s, vue = pages(), cour = vue[Math.min(n - 1, i0)];
     const pg = { id: U.id("f"), type: "feuille", papier: (cour && cour.papier) || K.papier || "ligne", traits: [], v: 1, cree: Date.now() };
     const i = n === 0 ? 0 : Math.min(n, i0 + 1);
     if (enDevoirs()) pg.devoir = true;                        // une feuille ajoutée côté Devoirs est un devoir
     if (cour && cour.inter) pg.inter = cour.inter;            // 30/11 elle reste dans l'intercalaire de la page où on est
-    const ri = i < n ? k.pages.indexOf(vue[i]) : n ? k.pages.indexOf(vue[n - 1]) + 1 : k.pages.length;
+    const ri = i < n ? k.pages.indexOf(vue[i]) : n ? Math.max(...RP.bloc(k, vue[n - 1]).map((p) => k.pages.indexOf(p))) + 1 : k.pages.length;
     k.pages.splice(ri < 0 ? k.pages.length : ri, 0, pg); touche(); majSections(); B.majClasseur(kv); P.sauver(k);
     S.jouer("feuille");
     T.urlPage(pg).then(() => {
       if (!ouvert) return;
       if (!fouille.hidden) return construire();
-      majStatiques(); aller(double ? Math.ceil(i / 2) : i);
+      const j = indexDe(pg); majStatiques(); aller(placeDe(j >= 0 ? j : i));
     });
   };
 
@@ -851,6 +909,7 @@
   addEventListener("pointerdown", (e) => { if (!menuTri.hidden && !(e.target.closest && e.target.closest(".menu-tri, .trier"))) menuTri.hidden = true; }, true);
   K.trier = function (mode) {
     if (!k) return { change: false };
+    if (docOuv) { C.dire("Referme d'abord la partition"); return { change: false, mode }; }
     const pages = k.pages, avant = pages.map((p) => p.id);
     let apres;
     if (mode === "origine") {
@@ -863,7 +922,7 @@
       const cmp = mode === "titre"
         ? (a, b) => { const ta = nomPage(a), tb = nomPage(b); if (!ta !== !tb) return ta ? -1 : 1; return (ta && tb ? ta.localeCompare(tb, "fr", { numeric: true, sensitivity: "base" }) : 0) || idx.get(a) - idx.get(b); }
         : (a, b) => ((mode === "recent" ? -1 : 1) * ((a.cree || 0) - (b.cree || 0))) || idx.get(a) - idx.get(b);
-      apres = pages.slice().sort(cmp);
+      apres = RP.replier(k, pages).slice().sort(cmp).flatMap((p) => RP.bloc(k, p)); if (apres.length !== pages.length) return { change: false, mode };
     } else return { change: false };
     const change = apres.some((p, i) => p.id !== avant[i]);
     if (mode === "origine") k.ordreAvant = null;
@@ -877,7 +936,8 @@
   };
   function construire() {
     grille.textContent = "";
-    vigs = pages().map((pg) => { const e = U.el("div", "vig", grille); fond(U.el("div", "im", e), pg); const g = { el: e, pg, num: U.el("b", "", e), tenu: false }; e.__g = g; return g; });
+    vigs = pages().map((pg) => { const e = U.el("div", "vig", grille); fond(U.el("div", "im", e), pg); const g = { el: e, pg, num: U.el("b", "", e), tenu: false }; const np = docOuv ? 1 : RP.bloc(k, pg).length; if (np > 1) U.el("span", "paquet", e).textContent = np + " p.";
+      e.__g = g; return g; });
     geo = { cale: U.el("div", "cale", grille) };
     disposer();
   }
@@ -944,9 +1004,11 @@
   addEventListener("pointercancel", finFouille);
   // la page quitte le classeur et se pose sur le bureau, à côté
   function sortir(g, p) {
+    if (refuse(g.pg)) return construire();
     const pg = g.pg, cl = k, v = kv, d = P.donnees(), i = cl.pages.indexOf(pg);
     vigs.splice(vigs.indexOf(g), 1); g.el.remove(); disposer();
     remplacerVue(vigs.map((x) => x.pg));
+    if (verifierDoc()) { construire(); majSections(); }
     pg.x = U.borne(cl.x + 190 + Math.random() * 50, 100, B.ML - 100); pg.y = U.borne(cl.y + (Math.random() - 0.5) * 120, 120, B.MH - 120); pg.r = (Math.random() - 0.5) * 12; pg.z = 0;
     d.objets.push(pg); B.ajouter(pg, { x: p.x, y: p.y });
     B.majClasseur(v); P.sauver();
@@ -954,8 +1016,8 @@
       const j = d.objets.indexOf(pg); if (j < 0) return;
       d.objets.splice(j, 1); B.retirer(pg.id);
       cl.pages.splice(Math.min(i, cl.pages.length), 0, pg); touche(); B.majClasseur(v); P.sauver();
-      if (ouvert && k === cl) { if (!fouille.hidden) construire(); else majStatiques(); }
+      if (ouvert && k === cl) { if (!fouille.hidden) construire(); else { s = U.borne(s, 0, maxS()); majStatiques(); } }
     } });
   }
-  K.etat = () => ({ ouvert, anime, double, s, n: k ? nb() : 0, total: k ? k.pages.length : 0, section: K.sectionCourante(), sections: !secs.hidden && secs.getBoundingClientRect().toJSON(), vols: vols.length, pw, ph, bx, by, fouille: !fouille.hidden, choix, pastilles: K.pastilles(), tenue: arr ? { i: arr.i, sortie: !!arr.vue } : null, geo: geo && { tw: geo.tw, th: geo.th, esp: geo.esp, bas: geo.bas, cols: geo.cols, x0: geo.x0 } });
+  K.etat = () => ({ ouvert, anime, double, s, n: k ? nb() : 0, total: k ? k.pages.length : 0, partition: K.partitionOuverte(), section: K.sectionCourante(), sections: !secs.hidden && secs.getBoundingClientRect().toJSON(), vols: vols.length, pw, ph, bx, by, fouille: !fouille.hidden, choix, pastilles: K.pastilles(), tenue: arr ? { i: arr.i, sortie: !!arr.vue } : null, geo: geo && { tw: geo.tw, th: geo.th, esp: geo.esp, bas: geo.bas, cols: geo.cols, x0: geo.x0 } });
 })(window.Cartable);

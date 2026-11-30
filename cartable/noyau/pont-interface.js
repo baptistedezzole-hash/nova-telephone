@@ -84,6 +84,8 @@
       const memeEncre = x.traits && x.traits.length === traits.length && x.traits.every((t, i) => t.id === traits[i].id);
       const v = (x.v || 0) + (memeEncre ? 0 : 1);
       const commun = { traits: memeEncre ? x.traits : traits, v: v || 1 };
+      const dc = o.type === "feuille" && c.docDe ? c.docDe(o) : null;                  // 30/11 page d'une partition repliée (lu par Cartable.replis)
+      if (dc) x.doc = { id: dc.id, n: dc.n, titre: String(dc.titre || "") }; else delete x.doc;
       if (o.type === "feuille" && o.papier === "photo") {
         const img = o.image || {};
         const l = 840, h = Math.round(840 * (img.h || 1414) / (img.l || 1000));

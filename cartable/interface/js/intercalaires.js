@@ -45,8 +45,10 @@
     return K.changerInter((k, l) => {
       const r = k.pages, de = r.indexOf(pg);
       if (de < 0 || (iid && !l.some((x) => x.id === iid)) || (pg.inter || null) === (iid || null)) return false;
-      r.splice(de, 1); r.push(pg);                            // en fin de section (regrouper remet les sections à la suite)
-      if (iid) pg.inter = iid; else delete pg.inter;
+      const bl = K.blocDe(pg);                                // une partition repliée se range en entier
+      for (const p of bl) r.splice(r.indexOf(p), 1);
+      r.push(...bl);                                          // en fin de section (regrouper remet les sections à la suite)
+      for (const p of bl) { if (iid) p.inter = iid; else delete p.inter; }
     });
   };
 
@@ -63,6 +65,7 @@
   };
   I.menuPage = function (i, pres) {
     const pg = K.pageVue(i); if (!pg) return false;
+    if (K.partitionOuverte()) { C.dire("Referme la partition pour la ranger"); return false; }
     const l = K.intercalaires(), la = l.some((x) => x.id === pg.inter) ? pg.inter : null;
     const lignes = l.map((x) => ({ nom: x.titre || "Intercalaire", actif: x.id === la, fait: () => I.ranger(pg, x.id) }));
     if (l.length) lignes.push({ nom: "Aucun intercalaire", actif: !la, fait: () => I.ranger(pg, null) });
