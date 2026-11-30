@@ -97,7 +97,8 @@
 
   // ---------- toucher un objet du bureau ----------
   B.surToucher = function (v) {
-    if (F.ouvert() || K.ouvert()) return;
+    if (F.ouvert() || K.ouvert() || (C.coffret && C.coffret.ouvert())) return;
+    if (v.o.coffret) return C.coffret.ouvrir(v);                    // 30/11 un coffret de livres : il s'ouvre sur ses livres
     if (v.o.type === "classeur") return K.ouvrir(v);
     if (F.ouvrir(v.o, () => B.rectEcran(v), { fini() { B.repeindre(v); B.cacher(v, false); B.sursaut(v); } })) B.cacher(v, true);
   };

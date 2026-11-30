@@ -619,3 +619,52 @@ body.etroit .msg { font-size: 13.5px; }
   color: #f6efe1; background: rgba(30, 18, 9, 0.85); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
 #videop.son-fini .ecran::after { opacity: 1; }
 #videop .scene { touch-action: pan-y; }
+
+/* 30/11 : les livres (document entier, PDF en images) et leur coffret. Un livre est un classeur marqué ; il reste « seulement à lire » (on y écrit au stylet, mais aucune page ne sort ni ne se range). */
+.objet.dans-coffret { display: none; }
+.objet.est-livre .couv { background-color: var(--liv, #6b2d2d); }
+.objet.est-livre .dos { width: 30px; border-right: 1px solid rgba(240, 210, 140, 0.45);
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.14) 55%, rgba(255, 255, 255, 0.12) 86%, rgba(0, 0, 0, 0.3)); }
+.objet.est-livre .couv::before { content: ""; position: absolute; left: 40px; right: 14px; top: 14px; bottom: 14px; border: 1.5px solid rgba(232, 196, 120, 0.55); border-radius: 2px; pointer-events: none; }
+.objet.est-livre .couv.image::before { display: none; }
+.objet.est-livre .etiq { left: 50px; right: 22px; top: 52px; }
+.objet.est-livre .feuilles { left: 8px; top: 8px; bottom: 8px; background: repeating-linear-gradient(0deg, #fbf6ea 0 1px, #d6ccb6 1px 1.8px); }
+.objet.est-coffret .corps { border-radius: 3px; }
+.objet.est-coffret .couv { background-color: #4b3524; border-radius: 3px; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35), inset 0 0 0 4px rgba(226, 188, 120, 0.4), inset 0 -22px 34px rgba(0, 0, 0, 0.35); }
+.objet.est-coffret .dos { display: none; }
+.objet.est-coffret .etiq { left: 22px; right: 22px; top: 96px; }
+.objet.est-coffret .feuilles { left: 30px; right: 26px; top: -9px; bottom: auto; height: 26px; transform: none; border-radius: 3px 3px 0 0;
+  background: linear-gradient(90deg, #7a2f34 0 45%, #2a1608 45% 48%, #2d4d78 48% 100%); box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.4); }
+.objet.est-coffret .couv::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 24px; background: rgba(0, 0, 0, 0.28); border-bottom: 1px solid rgba(226, 188, 120, 0.4); }
+#classeur.livre-ouvert [data-action="ajouter"], #classeur.livre-ouvert [data-action="fouiller"], #classeur.livre-ouvert .pousse { display: none; }
+#classeur .nav-livre { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 8px; color: #cdbb9c; }
+#classeur .nav-livre input[type="range"] { flex: 1 1 auto; min-width: 70px; max-width: 520px; height: 28px; accent-color: #e8a64c; touch-action: pan-x; }
+#classeur .nav-livre .num { flex: none; width: 62px; height: 32px; padding: 0 6px; border-radius: 8px; border: 1px solid rgba(255, 240, 210, 0.25); background: rgba(0, 0, 0, 0.3); color: #fff3dc; font: 600 15px "Segoe UI", system-ui, sans-serif; text-align: center; }
+#classeur .nav-livre small { flex: none; font-size: 13px; white-space: nowrap; }
+#classeur.livre-ouvert .compte { display: none; }
+#classeur.simple .nav-livre { margin: 0 4px; gap: 5px; }
+#classeur.simple .nav-livre .num { width: 52px; }
+#coffret { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(16, 9, 4, 0.7); opacity: 0; transition: opacity 0.22s; }
+#coffret.la { opacity: 1; }
+#coffret .carte { width: min(640px, calc(100vw - 28px)); padding: 22px 26px 18px; border-radius: 18px; color: #3a2a1c; background: linear-gradient(#fcf7ea, #f1e7d1);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); transform: translateY(22px) scale(0.95); transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+#coffret.la .carte { transform: none; }
+#coffret h2 { margin: 0 0 16px; font: 600 23px "Segoe Print", "Segoe UI", sans-serif; }
+#coffret .rangee { display: flex; flex-wrap: wrap; gap: 22px 24px; justify-content: center; padding: 6px 2px 18px; }
+#coffret .mot { margin: 0 0 8px; text-align: center; color: #7a6248; }
+#coffret .tome { position: relative; width: 160px; height: 214px; flex: none; border-radius: 3px 8px 8px 3px; overflow: hidden; background-color: #6b2d2d;
+  background-image: url(textures/cuir.jpg); background-size: 200px; background-blend-mode: overlay;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 -14px 22px rgba(0, 0, 0, 0.22);
+  animation: monte 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 0.16s; }
+#coffret .tome.image { background-size: cover; background-position: center; background-blend-mode: normal; }
+#coffret .tome:hover { transform: translateY(-7px) rotate(-1.2deg); box-shadow: 0 18px 30px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+#coffret .tome:active { transform: scale(0.95); }
+#coffret .tome .dos { position: absolute; left: 0; top: 0; bottom: 0; width: 22px; border-right: 1px solid rgba(240, 210, 140, 0.45);
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.14) 55%, rgba(255, 255, 255, 0.12) 86%, rgba(0, 0, 0, 0.3)); }
+#coffret .tome .etiq { left: 36px; right: 14px; top: 44px; padding: 7px 6px 6px; }
+#coffret .tome .etiq b { font-size: 14px; white-space: normal; }
+#coffret .tome .reflet { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(118deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0) 70%, rgba(0, 0, 0, 0.16)); }
+#coffret .bas { display: flex; }
+#coffret .bas .ok { margin-left: auto; padding: 10px 24px; border-radius: 22px; font-weight: 600; background: #5a3a22; color: #fff3dc; }
+body.etroit #coffret .carte { padding: 18px 14px 14px; }
+body.etroit #coffret .tome { width: 128px; height: 172px; }

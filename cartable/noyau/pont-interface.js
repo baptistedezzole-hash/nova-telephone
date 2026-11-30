@@ -78,7 +78,9 @@
         // couv : l'image de couverture choisie (adresse blob:), "" = couverture d'origine en cuir
         // ordreAvant : l'ordre des feuilles d'avant le premier tri (« ordre d'origine »), en ids de l'interface ; null = pas trié
         const oa = Array.isArray(o.ext_ordreAvant) ? o.ext_ordreAvant.map(uId) : null;
-        return Object.assign(x, base, { type: "classeur", nom: o.titre || "", couleur: o.couleur || "#2f5d8a", pages, sorte: o.type, couv: await urlDe(o.ext_couv), ordreAvant: oa, devoirs: !!o.ext_devoirs, intercalaires: inters });
+        return Object.assign(x, base, { type: "classeur", nom: o.titre || "", couleur: o.couleur || "#2f5d8a", pages, sorte: o.type, couv: await urlDe(o.ext_couv), ordreAvant: oa, devoirs: !!o.ext_devoirs, intercalaires: inters,
+          // 30/11 livre (document entier) et coffret : seulement lus ici, jamais réécrits par l'interface (voir accorderChamps)
+          livre: !!o.ext_livre, coffret: o.ext_coffret === true, dansCoffret: typeof o.ext_coffret === "string" ? uId(o.ext_coffret) : null });
       }
       const traits = traitsUI(o.id);
       const memeEncre = x.traits && x.traits.length === traits.length && x.traits.every((t, i) => t.id === traits[i].id);

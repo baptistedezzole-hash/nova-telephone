@@ -45,6 +45,12 @@
     placer(v);
     return v;
   }
+  // 30/11 un livre (document entier) ou un coffret de livres : même objet que le classeur, autre allure ; un livre rangé dans un coffret ne se voit pas sur le bureau
+  function marquer(v) {
+    const o = v.o, c = v.el.classList;
+    c.toggle("est-livre", !!o.livre); c.toggle("est-coffret", !!o.coffret); c.toggle("dans-coffret", !!o.dansCoffret);
+  }
+  B.livresDe = (coffret) => P.donnees().objets.filter((x) => x.dansCoffret === coffret.id);
   function garnirClasseur(v) {
     const o = v.o;
     U.el("div", "feuilles", v.corps);
@@ -58,8 +64,10 @@
   }
   B.majClasseur = function (v) {
     const n = v.o.pages.length;
+    marquer(v);
     v.nom.textContent = v.o.nom;
-    v.compte.textContent = n === 0 ? "vide" : n + (n > 1 ? " pages" : " page");
+    if (v.o.coffret) { const m = B.livresDe(v.o).length; v.compte.textContent = m === 0 ? "vide" : m + (m > 1 ? " livres" : " livre"); }
+    else v.compte.textContent = n === 0 ? "vide" : n + (n > 1 ? " pages" : " page");
     v.corps.style.setProperty("--ep", U.borne(2 + n * 0.5, 2, 9) + "px");
     const c = v.o.couv || "";                                             // couverture choisie (image), sinon le cuir d'origine
     if (v.couvVue !== c) { v.couvVue = c; v.couv.style.backgroundImage = c ? `url("${c}")` : ""; v.couv.classList.toggle("image", !!c); }
@@ -133,7 +141,7 @@
   function classeurSous(sx, sy, sauf) {
     const w = monde(sx, sy); let mieux = null;
     for (const k of vues.values()) {
-      if (k === sauf || k.o.type !== "classeur" || k.vol) continue;
+      if (k === sauf || k.o.type !== "classeur" || k.vol || k.o.livre || k.o.coffret || k.o.dansCoffret) continue;      // on ne range rien dans un livre ni dans un coffret
       if (Math.abs(w.x - k.o.x) < k.l / 2 + 8 && Math.abs(w.y - k.o.y) < k.h / 2 + 8 && (!mieux || k.o.z > mieux.o.z)) mieux = k;
     }
     return mieux;
@@ -184,6 +192,7 @@
     });
   }
   B.jeter = function (v) {
+    if (v.o.coffret && B.livresDe(v.o).length) { if (C.dire) C.dire("Le coffret n'est pas vide : les livres y restent"); return; }
     const o = v.o, r = elCorb.getBoundingClientRect(), c = monde(r.left + r.width / 2, r.top + r.height / 2), d = P.donnees();
     const ox = o.x, oy = o.y;
     if (B.selection === v) B.selection = null;
@@ -286,8 +295,8 @@
     B.selection = v; S.jouer("prise");
     const m = elMenu = U.el("div", "", document.body);
     m.id = "menu-classeur";
-    m.innerHTML = `<button data-a="ouvrir">${ICONES.ouvrir}<span>Ouvrir</span></button><button data-a="couv">${ICONES.couv}<span>Changer la couverture</span></button>` +
-      (v.o.couv ? `<button data-a="origine">${ICONES.origine}<span>Couverture d'origine</span></button>` : "");
+    m.innerHTML = `<button data-a="ouvrir">${ICONES.ouvrir}<span>Ouvrir</span></button>` + (v.o.coffret ? "" : `<button data-a="couv">${ICONES.couv}<span>Changer la couverture</span></button>`) +
+      (v.o.couv && !v.o.coffret ? `<button data-a="origine">${ICONES.origine}<span>Couverture d'origine</span></button>` : "");
     const l = m.offsetWidth, h = m.offsetHeight, gx = x + l + 10 > vw, gy = y + h + 10 > vh;      // toujours dans l'écran
     m.style.left = U.borne(gx ? x - l : x, 8, Math.max(8, vw - l - 8)) + "px";
     m.style.top = U.borne(gy ? y - h : y, 8, Math.max(8, vh - h - 8)) + "px";

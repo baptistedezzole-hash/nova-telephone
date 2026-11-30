@@ -683,7 +683,7 @@
       // ---- Nova : retrouver par des mots
       trouver(mots, opts) {
         const t = opts && opts.type;
-        const m = plat(mots).replace(/^(le|la|les|mon|ma|mes|un|une|du|de|des|l) /, "").replace(/^(classeur|cahier|feuille|page|partition|photo) (de |d |du )?/, "");
+        const m = plat(mots).replace(/^(le|la|les|mon|ma|mes|un|une|du|de|des|l) /, "").replace(/^(classeur|cahier|feuille|page|partition|photo|livre|coffret) (de |d |du )?/, "");
         let meilleur = null, score = 0;
         for (const o of objets.values()) {
           if (!vivant(o) || o.type === "trait" || (t ? o.type !== t : o.type === "intercalaire")) continue;   // un intercalaire seulement si on le demande
@@ -702,7 +702,8 @@
         return m;
       },
       resume() {                                            // vue légère (sans encre) pour Nova
-        const bref = (o) => ({ id: o.id, type: o.type, titre: o.titre || "", papier: o.papier, pages: ["classeur", "cahier"].includes(o.type) ? enfants(o.id).filter((x) => x.type === "feuille").length : undefined });
+        const bref = (o) => ({ id: o.id, type: o.type, titre: o.titre || "", papier: o.papier, pages: ["classeur", "cahier"].includes(o.type) ? enfants(o.id).filter((x) => x.type === "feuille").length : undefined,
+          livre: o.ext_livre ? true : undefined, coffret: o.ext_coffret === true ? true : undefined, dans: typeof o.ext_coffret === "string" ? o.ext_coffret : undefined });
         return {
           appareil, objets: objets.size,
           bureau: enfants(BUREAU).map(bref),
@@ -1045,6 +1046,8 @@
       if (!o) throw new Error(pages.length ? "« " + (k.titre || k.type) + " » n'a que " + pages.length + " page" + (pages.length > 1 ? "s" : "") : "« " + (k.titre || k.type) + " » est vide");
       return o;
     };
+    // 30/11 un livre ou son coffret : seulement à lire (et à annoter) ; on n'y ajoute, range ni trie rien par ordre
+    const pasUnLivre = (k, quoi) => { if (k && (k.ext_livre || k.ext_coffret)) throw new Error("« " + (k.titre || "Ce livre") + " » est un " + (k.ext_coffret ? "coffret" : "livre") + " : " + quoi); };
     const rangee = (o) => { const p = o.place && o.place.p !== BUREAU ? c.obtenir(o.place.p) : null; return p && p.type && !p.supprime ? p : null; };
     // 26/11 : une page désignée par son identifiant exact (bouton « Lire comme partition », partition-depuis)
     const parId = (q) => { if (typeof q !== "string" || !/^[a-z0-9]{4,20}-[a-z0-9]{4,40}$/.test(q)) return null; const o = c.obtenir(q); return o && o.type && !o.supprime ? o : null; };
@@ -1068,6 +1071,7 @@
           const k = cmd.dans ? trouverOuErreur(cmd.dans)
                   : (vu.classeur && c.obtenir(vu.classeur) && !c.obtenir(vu.classeur).supprime ? c.obtenir(vu.classeur) : null);
           if (k && !["classeur", "cahier", "intercalaire"].includes(k.type)) throw new Error("« " + (k.titre || k.type) + " » n'est pas un classeur");
+          if (k) pasUnLivre(k, "on n'y ajoute pas de feuille");
           const papier = cmd.papier || (k && k.papier) || "blanc";
           const ids = c.transaction(() => {
             const l = [];
@@ -1088,6 +1092,7 @@
                      : trouverOuErreur(cmd.quoi);
           if (!quoi) throw new Error("rien à ranger");
           const dans = trouverOuErreur(cmd.dans);
+          pasUnLivre(dans, "on n'y range rien");
           c.ranger(quoi.id, dans.id);
           r.id = quoi.id; r.dit = "Rangé dans « " + (dans.titre || dans.type) + " »."; break;
         }
@@ -1109,6 +1114,7 @@
         case "ordre": {                                       // « trie le classeur X par date / titre », « remets l'ordre d'origine », « mets la feuille Y en 2 »
           const k = c.trouver(cmd.quoi, { type: "classeur" }) || c.trouver(cmd.quoi, { type: "cahier" });
           if (!k) throw new Error("je ne trouve pas le classeur « " + cmd.quoi + " »");
+          pasUnLivre(k, "ses pages gardent l'ordre du PDF");
           const nom = k.titre || "le classeur";
           const tri = plat(cmd.tri || "");
           r.id = k.id;
@@ -1166,7 +1172,7 @@
           let dans;
           if (cmd.dans) {
             // rangement : seulement un nom qui contient l'autre (« cours composition » = « Composition »), jamais un classeur qui partage juste un mot
-            const proche = (o) => { if (!o) return null; const a = plat(o.titre), b = plat(cmd.dans); return a && b && (a.includes(b) || b.includes(a)) ? o : null; };
+            const proche = (o) => { if (!o || o.ext_livre || o.ext_coffret) return null; const a = plat(o.titre), b = plat(cmd.dans); return a && b && (a.includes(b) || b.includes(a)) ? o : null; };
             const k = proche(c.trouver(cmd.dans, { type: "classeur" })) || proche(c.trouver(cmd.dans, { type: "cahier" }));
             dans = k ? k.id : c.creerClasseur({ titre: cmd.dans, pos: placeLibre() });
             if (!k) r.classeurCree = true;
@@ -1272,6 +1278,7 @@
           // { quoi: classeur, titre, nouveau?: renommer, pages?: [id ou titre…], avant?: id/titre d'une page (où le poser), retirer?: true }
           const k = c.trouver(cmd.quoi, { type: "classeur" }) || c.trouver(cmd.quoi, { type: "cahier" });
           if (!k) throw new Error("je ne trouve pas le classeur « " + cmd.quoi + " »");
+          pasUnLivre(k, "pas d'intercalaire dedans");
           const nomK = k.titre || "le classeur", titreI = String(cmd.titre || "").trim().slice(0, 200);
           if (!titreI) throw new Error("quel nom pour l'intercalaire ?");
           const inters = () => c.enfants(k.id).filter((o) => o.type === "intercalaire");
@@ -1404,11 +1411,70 @@
           r.dit = "Page vidéo « " + titreV + " » " + (r.creee ? "ajoutée" : "mise à jour") + " dans « " + (k.titre || nomK) + " »" + (r.intercalaire ? ", intercalaire « " + r.intercalaire + " »" : "") + " : " + modes.join(" · ") + ".";
           break;
         }
+        case "livre": {                                       // 30/11 un livre (document entier, un PDF en images) rangé dans un coffret
+          // { titre, coffret?, couleur?, total?, premiere (rang de la 1re page de ce lot, à partir de 1), pagesImg:[{octets,mime,l,h}], remplacer? }
+          // Un livre = un « classeur » portant ext_livre (aucun type nouveau : un appareil à l'ancienne version le voit comme un classeur) ;
+          // son coffret = un « classeur » vide portant ext_coffret:true, et chaque livre dedans porte ext_coffret:<id du coffret>.
+          // Chaque page porte ext_livrepage:N : relancer le même lot ne duplique rien, « remplacer » change l'image sur place (annotations gardées).
+          const titreL = String(cmd.titre || "").trim().slice(0, 200);
+          if (!titreL) throw new Error("quel titre pour le livre ?");
+          const imgs = Array.isArray(cmd.pagesImg) ? cmd.pagesImg : [];
+          const premiere = Math.max(1, Math.floor(Number(cmd.premiere) || 1));
+          if (!imgs.length && !cmd.coffret) throw new Error("livre : aucune page");
+          const tousL = () => c.tous("classeur");
+          let L = tousL().find((o) => o.ext_livre && plat(o.titre) === plat(titreL));
+          const cree = !L;
+          if (!L) {
+            const id = c.creerClasseur({ titre: titreL, couleur: /^#[0-9a-fA-F]{6}$/.test(cmd.couleur || "") ? cmd.couleur : "#6b2d2d", pos: placeLibre() });
+            c.modifier(id, { ext_livre: { v: 1, total: Math.max(0, Math.min(Math.floor(Number(cmd.total) || 0), 5000)) } });
+            L = c.obtenir(id);
+          } else if (cmd.total && Math.floor(Number(cmd.total)) !== (L.ext_livre && L.ext_livre.total)) {
+            c.modifier(L.id, { ext_livre: Object.assign({}, L.ext_livre, { total: Math.max(0, Math.min(Math.floor(Number(cmd.total)), 5000)) }) });
+          }
+          r.id = L.id; r.livreCree = cree;
+          // le coffret (créé s'il n'existe pas) : seulement un classeur vide marqué ; le livre y est rattaché par ext_coffret
+          if (cmd.coffret) {
+            const nomC = String(cmd.coffret).trim().slice(0, 200);
+            let Cf = tousL().find((o) => o.ext_coffret === true && plat(o.titre) === plat(nomC));
+            if (!Cf) {
+              const id = c.creerClasseur({ titre: nomC, couleur: "#3d2f24", pos: placeLibre() });
+              c.modifier(id, { ext_coffret: true }); Cf = c.obtenir(id); r.coffretCree = true;
+            }
+            if (L.ext_coffret !== Cf.id) c.modifier(L.id, { ext_coffret: Cf.id });
+            r.coffret = Cf.id;
+          }
+          // toutes les pages déjà posées dans CE livre (corbeille comprise : une page jetée n'est jamais recréée)
+          const dejaN = new Map();
+          for (const o of c.enfants(L.id, { corbeille: true })) if (o.type === "feuille" && Number.isFinite(o.ext_livrepage)) dejaN.set(o.ext_livrepage, o);
+          const shas = [];
+          for (const im of imgs) shas.push(await c.ajouterBlob(im.octets, im.mime || "image/jpeg"));      // blobs d'abord (asynchrone), puis un seul lot d'ordres
+          let ajoutees = 0, gardees = 0, remplacees = 0, jetees = 0, autres = 0;
+          c.transaction(() => {
+            imgs.forEach((im, i) => {
+              const n = premiere + i, sha = shas[i], l = im.l || 1000, h = im.h || 1414, o = dejaN.get(n);
+              if (o) {
+                if (o.supprime) { jetees++; return; }
+                if (o.image && o.image.sha === sha) { gardees++; return; }
+                if (!cmd.remplacer) { autres++; return; }
+                c.modifier(o.id, { image: { sha, l, h, mime: im.mime || "image/jpeg" }, format: { l: 210, h: Math.round(210 * h / l) } }); remplacees++; return;
+              }
+              const rang = c.enfants(L.id).filter((x) => x.type === "feuille" && Number.isFinite(x.ext_livrepage) && x.ext_livrepage < n).length;
+              const id = c.creerFeuille({ papier: "photo", titre: "Page " + n, dans: L.id, index: rang, image: { sha, l, h, mime: im.mime || "image/jpeg" }, format: { l: 210, h: Math.round(210 * h / l) } });
+              c.modifier(id, { ext_livrepage: n }); ajoutees++;
+            });
+          });
+          const total = c.enfants(L.id).filter((x) => x.type === "feuille").length;
+          Object.assign(r, { ajoutees, gardees, remplacees, jetees, autres, pages: total });
+          r.dit = "Livre « " + titreL + " » : " + ajoutees + " page" + (ajoutees > 1 ? "s" : "") + " ajoutée" + (ajoutees > 1 ? "s" : "") + (gardees ? ", " + gardees + " déjà là" : "") + (remplacees ? ", " + remplacees + " remplacée" + (remplacees > 1 ? "s" : "") : "") +
+                  (autres ? ", " + autres + " différente" + (autres > 1 ? "s" : "") + " laissée" + (autres > 1 ? "s" : "") + " (utilise « remplacer »)" : "") + (jetees ? ", " + jetees + " à la corbeille laissée" + (jetees > 1 ? "s" : "") : "") + " (" + total + " en tout)" + (cmd.coffret ? ", rangé dans « " + cmd.coffret + " »" : "") + ".";
+          break;
+        }
         case "document": {                                    // 30/11 replie une partition de plusieurs pages sous sa première page
           // { quoi: classeur, titre, pages: [identifiants exacts, dans l'ordre] } ou { quoi, titre (ou id du document), retirer: true }.
           // N'écrit que ext_doc : ni l'ordre, ni l'image, ni les annotations. Tout ou rien.
           const k = c.trouver(cmd.quoi, { type: "classeur" }) || c.trouver(cmd.quoi, { type: "cahier" });
           if (!k) throw new Error("je ne trouve pas le classeur « " + cmd.quoi + " »");
+          pasUnLivre(k, "pas de repli dedans");
           const nomK = k.titre || "le classeur", titreD = String(cmd.titre || "").trim().slice(0, 200);
           if (!titreD) throw new Error("quel titre pour la partition ?");
           const feuilles = c.enfants(k.id).filter((o) => o.type === "feuille");

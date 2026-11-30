@@ -17,6 +17,25 @@
   K.ouvert = () => ouvert;
   K.courant = () => (ouvert && k ? k : null);                 // le classeur ouvert (pour Nova : « rajoute une feuille »)
 
+  // ---------- 30/11 un livre ouvert : une glissière et un numéro pour aller à une page (417 pages ne se tournent pas une à une) ----------
+  const nav = U.el("span", "nav-livre", barre); nav.hidden = true; barre.insertBefore(nav, compte.nextSibling);
+  const navCurseur = U.el("input", "", nav), navNum = U.el("input", "num", nav), navTotal = U.el("small", "", nav);
+  navCurseur.type = "range"; navCurseur.min = 1; navCurseur.setAttribute("aria-label", "Page du livre");
+  navNum.type = "number"; navNum.min = 1; navNum.inputMode = "numeric"; navNum.setAttribute("aria-label", "Aller à la page");
+  const premierePage = () => (double ? Math.max(1, 2 * s) : s + 1);                 // le numéro de la page de gauche (ou de la seule page)
+  function majNav() {
+    nav.hidden = !(k && k.livre);
+    if (nav.hidden) return;
+    const n = nb(); navCurseur.max = Math.max(1, n); navNum.max = Math.max(1, n); navTotal.textContent = "/ " + n;
+    if (document.activeElement !== navNum) navNum.value = premierePage();
+    if (document.activeElement !== navCurseur) navCurseur.value = premierePage();
+  }
+  const versPage = (num, fin) => { if (!k || !ouvert || anime) return; const i = U.borne(Math.round(Number(num)) - 1, 0, Math.max(0, nb() - 1)); poserTout(); s = U.borne(double ? Math.ceil(i / 2) : i, 0, maxS()); noter(); majStatiques(); if (fin) precharger(); };
+  navCurseur.addEventListener("input", () => { navNum.value = navCurseur.value; versPage(navCurseur.value, false); });
+  navCurseur.addEventListener("change", () => versPage(navCurseur.value, true));
+  navNum.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { versPage(navNum.value, true); navNum.blur(); e.preventDefault(); } });
+  navNum.addEventListener("change", () => versPage(navNum.value, true));
+  K.versPage = (n) => versPage(n, true);
   // ---------- 30/11 section « Devoirs » : un classeur qui en a une montre soit ses pages « classeur », soit ses devoirs ----------
   // k.pages reste la vraie liste (sauvée telle quelle) ; pages() = ce qui est montré ; les changements faits dans la vue y sont recousus
   const modes = new Map(), posC = new Map();               // id du classeur -> "devoirs" ; -> page où on était côté Classeur
@@ -39,7 +58,7 @@
   const noter = () => { if (!docOuv) k.s = s; };           // la place dans le mini-classeur ne remplace jamais celle du classeur
   const placeDe = (i) => (double ? Math.ceil(i / 2) : i);
   const indexDe = (pg) => { const v = pages(); let i = v.indexOf(pg); if (i < 0 && pg && !docOuv) { const g = RP.groupe(k, pg); if (g) i = v.indexOf(RP.couverture(g)); } return i; };
-  const refuse = (pg) => { if (docOuv || RP.bloc(k, pg).length < 2) return false; C.dire("Ouvre la partition pour sortir une page"); return true; };
+  const refuse = (pg) => { if (k && k.livre) { C.dire("Les pages d'un livre restent dedans"); return true; } if (docOuv || RP.bloc(k, pg).length < 2) return false; C.dire("Ouvre la partition pour sortir une page"); return true; };
   function majDoc() {                                      // la barre : le titre de la partition à la place de celui du classeur
     const d = docOuv;
     titre.hidden = !!d; nomDoc.hidden = !d; nomDoc.textContent = d ? (d.couv.doc && d.couv.doc.titre) || "Partition" : "";
@@ -270,7 +289,7 @@
     q('[data-action="avant"]').disabled = s <= 0; q('[data-action="apres"]').disabled = s >= maxS();
     vues0 = signature();
     pgVue0 = pages()[Math.min(n - 1, double ? 2 * s : s)] || null; nbDoc0 = k ? k.pages.filter((p) => p.doc).length : 0;
-    majBascules(); majOnglets();
+    majBascules(); majOnglets(); majNav();
   }
 
   // ---------- une photo dans le classeur : « Original / Au propre » sous la page, sans l'ouvrir ----------
@@ -305,7 +324,7 @@
   function majBascules() {
     const vues = pagesVues(), libre = ouvert && !anime && !vols.length && fouille.hidden;
     basc.forEach((b, i) => {
-      const pg = libre ? vues[i] : null, q = pg ? quoiOuvre(pg) : null, photo = !!(pg && pg.image && !q), o = ouvr[i];
+      const pg = libre ? vues[i] : null, q = pg ? quoiOuvre(pg) : null, photo = !!(pg && pg.image && !q && !(k && k.livre)), o = ouvr[i];   // un livre : pas de « Original / Au propre »
       o.q = q; o.el.hidden = !q;
       if (q) {
         o.el.querySelector("path").setAttribute("d", q.icone); o.el.querySelector("span").textContent = q.nom; o.el.title = q.nom;
@@ -408,7 +427,7 @@
     past.forEach((p, c) => {
       const j = libre ? indexVu(c) : -1;
       if (j !== p.i) { p.ouvert = false; p.el.classList.remove("ouvert"); }   // la page a changé (tournée, sortie) : menu refermé
-      p.i = j; p.el.hidden = j < 0;
+      p.i = j; p.el.hidden = j < 0 || !!(k && k.livre);          // un livre : pas de menu « Sortir / Jeter / Ranger »
       if (j < 0) return;
       const bp = p.el.querySelector('button[data-quoi="partition"]'); if (bp) bp.hidden = !lisible(pages()[j]);
       const bi = p.el.querySelector('button[data-quoi="inter"]'); if (bi) bi.hidden = !!docOuv;
@@ -731,6 +750,7 @@
     docOuv = null; majDoc(); mesurer(); vols = []; regrouper(); touche(); ongl.__sig = "";
     s = enDevoirs() ? 0 : U.borne(k.s || 0, 0, maxS());
     titre.value = k.nom; couvNom.textContent = k.nom; el.style.setProperty("--couleur", k.couleur);
+    el.classList.toggle("livre-ouvert", !!k.livre);
     majSections();
     poserCouv();                                             // couverture choisie (sinon le cuir d'origine), réduite et décodée d'avance
     majStatiques();
@@ -875,7 +895,7 @@
   });
   titre.addEventListener("input", () => { if (!k) return; k.nom = titre.value.trim() || "Classeur"; couvNom.textContent = k.nom; B.majClasseur(kv); P.sauver(k); });
   K.ajouter = function () {
-    if (!ouvert || anime) return;
+    if (!ouvert || anime || (k && k.livre)) return;
     if (docOuv) { C.dire("Referme d'abord la partition"); return; }
     poserTout();
     const n = nb(), i0 = double ? 2 * s : s, vue = pages(), cour = vue[Math.min(n - 1, i0)];
@@ -895,7 +915,7 @@
 
   // ---------- fouiller : toutes les pages à plat, on les déplace, on en sort ----------
   let vigs = [], geo = null, pf = null;
-  K.fouiller = function () { if (!ouvert || anime) return; if (fouille.hidden) ouvrirFouille(); else fermerFouille(); };
+  K.fouiller = function () { if (!ouvert || anime || (k && k.livre)) return; if (fouille.hidden) ouvrirFouille(); else fermerFouille(); };
   K.fouilleOuverte = () => ouvert && !fouille.hidden;
   function ouvrirFouille() { poserTout(); fouille.hidden = false; el.classList.add("fouille-la"); majBascules(); majOnglets(); construire(); S.jouer("feuille"); }
   function fermerFouille() { menuTri.hidden = true; fouille.hidden = true; el.classList.remove("fouille-la"); pf = null; s = U.borne(s, 0, maxS()); majStatiques(); }
