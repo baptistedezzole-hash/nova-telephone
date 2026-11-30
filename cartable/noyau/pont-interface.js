@@ -68,7 +68,7 @@
         // couv : l'image de couverture choisie (adresse blob:), "" = couverture d'origine en cuir
         // ordreAvant : l'ordre des feuilles d'avant le premier tri (« ordre d'origine »), en ids de l'interface ; null = pas trié
         const oa = Array.isArray(o.ext_ordreAvant) ? o.ext_ordreAvant.map(uId) : null;
-        return Object.assign(x, base, { type: "classeur", nom: o.titre || "", couleur: o.couleur || "#2f5d8a", pages, sorte: o.type, couv: await urlDe(o.ext_couv), ordreAvant: oa });
+        return Object.assign(x, base, { type: "classeur", nom: o.titre || "", couleur: o.couleur || "#2f5d8a", pages, sorte: o.type, couv: await urlDe(o.ext_couv), ordreAvant: oa, devoirs: !!o.ext_devoirs });
       }
       const traits = traitsUI(o.id);
       const memeEncre = x.traits && x.traits.length === traits.length && x.traits.every((t, i) => t.id === traits[i].id);
@@ -83,6 +83,7 @@
         if (ph.propre !== o.propre) ph.v = (ph.v || 0) + 1;                            // les images gardées (classeur) se refont
         if (o.propre !== undefined) ph.propre = o.propre; else delete ph.propre;      // photo mise au propre (scan net ou redessinée) : l'image d'origine reste
         ph.voirPropre = !!o.ext_voirPropre;
+        if (o.ext_devoir) ph.devoir = true; else delete ph.devoir;                   // 30/11 page de la section « Devoirs » du classeur
         // 27/11 chanson à plusieurs vues (paroles · piano + chant · chant · piano · écouter) : les sha des versions, lus par Cartable.versions
         const vs = o.ext_versions && typeof o.ext_versions === "object" ? o.ext_versions : null;
         if (JSON.stringify(ph.versions || null) !== JSON.stringify(vs)) ph.v = (ph.v || 0) + 1;
@@ -92,6 +93,7 @@
       const f = Object.assign(x, base, commun, { type: "feuille", papier: VERS_UI[o.papier] || "blanc", titre: o.titre || "" });
       if (o.propre !== undefined) f.propre = o.propre; else delete f.propre;
       f.voirPropre = !!o.ext_voirPropre;
+      if (o.ext_devoir) f.devoir = true; else delete f.devoir;
       return f;
     }
     async function construire() {
@@ -186,11 +188,13 @@
           const actuel = Array.isArray(o.ext_ordreAvant) ? o.ext_ordreAvant : null;
           if (JSON.stringify(voulu) !== JSON.stringify(actuel)) c.modifier(id, { ext_ordreAvant: voulu });
         }
+        if (u.devoirs !== undefined && !!u.devoirs !== !!o.ext_devoirs) c.modifier(id, { ext_devoirs: !!u.devoirs });   // 30/11 section « Devoirs » allumée
       } else {
         if (u.type === "feuille" && VERS_NOYAU[u.papier] && VERS_UI[o.papier] !== u.papier) c.modifier(id, { papier: VERS_NOYAU[u.papier] });
         if (typeof u.titre === "string" && u.titre !== (o.titre || "")) c.renommer(id, u.titre);
         if (u.type === "feuille" || u.type === "photo") {
           if (!!u.voirPropre !== !!o.ext_voirPropre) c.modifier(id, { ext_voirPropre: !!u.voirPropre });
+          if (!!u.devoir !== !!o.ext_devoir) c.modifier(id, { ext_devoir: !!u.devoir });
           if (u.propre !== undefined) {
             const p = JSON.parse(JSON.stringify(u.propre, (k, v) => (k === "calqueImg" ? undefined : v)));
             if (p && typeof p.texteBrut === "string") delete p.texteBrut;   // le texte va à part (recherche de Nova), pas dans le dessin

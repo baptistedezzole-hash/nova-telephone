@@ -918,10 +918,11 @@
           const nf = Math.max(0, Math.min(Math.floor(Number(cmd.feuilles) || 0), 200));
           r.id = c.transaction(() => {
             const id = c.creerClasseur({ titre: cmd.titre, pos: placeLibre() });
+            if (cmd.devoirs) c.modifier(id, { ext_devoirs: true });              // 30/11 avec une section « Devoirs »
             for (let i = 0; i < nf; i++) c.creerFeuille({ dans: id, papier: cmd.papier || "blanc" });
             return id;
           });
-          r.dit = "Classeur « " + cmd.titre + " » créé" + (nf ? " avec " + nf + " feuille" + (nf > 1 ? "s" : "") : "") + "."; break;
+          r.dit = "Classeur « " + cmd.titre + " » créé" + (nf ? " avec " + nf + " feuille" + (nf > 1 ? "s" : "") : "") + (cmd.devoirs ? ", avec une section Devoirs" : "") + "."; break;
         }
         case "creer-cahier": r.id = c.creerCahier({ titre: cmd.titre, papier: cmd.papier, pos: placeLibre() }); r.dit = "Cahier « " + cmd.titre + " » créé."; break;
         case "creer-feuille": {                               // « rajoute (16) feuille(s) (dans X) » : sans X = le classeur ouvert, sinon le bureau
@@ -934,12 +935,14 @@
           const ids = c.transaction(() => {
             const l = [];
             for (let i = 0; i < n; i++) l.push(c.creerFeuille({ papier, titre: n === 1 ? cmd.titre : undefined, dans: k ? k.id : undefined, pos: k ? undefined : placeLibre() }));
+            if (cmd.devoir && k) { for (const f of l) c.modifier(f, { ext_devoir: true }); if (!k.ext_devoirs) c.modifier(k.id, { ext_devoirs: true }); }
             return l;
           });
           r.id = ids[0]; if (n > 1) r.ids = ids; if (k) r.dans = k.id;
-          const nom = k ? (k.titre || k.type) : "";
+          const nom = (k ? (k.titre || k.type) : "") + (cmd.devoir && k ? " » (Devoirs" : "");
           r.dit = n === 1 ? (k ? "Feuille ajoutée dans « " + nom + " »." : "Feuille créée.")
                           : n + " feuilles " + (k ? "ajoutées dans « " + nom + " »." : "posées sur le bureau.");
+          if (cmd.devoir && k) r.dit = r.dit.replace(" » (Devoirs »", " », section Devoirs");
           break;
         }
         case "ranger": {
@@ -1037,6 +1040,14 @@
             }
           }
           r.id = await c.ajouterImage(cmd.octets, { mime: cmd.mime, l: cmd.l, h: cmd.h, titre: cmd.titre || "Photo", dans, pos: dans ? undefined : placeLibre() });
+          // 30/11 une page de devoir : rangée dans la section « Devoirs » du classeur (allumée au besoin)
+          if (cmd.devoir && dans) { c.modifier(r.id, { ext_devoir: true }); if (!c.obtenir(dans).ext_devoirs) c.modifier(dans, { ext_devoirs: true }); r.devoir = true; }
+          // 30/11 le document d'origine (PDF lu et vérifié par l'hôte) gardé tel quel avec la page : jamais modifié
+          if (cmd.originalOctets && cmd.originalOctets.length) {
+            const sha = await c.ajouterBlob(cmd.originalOctets, "image/vnd.cartable.pdf");
+            c.modifier(r.id, { ext_original: { sha, mime: "application/pdf", nom: String(cmd.originalNom || "document.pdf").slice(0, 120), taille: cmd.originalOctets.length } });
+            r.original = sha;
+          }
           if (cmd.partitionOctets && cmd.partitionOctets.length) {              // partition lue par la chaîne automatique : MusicXML gardé comme blob
             const sha = await c.ajouterBlob(cmd.partitionOctets, "image/vnd.cartable.partition");
             c.mettreAuPropre(r.id, { v: 2, n: 0, scan: true, partition: partitionInfo(sha, Object.assign({ titre: cmd.titre }, cmd.partitionInfo)) }, typeof cmd.texte === "string" ? cmd.texte : undefined);
@@ -1046,7 +1057,7 @@
           }
           const pr = propreDeNova(cmd);
           if (pr) { c.mettreAuPropre(r.id, pr, typeof cmd.texte === "string" ? cmd.texte : undefined); c.modifier(r.id, { ext_voirPropre: true }); }
-          r.dit = "« " + (cmd.titre || "Photo") + " » ajoutée" + (cmd.dans ? " dans « " + cmd.dans + " »" + (r.classeurCree ? " (classeur créé)" : "") : "") + (pr ? ", mise au propre, original gardé." : ".");
+          r.dit = "« " + (cmd.titre || "Photo") + " » ajoutée" + (cmd.dans ? " dans « " + cmd.dans + " »" + (r.devoir ? ", section Devoirs" : "") + (r.classeurCree ? " (classeur créé)" : "") : "") + (pr ? ", mise au propre, original gardé." : ".");
           break;
         }
         case "versions": {                                    // 27/11 une chanson à plusieurs vues : paroles · piano + chant · chant · piano · écouter
@@ -1092,6 +1103,22 @@
             }
           }
           r.dit = "« " + (cmd.titre || o.titre || nom) + " » " + (r.creee ? "ajoutée dans « " + (cmd.dans || "Chant") + " »" : "mise à jour") + " : paroles + " + n + " version" + (n > 1 ? "s" : "") + " à choisir en haut de la feuille." + (r.jetee ? " L'ancienne page « " + r.jetee + " » est dans la corbeille du cartable." : "");
+          break;
+        }
+        case "devoirs": {                                     // 30/11 « ajoute une section Devoirs à X » (non : la retire, les pages restent, rien n'est jeté)
+          let k = c.trouver(cmd.quoi, { type: "classeur" }) || c.trouver(cmd.quoi, { type: "cahier" });
+          if (k && plat(k.titre) !== plat(cmd.quoi) && !(plat(k.titre).includes(plat(cmd.quoi)) || plat(cmd.quoi).includes(plat(k.titre)))) k = null;
+          if (!k) {
+            if (!cmd.creer || cmd.non) throw new Error("je ne trouve pas le classeur « " + cmd.quoi + " »");
+            const id = c.creerClasseur({ titre: String(cmd.quoi).slice(0, 200), pos: placeLibre() }); k = c.obtenir(id); r.classeurCree = true;
+          }
+          const veut = !cmd.non;
+          if (!!k.ext_devoirs !== veut) c.modifier(k.id, { ext_devoirs: veut });
+          r.id = k.id;
+          const n = c.enfants(k.id).filter((o) => o.type === "feuille" && o.ext_devoir).length;
+          r.devoirs = n;
+          r.dit = veut ? "« " + (k.titre || "Le classeur") + " » a une section Devoirs" + (r.classeurCree ? " (classeur créé)" : "") + (n ? " (" + n + " page" + (n > 1 ? "s" : "") + ")" : "") + "."
+                       : "Section Devoirs retirée de « " + (k.titre || "le classeur") + " »" + (n ? ", ses " + n + " page" + (n > 1 ? "s restent" : " reste") + " dans le classeur." : ".");
           break;
         }
         case "partition-jouer": {                             // « joue la section 3 de … » : l'interface ouvre la page et joue (surNova)
