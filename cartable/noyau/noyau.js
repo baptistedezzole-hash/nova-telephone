@@ -796,20 +796,44 @@
           await st.marquerEnvoyees([...ok, ...refuses.map((x) => x.id)]);   // refusée = invalide, inutile d'insister
           if (!ok.length && !refuses.length) throw new Error("le serveur n'a rien pris");
         }
-        await envoyerBlobs();
+      } catch (e) { rate(e); return; } finally { enEnvoi = false; }
+      // 30/11 : les fichiers (une vidéo = jusqu'à 20 Mo) partent à part : pendant ce temps, les modifications des pages passent
+      if (enBlobs) { encore = true; return; }
+      if (Date.now() < blobsApres) return;                // un envoi vient d'échouer : son minuteur le relance (jamais 20 Mo en boucle)
+      enBlobs = true;
+      try {
+        do { encore = false; await envoyerBlobs(); } while (encore && actif);
         derniere = Date.now();
-        delai = 1000;
+        delai = delaiBlobs = 1000;
         if (etat !== "a-jour") changerEtat("a-jour");
       } catch (e) {
+        blobsApres = Date.now() + delaiBlobs;
+        setTimeout(() => api_reveiller(), delaiBlobs + 5); delaiBlobs = Math.min(delaiBlobs * 2, 60000);
         changerEtat("hors-ligne", String(e && e.message || e));
-        setTimeout(() => api_reveiller(), delai); delai = Math.min(delai * 2, 60000);
-      } finally { enEnvoi = false; }
+      } finally { enBlobs = false; }
+    }
+    let enBlobs = false, encore = false, blobsApres = 0, delaiBlobs = 1000;
+    const refuses = new Map();                            // sha -> moment du prochain essai (fichier refusé par le serveur : toutes les 10 min)
+    function rate(e) {
+      changerEtat("hors-ligne", String(e && e.message || e));
+      setTimeout(() => api_reveiller(), delai); delai = Math.min(delai * 2, 60000);
     }
     async function envoyerBlobs() {
-      const l = (await st.meta("blobsAEnvoyer")) || [];
-      for (const sha of [...l]) {
+      const vus = new Set();
+      for (;;) {
+        if (!actif) return;
+                                                // relue à chaque fois : un fichier ajouté pendant l'envoi part aussi
+        const sha = ((await st.meta("blobsAEnvoyer")) || []).find((x) => !vus.has(x) && !((refuses.get(x) || 0) > Date.now()));
+        if (!sha) break;
+        vus.add(sha);
         const b = await st.blob(sha);
-        if (b) await transport.blobEnvoyer(sha, b.octets, b.mime);
+        try { if (b) await transport.blobEnvoyer(sha, b.octets, b.mime); }
+        catch (e) {                                       // refusé par le serveur : il reste en attente, les autres partent quand même
+          if (!/serveur : (400|413|415)/.test(String(e && e.message))) throw e;
+          refuses.set(sha, Date.now() + 600000);
+          setTimeout(() => api_reveiller(), 600100).unref?.();
+          continue;
+        }
         const reste = ((await st.meta("blobsAEnvoyer")) || []).filter((x) => x !== sha);
         await st.metaPoser("blobsAEnvoyer", reste);
       }
