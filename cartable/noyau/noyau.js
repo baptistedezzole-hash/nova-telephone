@@ -236,6 +236,7 @@
     const annulables = [], refaisables = [];
     let ecritures = Promise.resolve();
     let synchro = null;
+    let transportC = null, envoiC = false, minuteurC = null;   // 30/11 envoi des commentaires vidéo
 
     const emettre = (nom, ...args) => { for (const f of ecouteurs[nom]) { try { f(...args); } catch (e) { console.error("[cartable]", e); } } };
 
@@ -540,6 +541,60 @@
       renommer(id, titre) { ecrire(id, { titre: String(titre || "").slice(0, 200) }); },
       modifier(id, champs) { return ecrire(id, champs); },   // champs libres : préfixe ext_ (voir API.md)
 
+      // ---- 30/11 commentaires timecodés d'une page vidéo : un champ par note (ext_vn<id>) -> deux appareils qui commentent
+      // en même temps ne s'écrasent pas. La note part vers Nova (transport.commentaire) ; hors ligne elle attend ici (stockée,
+      // synchronisée) et SEUL l'appareil qui l'a écrite la renvoie, jusqu'à la réponse ok (le serveur dédoublonne par id).
+      commenterVideo(feuille, n) {
+        const o = objets.get(feuille);
+        if (!o || o.type !== "feuille" || !o.ext_video) throw new Error("pas une page vidéo");
+        const texte = String((n && n.texte) || "").replace(/[\x00-\x1f]+/g, " ").trim().slice(0, 1000);
+        if (!texte) throw new Error("commentaire vide");
+        const t = Math.max(0, Math.min(36000, Math.round((+(n && n.t) || 0) * 100) / 100));
+        const id = hasard(12);
+        ecrire(feuille, { ["ext_vn" + id]: { id: appareil + "-" + id, t, texte, source: n && n.source === "voix" ? "voix" : "texte", cree: Date.now(), par: appareil, envoye: 0 } });
+        setTimeout(() => api.envoyerCommentaires().catch(() => {}), 0);
+        return "ext_vn" + id;
+      },
+      notesVideo(feuille) {
+        const o = objets.get(feuille); if (!o) return [];
+        return Object.keys(o).filter((k) => /^ext_vn[a-z0-9]{12}$/.test(k) && o[k] && typeof o[k] === "object" && !o[k].efface)
+          .map((k) => Object.assign({ champ: k }, o[k])).sort((a, b) => a.t - b.t || a.cree - b.cree);
+      },
+      effacerNoteVideo(feuille, champ) { if (/^ext_vn[a-z0-9]{12}$/.test(champ)) ecrire(feuille, { [champ]: null }); },
+      async transcrire(octets, mime) {                     // 30/11 dictée d'un commentaire : l'audio part au serveur (Whisper de Nova)
+        if (!transportC || typeof transportC.transcrire !== "function") throw new Error("pas de dictée ici");
+        const r = await transportC.transcrire(octets, mime);
+        if (!r || typeof r.texte !== "string") throw new Error((r && r.erreur) || "dictée pas comprise");
+        return String(r.texte || "").trim();
+      },
+      commentairesEnAttente() {                            // les miennes, pas encore reçues par Nova
+        const l = [];
+        for (const o of objets.values()) if (vivant(o) && o.type === "feuille" && o.ext_video)
+          for (const n of api.notesVideo(o.id)) if (n.par === appareil && !n.envoye) l.push({ feuille: o.id, note: n });
+        return l;
+      },
+      async envoyerCommentaires() {
+        if (!transportC || typeof transportC.commentaire !== "function" || envoiC) return { envoyes: 0, attente: api.commentairesEnAttente().length };
+        envoiC = true; let envoyes = 0, erreur = "";
+        try {
+          for (const { feuille, note } of api.commentairesEnAttente()) {
+            const o = objets.get(feuille), k = o && o.place ? objets.get(o.place.p) : null;
+            let inter = "";
+            if (k) for (const s of api.sections(k.id)) if (s.inter && s.feuilles.some((f) => f.id === feuille)) inter = s.inter.titre || "";
+            let r;
+            try {
+              r = await transportC.commentaire({ id: note.id, t: note.t, texte: note.texte, source: note.source, titre: (o && o.titre) || "vidéo",
+                                                 classeur: (k && k.titre) || "", intercalaire: inter, appareil });
+            } catch (e) { erreur = String((e && e.message) || e).slice(0, 200); break; }   // hors ligne : on réessaiera
+            if (r && r.ok) { const cur = objets.get(feuille)[note.champ]; if (cur) { ecrire(feuille, { [note.champ]: Object.assign({}, cur, { envoye: Date.now() }) }); envoyes++; } }
+            else { erreur = String((r && r.erreur) || "refusé").slice(0, 200); break; }
+          }
+        } finally { envoiC = false; }
+        const res = { envoyes, attente: api.commentairesEnAttente().length, erreur };
+        if (envoyes || erreur) emettre("synchro", { commentaires: res });
+        return res;
+      },
+
       // ---- encre
       ajouterTrait(feuille, d) {
         const f = objets.get(feuille);
@@ -637,10 +692,18 @@
         if (synchro) synchro.arreter();
         synchro = transport ? Synchro(api, interne, transport, reglages || {}) : null;
         if (synchro) synchro.demarrer();
+        transportC = transport || null; clearInterval(minuteurC); minuteurC = null;
+        if (transportC && typeof transportC.commentaire === "function" && !(reglages && reglages.sansEnvoiAuto)) {
+          const go = () => { if (api.commentairesEnAttente().length) api.envoyerCommentaires().catch(() => {}); };
+          minuteurC = setInterval(go, (reglages && reglages.commentairesMs) || 20000);
+          if (minuteurC && minuteurC.unref) minuteurC.unref();
+          if (typeof window !== "undefined" && window.addEventListener && !api.__enLigneC) { api.__enLigneC = true; window.addEventListener("online", () => go()); }
+          setTimeout(go, 1500);
+        }
         return synchro;
       },
       synchro: () => (synchro ? synchro.etat() : { etat: "sans-synchro" }),
-      async fermer() { if (synchro) synchro.arreter(); await ecritures; stockage.fermer(); },
+      async fermer() { if (synchro) synchro.arreter(); clearInterval(minuteurC); transportC = null; await ecritures; stockage.fermer(); },
       // pour les tests et les outils
       async attendreEcritures() { await ecritures; },
       async aEnvoyer() { await ecritures; return (await stockage.enAttente()).length; },   // modifications pas encore reçues par le serveur
@@ -818,16 +881,18 @@
       tirer: (apres, attente) => appel("ops?apres=" + (apres | 0) + "&attente=" + (attente | 0), { method: "GET", delai: (attente + 15) * 1000 }),
       blobEnvoyer: (sha, octets, mime) => appel("blob/" + sha, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Cartable-Mime": mime || "image/jpeg" }, body: octets, delai: 120000 }),
       blobRecevoir: (sha) => appel("blob/" + sha, { method: "GET", delai: 120000 }, "blob"),
+      commentaire: (n) => appel("commentaire", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(n) }),
+      transcrire: (octets, mime) => appel("transcrire", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Cartable-Mime": mime || "audio/webm" }, body: octets, delai: 120000 }),
     };
   }
 
   // transport en mémoire : un « serveur » de test partagé par plusieurs Cartables (tests de conflits)
   function serveurMemoire() {
-    const journal = [], vus = new Set(), blobs = new Map();
+    const journal = [], vus = new Set(), blobs = new Map(), commentaires = [];
     let enLigne = true;
     const verif = () => { if (!enLigne) throw new Error("réseau coupé (test)"); };
     return {
-      journal, blobs,
+      journal, blobs, commentaires,
       couper() { enLigne = false; }, retablir() { enLigne = true; },
       transport() {
         return {
@@ -835,6 +900,7 @@
           async tirer(apres) { verif(); const l = journal.slice(apres, apres + 500); return { ops: l, seq: apres + l.length, plus: apres + l.length < journal.length }; },
           async blobEnvoyer(sha, octets, mime) { verif(); blobs.set(sha, { octets, mime }); return true; },
           async blobRecevoir(sha) { verif(); return blobs.get(sha) || null; },
+          async commentaire(n) { verif(); if (!commentaires.some((x) => x.id === n.id)) commentaires.push(n); return { ok: true }; },
         };
       },
     };
