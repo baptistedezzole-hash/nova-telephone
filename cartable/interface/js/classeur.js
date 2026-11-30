@@ -718,6 +718,8 @@
       ptr.arme = false; ptr.bouge = true;
       if (ay < 2 * ax) { ptr.pris = false; document.body.classList.remove("porte", "corb-haut"); finFantome(); }   // de côté ou en diagonale : on tourne
     }
+    // petit dérapage vertical puis mouvement de côté : tant que la page n'est pas sortie, aller de côté la tourne
+    if (ptr.pris && !ptr.arme && arr && !arr.vue && ax >= 24 && ax > ay) { ptr.pris = false; document.body.classList.remove("porte", "corb-haut"); finFantome(); }
     if (ptr.pris) { ptr.bouge = true; return suivreArr(e); }
     if (!ptr.bouge && Math.hypot(ax, ay) >= 6) { ptr.bouge = true; clearTimeout(ptr.long); }
     // 30/11 : sans appui long, un geste ne détache JAMAIS la page ; dès qu'il part de côté, il la tourne
