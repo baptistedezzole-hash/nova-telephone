@@ -550,8 +550,9 @@
         const texte = String((n && n.texte) || "").replace(/[\x00-\x1f]+/g, " ").trim().slice(0, 1000);
         if (!texte) throw new Error("commentaire vide");
         const t = Math.max(0, Math.min(36000, Math.round((+(n && n.t) || 0) * 100) / 100));
-        const id = hasard(12);
-        ecrire(feuille, { ["ext_vn" + id]: { id: appareil + "-" + id, t, texte, source: n && n.source === "voix" ? "voix" : "texte", cree: Date.now(), par: appareil, envoye: 0 } });
+        const id = hasard(12), ve = String(o.ext_video.version || "").slice(0, 20);
+        ecrire(feuille, { ["ext_vn" + id]: { id: appareil + "-" + id, t, texte, titre: String(o.titre || "").slice(0, 200), version: ve,   // le titre et la version AU MOMENT de l'écriture
+                           source: n && n.source === "voix" ? "voix" : "texte", cree: Date.now(), par: appareil, envoye: 0 } });
         setTimeout(() => api.envoyerCommentaires().catch(() => {}), 0);
         return "ext_vn" + id;
       },
@@ -583,9 +584,13 @@
             if (k) for (const s of api.sections(k.id)) if (s.inter && s.feuilles.some((f) => f.id === feuille)) inter = s.inter.titre || "";
             let r;
             try {
-              r = await transportC.commentaire({ id: note.id, t: note.t, texte: note.texte, source: note.source, titre: (o && o.titre) || "vidéo",
+              r = await transportC.commentaire({ id: note.id, t: note.t, texte: note.texte, source: note.source, titre: note.titre || (o && o.titre) || "vidéo", version: note.version || "",
                                                  classeur: (k && k.titre) || "", intercalaire: inter, appareil });
-            } catch (e) { erreur = String((e && e.message) || e).slice(0, 200); break; }   // hors ligne : on réessaiera
+            } catch (e) {
+              erreur = String((e && e.message) || e).slice(0, 200);
+              if (/serveur : 400/.test(erreur)) continue;    // cette note-là est refusée : elle ne bloque pas les suivantes
+              break;                                        // hors ligne : on réessaiera
+            }
             if (r && r.ok) { const cur = objets.get(feuille)[note.champ]; if (cur) { ecrire(feuille, { [note.champ]: Object.assign({}, cur, { envoye: Date.now() }) }); envoyes++; } }
             else { erreur = String((r && r.erreur) || "refusé").slice(0, 200); break; }
           }
@@ -1221,7 +1226,10 @@
           const nomK = k.titre || "le classeur", titreI = String(cmd.titre || "").trim().slice(0, 200);
           if (!titreI) throw new Error("quel nom pour l'intercalaire ?");
           const inters = () => c.enfants(k.id).filter((o) => o.type === "intercalaire");
-          let it = inters().find((o) => plat(o.titre) === plat(titreI)) || inters().find((o) => plat(o.titre).includes(plat(titreI)));
+          let it = inters().find((o) => plat(o.titre) === plat(titreI));
+          if (!it && !cmd.retirer) { const l = inters().filter((o) => plat(o.titre).includes(plat(titreI))); if (l.length > 1) throw new Error("plusieurs intercalaires ressemblent à « " + titreI + " » : " + l.map((x) => x.titre).join(", ")); it = l[0]; }
+          const pos = cmd.position === undefined || cmd.position === null ? 0 : Math.floor(+cmd.position);
+          if (!(pos >= 0) || (cmd.position !== undefined && cmd.position !== null && pos < 1)) throw new Error("position : 1 = le premier intercalaire");
           const feuilles = () => c.enfants(k.id).filter((o) => o.type === "feuille");
           const page = (q) => {
             const o = parId(q); if (o && o.type === "feuille" && o.place && o.place.p === k.id) return o;
@@ -1252,6 +1260,15 @@
               ids.splice(j, 0, ...voulues);
               c.reordonnerTout(k.id, ids);
             }
+            if (pos) {                                        // l'intercalaire ET ses pages changent de place ; les autres gardent leur ordre
+              const secs = c.sections(k.id), tete = secs.filter((x) => !x.inter), suite = secs.filter((x) => x.inter);
+              const moi = suite.splice(suite.findIndex((x) => x.inter.id === it.id), 1)[0];
+              suite.splice(Math.min(pos - 1, suite.length), 0, moi);
+              const ids = [];
+              for (const x of tete.concat(suite)) { if (x.inter) ids.push(x.inter.id); for (const f of x.feuilles) ids.push(f.id); }
+              c.reordonnerTout(k.id, ids);
+              r.position = Math.min(pos, suite.length);
+            }
             r.rangees = voulues.length;
             return it.id;
           });
@@ -1262,7 +1279,7 @@
           break;
         }
         case "video": {                                       // 30/11 une page vidéo dans un classeur : on la tourne comme une page, elle se lit (vidéo seule · avec la partition · avec la bande son)
-          // { dans, titre, intercalaire?, octets/mime/l/h (l'image fixe), videoOctets, videoMime, duree, sonOctets?, sonType?, partitionsImg?: [{octets, mime, l, h}] }
+          // { dans, titre, version?, temps?: [secondes, une par page de partition], intercalaire?, octets/mime/l/h (l'image fixe), videoOctets, videoMime, duree, sonOctets?, sonType?, partitionsImg?: [{octets, mime, l, h}] }
           const titreV = String(cmd.titre || "").trim().slice(0, 200);
           if (!titreV) throw new Error("quel titre pour la page vidéo ?");
           if (!cmd.videoOctets || !cmd.videoOctets.length) throw new Error("il manque la vidéo");
@@ -1279,9 +1296,21 @@
           if (cmd.sonOctets && cmd.sonOctets.length) ev.son = { sha: await c.ajouterBlob(cmd.sonOctets, "image/vnd.cartable.audio"), type: /^audio\/[a-z0-9.+-]{1,20}$/.test(cmd.sonType || "") ? cmd.sonType : "audio/mpeg" };
           if (Array.isArray(cmd.partitionsImg) && cmd.partitionsImg.length) {
             ev.partition = [];
-            for (const p of cmd.partitionsImg.slice(0, 40)) if (p && p.octets && p.octets.length) ev.partition.push({ sha: await c.ajouterBlob(p.octets, p.mime || "image/png"), l: p.l || 1000, h: p.h || 1414, mime: p.mime || "image/png" });
-            if (!ev.partition.length) delete ev.partition;
+            for (const p of cmd.partitionsImg) ev.partition.push({ sha: await c.ajouterBlob(p.octets, p.mime || "image/png"), l: p.l || 1000, h: p.h || 1414, mime: p.mime || "image/png" });
           }
+          const version = String(cmd.version || "").trim().slice(0, 20); if (version) ev.version = version;
+          // les repères : la seconde où commence chaque page. Sans repères, la partition ne suit pas (on la tourne à la main).
+          const poserTemps = (l) => {
+            const T = cmd.temps;
+            if (T === undefined || T === null) return l;
+            if (!l || !Array.isArray(T) || T.length !== l.length || T.some((x, i) => typeof x !== "number" || !isFinite(x) || x < 0 || x > 36000 || (i > 0 && x <= T[i - 1])))
+              throw new Error("repères de la partition : il faut un temps par page, en secondes, dans l'ordre");
+            return l.map((p, i) => Object.assign({}, p, { t: Math.round(T[i] * 100) / 100 }));
+          };
+          const avantV = (o && o.ext_video) || {};
+          if (ev.partition) ev.partition = poserTemps(ev.partition);
+          else if (avantV.partition) ev.partition = poserTemps(avantV.partition);
+          else if (cmd.temps) throw new Error("des repères, mais pas de partition");
           if (!o) {
             if (!cmd.octets || !cmd.octets.length) throw new Error("il manque l'image de la page vidéo");
             r.id = await c.ajouterImage(cmd.octets, { mime: cmd.mime, l: cmd.l, h: cmd.h, titre: titreV, dans: k.id });
@@ -1294,9 +1323,8 @@
               if (!(o.image && o.image.sha === sha)) c.modifier(o.id, { image: { sha, l, h, mime }, format: { l: 210, h: Math.round(210 * h / l) } });
             }
             // ce qui n'est pas redonné reste (la partition ou le son d'avant)
-            const av = o.ext_video || {};
-            if (!ev.son && av.son) ev.son = av.son;
-            if (!ev.partition && av.partition) ev.partition = av.partition;
+            if (!ev.son && avantV.son) ev.son = avantV.son;
+            if (!ev.version && avantV.version) ev.version = avantV.version;
           }
           c.modifier(o.id, { ext_video: ev });
           if (cmd.intercalaire && String(cmd.intercalaire).trim()) {      // rangée en fin de section de l'intercalaire (créé s'il manque)
