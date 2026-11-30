@@ -63,12 +63,22 @@
       if (o.type === "classeur" || o.type === "cahier") {
         const pages = [];
         const anciennes = new Map((x.pages || []).map((p) => [p.id, p]));
-        for (const e of c.enfants(o.id)) if (e.type === "feuille") pages.push(await versUI(e, 0, anciennes.get(uId(e.id))));
+        // 30/11 intercalaires : k.intercalaires = [{ id, titre }] dans l'ordre ; chaque page porte « inter » = l'id de son intercalaire
+        // (absent = avant le premier). Les pages restent une seule liste : tourner les pages ne change pas.
+        const inters = [], anciensI = new Map((x.intercalaires || []).map((i) => [i.id, i]));
+        let inter = null;
+        for (const e of c.enfants(o.id)) {
+          if (e.type === "intercalaire") { const ui = Object.assign(anciensI.get(uId(e.id)) || {}, { id: uId(e.id), titre: e.titre || "" }); inters.push(ui); inter = ui.id; continue; }
+          if (e.type !== "feuille") continue;
+          const pg = await versUI(e, 0, anciennes.get(uId(e.id)));
+          if (inter) pg.inter = inter; else delete pg.inter;
+          pages.push(pg);
+        }
         (x.pages || []).forEach((p, i) => { if (enCreation.has(p.id) && !pages.includes(p)) pages.splice(Math.min(i, pages.length), 0, p); });
         // couv : l'image de couverture choisie (adresse blob:), "" = couverture d'origine en cuir
         // ordreAvant : l'ordre des feuilles d'avant le premier tri (« ordre d'origine »), en ids de l'interface ; null = pas trié
         const oa = Array.isArray(o.ext_ordreAvant) ? o.ext_ordreAvant.map(uId) : null;
-        return Object.assign(x, base, { type: "classeur", nom: o.titre || "", couleur: o.couleur || "#2f5d8a", pages, sorte: o.type, couv: await urlDe(o.ext_couv), ordreAvant: oa, devoirs: !!o.ext_devoirs });
+        return Object.assign(x, base, { type: "classeur", nom: o.titre || "", couleur: o.couleur || "#2f5d8a", pages, sorte: o.type, couv: await urlDe(o.ext_couv), ordreAvant: oa, devoirs: !!o.ext_devoirs, intercalaires: inters });
       }
       const traits = traitsUI(o.id);
       const memeEncre = x.traits && x.traits.length === traits.length && x.traits.every((t, i) => t.id === traits[i].id);
@@ -88,6 +98,10 @@
         const vs = o.ext_versions && typeof o.ext_versions === "object" ? o.ext_versions : null;
         if (JSON.stringify(ph.versions || null) !== JSON.stringify(vs)) ph.v = (ph.v || 0) + 1;
         if (vs) ph.versions = vs; else delete ph.versions;
+        // 30/11 page vidéo (lue par Cartable.video) : sha de la vidéo, bande son, pages de partition
+        const vd = o.ext_video && typeof o.ext_video === "object" && o.ext_video.sha ? o.ext_video : null;
+        if (JSON.stringify(ph.video || null) !== JSON.stringify(vd)) ph.v = (ph.v || 0) + 1;
+        if (vd) ph.video = vd; else delete ph.video;
         return ph;
       }
       const f = Object.assign(x, base, commun, { type: "feuille", papier: VERS_UI[o.papier] || "blanc", titre: o.titre || "" });
@@ -115,7 +129,7 @@
       if (!donnees) donnees = { objets, corbeille };
       else { donnees.objets = objets; donnees.corbeille = corbeille; }      // même objet : Cartable.pont.donnees() reste valable
       connus = new Set();
-      const noter = (o) => { connus.add(o.id); (o.pages || []).forEach(noter); };
+      const noter = (o) => { connus.add(o.id); (o.pages || []).forEach(noter); (o.intercalaires || []).forEach(noter); };
       objets.forEach(noter); corbeille.forEach(noter);
       return donnees;
     }
@@ -241,8 +255,22 @@
               const pid = essai(() => accorder(p, id));
               if (pid) { pages.push(pid); vus.add(p.id); }
             }
-            const actuel = c.enfants(id).filter((o) => o.type === "feuille").map((o) => o.id);
-            if (pages.join() !== actuel.join()) essai(() => c.reordonnerTout(id, pages));
+            // 30/11 intercalaires : créés / renommés ici ; l'ordre complet = pages sans intercalaire, puis chaque intercalaire et ses pages
+            const ui = Array.isArray(u.intercalaires) ? u.intercalaires : [];
+            const parSec = new Map([[null, []]]), ordreI = [];
+            for (const it of ui) {
+              let iid = nId(it.id);
+              if (!iid || !c.obtenir(iid) || c.obtenir(iid).type !== "intercalaire") { iid = essai(() => c.creerIntercalaire(id, it.titre || "Intercalaire")); if (!iid) continue; lier(it.id, iid); }
+              const oi = c.obtenir(iid);
+              if (oi.supprime) c.restaurer(iid);
+              if ((it.titre || "") !== (oi.titre || "")) c.renommer(iid, it.titre || "");
+              vus.add(it.id); ordreI.push(iid); parSec.set(it.id, []);
+            }
+            (u.pages || []).forEach((p, i) => { const pid = nId(p.id); if (!pid || !pages.includes(pid)) return; (parSec.get(p.inter && parSec.has(p.inter) ? p.inter : null)).push(pid); });
+            const complet = parSec.get(null).slice();
+            ui.forEach((it) => { const iid = nId(it.id); if (iid && ordreI.includes(iid)) complet.push(iid, ...parSec.get(it.id)); });
+            const actuel = c.enfants(id).filter((o) => o.type === "feuille" || (o.type === "intercalaire" && ordreI.includes(o.id))).map((o) => o.id);
+            if (complet.join() !== actuel.join()) essai(() => c.reordonnerTout(id, complet));
           }
         }
         const actuelB = c.bureau().map((o) => o.id);

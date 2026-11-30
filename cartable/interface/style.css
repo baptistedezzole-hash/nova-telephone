@@ -479,3 +479,28 @@ body.etroit .msg { font-size: 13.5px; }
   #versions .pastille button { padding: 0 9px; } #versions .pastille button span { display: none; }
   #versions .pastille button[aria-pressed="true"] span.court { display: inline; }
 }
+
+/* 30/11 intercalaires : des onglets de carton coloré qui dépassent du bord droit du livre (bande au-dessus de la page sur téléphone) */
+#classeur .onglets { position: absolute; z-index: 1; display: flex; flex-direction: column; gap: 6px; overflow: hidden auto; scrollbar-width: none; padding: 2px 8px 2px 0;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#classeur .onglets[hidden] { display: none; }
+#classeur .onglet { --c: #e9c46a; position: relative; flex: none; max-width: 160px; min-width: 44px; height: 38px; padding: 0 14px 0 16px; border-radius: 0 12px 12px 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 78%, #000) 0, var(--c) 10px); color: #2a1808; font: 650 13.5px "Segoe UI", system-ui, sans-serif;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transform: translateX(-10px); transition: transform 0.22s cubic-bezier(0.3, 1.3, 0.5, 1), filter 0.2s; filter: saturate(0.75) brightness(0.86); }
+#classeur .onglet span { display: block; overflow: hidden; text-overflow: ellipsis; }
+#classeur .onglet:nth-of-type(5n+2) { --c: #8ecae6; } #classeur .onglet:nth-of-type(5n+3) { --c: #f4a6a6; }
+#classeur .onglet:nth-of-type(5n+4) { --c: #a7d49b; } #classeur .onglet:nth-of-type(5n+5) { --c: #c9a7e8; }
+#classeur .onglet:hover { transform: translateX(-4px); filter: none; }
+#classeur .onglet.courant { transform: translateX(0); filter: none; box-shadow: 3px 4px 12px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(255, 248, 230, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+#classeur .onglet.vide { opacity: 0.6; font-style: italic; }
+#classeur .onglet.plus { --c: rgba(255, 240, 215, 0.2); min-width: 38px; width: 38px; padding: 0; text-align: center; color: #ffe7bf; font-size: 20px; font-weight: 500; background: rgba(38, 24, 14, 0.78);
+  border: 1.5px dashed rgba(240, 182, 90, 0.7); border-left: none; filter: none; }
+#classeur .onglets .renomme { position: absolute; z-index: 2; height: 38px; padding: 0 10px; border-radius: 0 12px 12px 0; border: 2px solid var(--accent); background: #fff8e8; color: #2a1808;
+  font: 650 13.5px "Segoe UI", system-ui, sans-serif; outline: none; }
+#classeur .onglets.simple { flex-direction: row; gap: 5px; padding: 0 2px 8px; overflow: auto hidden; }
+#classeur .onglets.simple .onglet { height: 32px; max-width: 130px; padding: 0 12px; border-radius: 10px 10px 0 0; transform: translateY(6px);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--c) 78%, #000) 0, var(--c) 8px); font-size: 13px; }
+#classeur .onglets.simple .onglet.courant { transform: translateY(0); }
+#classeur .onglets.simple .onglet.plus { width: 34px; min-width: 34px; border: 1.5px dashed rgba(240, 182, 90, 0.7); border-bottom: none; background: rgba(38, 24, 14, 0.78); }
+#classeur .onglets.simple .renomme { height: 32px; border-radius: 10px 10px 0 0; }

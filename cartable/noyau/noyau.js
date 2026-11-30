@@ -480,34 +480,57 @@
           }
         });
       },
+      // 30/11 intercalaires (modèle « plat ») : un intercalaire est un enfant du classeur ; les feuilles qui le suivent, jusqu'au
+      // prochain intercalaire, sont sa section. -> [{ inter: objet|null, feuilles: [objets] }] (la 1re section = avant tout intercalaire)
+      sections(parent) {
+        const out = [{ inter: null, feuilles: [] }];
+        for (const o of enfants(parent)) {
+          if (o.type === "intercalaire") out.push({ inter: o, feuilles: [] });
+          else if (o.type === "feuille") out[out.length - 1].feuilles.push(o);
+        }
+        return out;
+      },
       // trie les feuilles d'un classeur : "recent" | "ancien" (date de création), "titre" (A→Z, sans titre à la fin), "origine"
-      // (remet l'ordre d'avant le premier tri, gardé dans ext_ordreAvant). Rien n'est jeté. -> { change, mode, retour? }
+      // (remet l'ordre d'avant le premier tri, gardé dans ext_ordreAvant). Rien n'est jeté. Avec des intercalaires : on trie DANS
+      // chaque section (les pages ne changent pas d'intercalaire). -> { change, mode, retour? }
       ordonner(parent, mode) {
         const k = objets.get(parent);
         if (!vivant(k) || !["classeur", "cahier", "intercalaire"].includes(k.type)) throw new Error("ordre : classeur introuvable");
-        const feuilles = enfants(parent).filter((o) => o.type === "feuille");
-        const avant = feuilles.map((o) => o.id);
+        const tous = enfants(parent).filter((o) => o.type === "feuille" || o.type === "intercalaire");
+        const avant = tous.map((o) => o.id);
         let voulu;
         if (mode === "origine") {
           const sauve = Array.isArray(k.ext_ordreAvant) ? k.ext_ordreAvant : null;
           if (!sauve) return { change: false, mode, retour: false };
           const reste = new Set(avant);
           voulu = sauve.filter((i) => reste.delete(i));
-          voulu.push(...avant.filter((i) => reste.has(i)));             // ajoutées depuis : à la suite, dans l'ordre actuel
+          // ajoutées depuis : à la suite (sans intercalaire) ; avec intercalaires, juste après ce qui les précède aujourd'hui (même section)
+          const avecInter = tous.some((o) => o.type === "intercalaire");
+          if (!avecInter) voulu.push(...avant.filter((i) => reste.has(i)));
+          else for (let i = 0; i < avant.length; i++) {
+            if (!reste.has(avant[i])) continue;
+            let j = -1; for (let b = i - 1; b >= 0 && j < 0; b--) j = voulu.indexOf(avant[b]);
+            voulu.splice(j + 1, 0, avant[i]);
+          }
           return transaction(() => {
             if (voulu.join() !== avant.join()) api.reordonnerTout(parent, voulu);
             ecrire(parent, { ext_ordreAvant: null });
             return { change: voulu.join() !== avant.join(), mode, retour: true };
           });
         }
-        const rang = new Map(avant.map((x, i) => [x, i]));
-        const par = (f) => [...feuilles].sort((a, b) => f(a, b) || rang.get(a.id) - rang.get(b.id)).map((o) => o.id);
-        if (mode === "recent") voulu = par((a, b) => (b.cree || 0) - (a.cree || 0));
-        else if (mode === "ancien") voulu = par((a, b) => (a.cree || 0) - (b.cree || 0));
+        let cmp;
+        if (mode === "recent") cmp = (a, b) => (b.cree || 0) - (a.cree || 0);
+        else if (mode === "ancien") cmp = (a, b) => (a.cree || 0) - (b.cree || 0);
         else if (mode === "titre") {
           const t = (o) => String(o.titre || "").trim();
-          voulu = par((a, b) => (!t(a) - !t(b)) || (t(a) && t(b) ? t(a).localeCompare(t(b), "fr", { numeric: true, sensitivity: "base" }) : 0));
+          cmp = (a, b) => (!t(a) - !t(b)) || (t(a) && t(b) ? t(a).localeCompare(t(b), "fr", { numeric: true, sensitivity: "base" }) : 0);
         } else throw new Error("ordre : tri inconnu « " + mode + " »");
+        const rang = new Map(avant.map((x, i) => [x, i]));
+        voulu = [];
+        for (const sec of api.sections(parent)) {
+          if (sec.inter) voulu.push(sec.inter.id);
+          voulu.push(...[...sec.feuilles].sort((a, b) => cmp(a, b) || rang.get(a.id) - rang.get(b.id)).map((o) => o.id));
+        }
         return transaction(() => {
           if (!Array.isArray(k.ext_ordreAvant) && voulu.join() !== avant.join()) ecrire(parent, { ext_ordreAvant: avant.slice(0, 1200) });
           if (voulu.join() !== avant.join()) api.reordonnerTout(parent, voulu);
@@ -584,7 +607,7 @@
         const m = plat(mots).replace(/^(le|la|les|mon|ma|mes|un|une|du|de|des|l) /, "").replace(/^(classeur|cahier|feuille|page|partition|photo) (de |d |du )?/, "");
         let meilleur = null, score = 0;
         for (const o of objets.values()) {
-          if (!vivant(o) || o.type === "trait" || (t && o.type !== t)) continue;
+          if (!vivant(o) || o.type === "trait" || (t ? o.type !== t : o.type === "intercalaire")) continue;   // un intercalaire seulement si on le demande
           const ti = plat(o.titre);
           if (!ti) continue;
           let s = 0;
@@ -600,7 +623,7 @@
         return m;
       },
       resume() {                                            // vue légère (sans encre) pour Nova
-        const bref = (o) => ({ id: o.id, type: o.type, titre: o.titre || "", papier: o.papier, pages: ["classeur", "cahier"].includes(o.type) ? enfants(o.id).length : undefined });
+        const bref = (o) => ({ id: o.id, type: o.type, titre: o.titre || "", papier: o.papier, pages: ["classeur", "cahier"].includes(o.type) ? enfants(o.id).filter((x) => x.type === "feuille").length : undefined });
         return {
           appareil, objets: objets.size,
           bureau: enfants(BUREAU).map(bref),
@@ -983,8 +1006,12 @@
             if (!f) { const q = plat(cmd.feuille || ""); f = feuilles.find((o) => plat(o.titre || "") === q) || feuilles.find((o) => q && plat(o.titre || "").includes(q)) || null; }
             if (!f) throw new Error("je ne trouve pas la feuille « " + cmd.feuille + " » dans « " + nom + " »");
             const pos = Math.max(1, Math.min(Math.floor(Number(cmd.position) || 1), feuilles.length));
-            const ids = feuilles.map((o) => o.id).filter((i) => i !== f.id);
-            ids.splice(pos - 1, 0, f.id);
+            // 30/11 avec les intercalaires dans la liste : la feuille prend la place de celle qui est en « pos » (même section)
+            const ids = c.enfants(k.id).filter((o) => o.type === "feuille" || o.type === "intercalaire").map((o) => o.id).filter((i) => i !== f.id);
+            const autres = feuilles.filter((o) => o.id !== f.id);
+            const cible = autres[pos - 1];
+            if (cible) ids.splice(ids.indexOf(cible.id), 0, f.id);
+            else ids.splice(autres.length ? ids.indexOf(autres[autres.length - 1].id) + 1 : ids.length, 0, f.id);
             c.reordonnerTout(k.id, ids);                        // l'ordre d'avant un tri reste gardé (« ordre d'origine » le remet)
             r.feuille = f.id;
             r.dit = "« " + (f.titre || "La feuille") + " » est maintenant en position " + pos + " dans « " + nom + " ».";
@@ -1119,6 +1146,126 @@
           r.devoirs = n;
           r.dit = veut ? "« " + (k.titre || "Le classeur") + " » a une section Devoirs" + (r.classeurCree ? " (classeur créé)" : "") + (n ? " (" + n + " page" + (n > 1 ? "s" : "") + ")" : "") + "."
                        : "Section Devoirs retirée de « " + (k.titre || "le classeur") + " »" + (n ? ", ses " + n + " page" + (n > 1 ? "s restent" : " reste") + " dans le classeur." : ".");
+          break;
+        }
+        case "intercalaire": {                                // 30/11 « mets un intercalaire Afro Samurai dans Compo à l'image (avec ces pages) »
+          // { quoi: classeur, titre, nouveau?: renommer, pages?: [id ou titre…], avant?: id/titre d'une page (où le poser), retirer?: true }
+          const k = c.trouver(cmd.quoi, { type: "classeur" }) || c.trouver(cmd.quoi, { type: "cahier" });
+          if (!k) throw new Error("je ne trouve pas le classeur « " + cmd.quoi + " »");
+          const nomK = k.titre || "le classeur", titreI = String(cmd.titre || "").trim().slice(0, 200);
+          if (!titreI) throw new Error("quel nom pour l'intercalaire ?");
+          const inters = () => c.enfants(k.id).filter((o) => o.type === "intercalaire");
+          let it = inters().find((o) => plat(o.titre) === plat(titreI)) || inters().find((o) => plat(o.titre).includes(plat(titreI)));
+          const feuilles = () => c.enfants(k.id).filter((o) => o.type === "feuille");
+          const page = (q) => {
+            const o = parId(q); if (o && o.type === "feuille" && o.place && o.place.p === k.id) return o;
+            const p = plat(q || ""), l = feuilles();
+            const m = p.match(/^(?:page |feuille )?([0-9]{1,4})$/); if (m) return l[Number(m[1]) - 1] || null;
+            return l.find((x) => plat(x.titre || "") === p) || l.find((x) => p && plat(x.titre || "").includes(p)) || null;
+          };
+          if (cmd.retirer) {
+            if (!it) throw new Error("pas d'intercalaire « " + titreI + " » dans « " + nomK + " »");
+            c.jeter(it.id); r.id = it.id;
+            r.dit = "Intercalaire « " + (it.titre || titreI) + " » retiré de « " + nomK + " » ; ses pages restent dans le classeur."; break;
+          }
+          const manque = [];
+          r.id = c.transaction(() => {
+            if (!it) {
+              const av = cmd.avant ? page(cmd.avant) : null;
+              const tous = c.enfants(k.id);
+              const id = c.creerIntercalaire(k.id, titreI, av ? tous.indexOf(av) : undefined);
+              it = c.obtenir(id); r.cree = true;
+            }
+            if (cmd.nouveau && String(cmd.nouveau).trim()) c.renommer(it.id, String(cmd.nouveau).trim());
+            const voulues = [];
+            for (const q of Array.isArray(cmd.pages) ? cmd.pages : []) { const o = page(q); if (o && !voulues.includes(o.id)) voulues.push(o.id); else if (!o) manque.push(String(q)); }
+            if (voulues.length) {
+              const ids = c.enfants(k.id).filter((o) => o.type === "feuille" || o.type === "intercalaire").map((o) => o.id).filter((i) => !voulues.includes(i));
+              let j = ids.indexOf(it.id) + 1;
+              while (j < ids.length && c.obtenir(ids[j]).type !== "intercalaire") j++;      // fin de sa section
+              ids.splice(j, 0, ...voulues);
+              c.reordonnerTout(k.id, ids);
+            }
+            r.rangees = voulues.length;
+            return it.id;
+          });
+          if (manque.length) r.introuvables = manque;
+          const nI = c.sections(k.id).find((x) => x.inter && x.inter.id === r.id).feuilles.length;
+          r.dit = "Intercalaire « " + (c.obtenir(r.id).titre || titreI) + " » " + (r.cree ? "ajouté" : "mis à jour") + " dans « " + nomK + " » (" + nI + " page" + (nI > 1 ? "s" : "") + ")."
+                + (manque.length ? " Pas trouvé : " + manque.slice(0, 5).join(", ") + "." : "");
+          break;
+        }
+        case "video": {                                       // 30/11 une page vidéo dans un classeur : on la tourne comme une page, elle se lit (vidéo seule · avec la partition · avec la bande son)
+          // { dans, titre, intercalaire?, octets/mime/l/h (l'image fixe), videoOctets, videoMime, duree, sonOctets?, sonType?, partitionsImg?: [{octets, mime, l, h}] }
+          const titreV = String(cmd.titre || "").trim().slice(0, 200);
+          if (!titreV) throw new Error("quel titre pour la page vidéo ?");
+          if (!cmd.videoOctets || !cmd.videoOctets.length) throw new Error("il manque la vidéo");
+          const nomK = String(cmd.dans || "").trim();
+          if (!nomK) throw new Error("dans quel classeur ?");
+          let k = c.trouver(nomK, { type: "classeur" });
+          if (k && plat(k.titre) !== plat(nomK)) k = null;
+          if (!k) { const id = c.creerClasseur({ titre: nomK.slice(0, 200), pos: placeLibre() }); k = c.obtenir(id); r.classeurCree = true; }
+          let o = c.enfants(k.id).find((x) => x.type === "feuille" && plat(x.titre || "") === plat(titreV) && x.ext_video);
+          const d = +cmd.duree;
+          const ev = { v: 1, sha: await c.ajouterBlob(cmd.videoOctets, "image/vnd.cartable.video"),
+                       mime: /^video\/(mp4|webm)$/.test(cmd.videoMime || "") ? cmd.videoMime : "video/mp4",
+                       duree: isFinite(d) && d > 0 && d < 36000 ? Math.round(d * 10) / 10 : 0, maj: Date.now() };
+          if (cmd.sonOctets && cmd.sonOctets.length) ev.son = { sha: await c.ajouterBlob(cmd.sonOctets, "image/vnd.cartable.audio"), type: /^audio\/[a-z0-9.+-]{1,20}$/.test(cmd.sonType || "") ? cmd.sonType : "audio/mpeg" };
+          if (Array.isArray(cmd.partitionsImg) && cmd.partitionsImg.length) {
+            ev.partition = [];
+            for (const p of cmd.partitionsImg.slice(0, 40)) if (p && p.octets && p.octets.length) ev.partition.push({ sha: await c.ajouterBlob(p.octets, p.mime || "image/png"), l: p.l || 1000, h: p.h || 1414, mime: p.mime || "image/png" });
+            if (!ev.partition.length) delete ev.partition;
+          }
+          if (!o) {
+            if (!cmd.octets || !cmd.octets.length) throw new Error("il manque l'image de la page vidéo");
+            r.id = await c.ajouterImage(cmd.octets, { mime: cmd.mime, l: cmd.l, h: cmd.h, titre: titreV, dans: k.id });
+            o = c.obtenir(r.id); r.creee = true;
+          } else {
+            r.id = o.id;
+            if (cmd.octets && cmd.octets.length) {
+              const mime = cmd.mime || "image/jpeg", l = cmd.l || 1600, h = cmd.h || 900;
+              const sha = await c.ajouterBlob(cmd.octets, mime);
+              if (!(o.image && o.image.sha === sha)) c.modifier(o.id, { image: { sha, l, h, mime }, format: { l: 210, h: Math.round(210 * h / l) } });
+            }
+            // ce qui n'est pas redonné reste (la partition ou le son d'avant)
+            const av = o.ext_video || {};
+            if (!ev.son && av.son) ev.son = av.son;
+            if (!ev.partition && av.partition) ev.partition = av.partition;
+          }
+          c.modifier(o.id, { ext_video: ev });
+          if (cmd.intercalaire && String(cmd.intercalaire).trim()) {      // rangée en fin de section de l'intercalaire (créé s'il manque)
+            const ti = String(cmd.intercalaire).trim().slice(0, 200);
+            c.transaction(() => {
+              const inters = c.enfants(k.id).filter((x) => x.type === "intercalaire");
+              let it = inters.find((x) => plat(x.titre) === plat(ti)) || inters.find((x) => plat(x.titre).includes(plat(ti)));
+              if (!it) { it = c.obtenir(c.creerIntercalaire(k.id, ti)); r.intercalaireCree = true; }
+              const sec = c.sections(k.id).find((x) => x.inter && x.inter.id === it.id);
+              if (!(sec && sec.feuilles.some((f) => f.id === o.id))) {
+                const ids = c.enfants(k.id).filter((x) => x.type === "feuille" || x.type === "intercalaire").map((x) => x.id).filter((i) => i !== o.id);
+                let j = ids.indexOf(it.id) + 1;
+                while (j < ids.length && c.obtenir(ids[j]).type !== "intercalaire") j++;
+                ids.splice(j, 0, o.id);
+                c.reordonnerTout(k.id, ids);
+              }
+              r.intercalaire = it.titre;
+            });
+          }
+          const modes = ["vidéo"].concat(ev.partition ? ["partition"] : [], ev.son ? ["bande son"] : []);
+          r.modes = modes;
+          r.dit = "Page vidéo « " + titreV + " » " + (r.creee ? "ajoutée" : "mise à jour") + " dans « " + (k.titre || nomK) + " »" + (r.intercalaire ? ", intercalaire « " + r.intercalaire + " »" : "") + " : " + modes.join(" · ") + ".";
+          break;
+        }
+        case "pages": {                                       // 30/11 la liste des pages d'un classeur, par intercalaire (pour Nova et les outils)
+          const k = c.trouver(cmd.quoi, { type: "classeur" }) || c.trouver(cmd.quoi, { type: "cahier" });
+          if (!k) throw new Error("je ne trouve pas le classeur « " + cmd.quoi + " »");
+          r.id = k.id; r.sections = []; let n = 0;
+          for (const sec of c.sections(k.id)) {
+            if (!sec.inter && !sec.feuilles.length) continue;
+            r.sections.push({ intercalaire: sec.inter ? { id: sec.inter.id, titre: sec.inter.titre || "" } : null,
+                              pages: sec.feuilles.map((o) => ({ n: ++n, id: o.id, titre: o.titre || "", papier: o.papier, video: !!o.ext_video, versions: !!o.ext_versions })) });
+          }
+          const ni = r.sections.filter((x) => x.intercalaire).length;
+          r.dit = "« " + (k.titre || "Le classeur") + " » : " + n + " page" + (n > 1 ? "s" : "") + (ni ? ", " + ni + " intercalaire" + (ni > 1 ? "s" : "") : "") + ".";
           break;
         }
         case "partition-jouer": {                             // « joue la section 3 de … » : l'interface ouvre la page et joue (surNova)
