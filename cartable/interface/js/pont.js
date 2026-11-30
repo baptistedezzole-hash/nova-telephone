@@ -14,6 +14,7 @@
 
   P.brancher = function (fonctions) { vrai = fonctions || {}; P.bouchon = !vrai.charger; };
   P.donnees = () => donnees;
+  P.idNoyau = (u) => (vrai.idNoyau ? vrai.idNoyau(u) : u);  // id interface -> id noyau (null si inconnu)
 
   // l'état complet : { objets: [...], corbeille: [...] }
   //   feuille  : { id, type:"feuille", papier:"portees|ligne|quadrille|blanc", x, y, r, z, traits:[], v, propre, voirPropre }

@@ -238,12 +238,27 @@
     e.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b && x.pg) basculerPage(x.pg, b.dataset.voir === "propre"); });
     return x;
   });
+  // une page qui s'ouvre (30/11 : la vidéo) a son bouton sous la page, à la place de « Original / Au propre »
+  const quoiOuvre = (pg) => (C.video && C.video.estVideo(pg) ? { icone: "M8 5l11 7-11 7z", nom: "Lire la vidéo", faire: (i) => ouvrirPage(i) } : null);
+  const ouvr = [0, 1].map((i) => {
+    const e = U.el("button", "ouvre-page", el); e.type = "button"; e.hidden = true;
+    e.innerHTML = '<svg viewBox="0 0 24 24"><path d=""/></svg><span></span>';
+    const x = { el: e, q: null };
+    e.addEventListener("click", () => { const j = indexVu(i); if (x.q && j >= 0 && !anime && !arr && !enVol) x.q.faire(j); });
+    return x;
+  });
+  K.boutonsOuvrir = () => ouvr.map((o) => (o.el.hidden ? null : { texte: o.el.textContent, rect: o.el.getBoundingClientRect().toJSON() }));
   let bascOccupe = false;
   const pagesVues = () => (k ? [double && s > 0 ? verso(s - 1) : null, s < nF() ? recto(s) : null] : [null, null]);
   function majBascules() {
     const vues = pagesVues(), libre = ouvert && !anime && !vols.length && fouille.hidden;
     basc.forEach((b, i) => {
-      const pg = libre ? vues[i] : null, photo = !!(pg && pg.image);
+      const pg = libre ? vues[i] : null, q = pg ? quoiOuvre(pg) : null, photo = !!(pg && pg.image && !q), o = ouvr[i];
+      o.q = q; o.el.hidden = !q;
+      if (q) {
+        o.el.querySelector("path").setAttribute("d", q.icone); o.el.querySelector("span").textContent = q.nom; o.el.title = q.nom;
+        o.el.style.left = Math.round(bx + (i ? 1.5 : 0.5) * pw) + "px"; o.el.style.top = Math.round(by + ph - 8) + "px";
+      }
       b.pg = photo ? pg : null; b.el.hidden = !photo;
       if (!photo) return;
       const pr = !!(pg.voirPropre && pg.propre);
@@ -270,7 +285,7 @@
   }
   // la touche P : la page de droite d'abord ; deux photos côte à côte changent ensemble
   K.basculerPropre = function () {
-    const v = pagesVues().filter((pg) => pg && pg.image).reverse(); if (!v.length || !fouille.hidden || vols.length) return false;
+    const v = pagesVues().filter((pg) => pg && pg.image && !quoiOuvre(pg)).reverse(); if (!v.length || !fouille.hidden || vols.length) return false;
     const veut = !(v[0].voirPropre && v[0].propre);
     (async () => { for (const pg of v) await basculerPage(pg, veut); })();
     return true;
