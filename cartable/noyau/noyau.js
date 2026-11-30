@@ -659,6 +659,7 @@
         if (b || !synchro) return b;
         return synchro.chercherBlob(sha);
       },
+      async imageLocale(sha) { return stockage.blob(sha); },   // 30/11 seulement ce qui est déjà sur cet appareil (jamais d'attente réseau) : pages d'un livre
       async urlImage(sha) {                                 // pages seulement : une adresse blob: à mettre dans <img>
         const b = await api.image(sha); if (!b) return null;
         return URL.createObjectURL(new Blob([b.octets], { type: b.mime }));

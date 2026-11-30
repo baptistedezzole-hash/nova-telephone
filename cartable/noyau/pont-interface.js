@@ -36,12 +36,33 @@
     const t0 = () => (dernierT0 = Math.max(Date.now(), dernierT0 + 1));
 
     // ---------------------------------------------------------------- noyau -> interface
-    async function urlDe(img) {
+    // 30/11 pages d'un LIVRE (des centaines) : jamais d'attente réseau pendant la reconstruction du bureau. Ce qui est déjà sur l'appareil s'affiche tout de suite ;
+    // le reste est demandé au serveur en fond, 3 à la fois, et la page se repeint quand il arrive (une reconstruction groupée toutes les ~1,5 s).
+    const aChercher = [], enFond = new Set(); let actifs = 0, arrivees = false, tardif = null;
+    function chercherEnFond(sha) {
+      if (enFond.has(sha)) return;
+      enFond.add(sha); aChercher.push(sha); pomper();
+    }
+    function pomper() {
+      while (actifs < 3 && aChercher.length) {
+        const sha = aChercher.shift(); actifs++;
+        Promise.resolve().then(() => c.image(sha)).then((b) => { if (b) arrivees = true; }, () => {}).then(() => {
+          actifs--; enFond.delete(sha); pomper();
+          if (arrivees && !tardif) tardif = setTimeout(() => { tardif = null; arrivees = false; demanderReconstruction([]); }, aChercher.length || actifs ? 1500 : 150);
+        });
+      }
+    }
+    async function urlDe(img, local) {
       if (!img || !img.sha) return "";
       if (urls.has(img.sha)) return urls.get(img.sha);
       let u = null;
       try {
-        if (typeof URL !== "undefined" && URL.createObjectURL && typeof Blob !== "undefined") u = await c.urlImage(img.sha);
+        if (local && c.imageLocale) {
+          const b = await c.imageLocale(img.sha);
+          if (!b) { chercherEnFond(img.sha); return ""; }
+          if (typeof URL !== "undefined" && URL.createObjectURL && typeof Blob !== "undefined") u = URL.createObjectURL(new Blob([b.octets], { type: b.mime }));
+          else u = "data:" + b.mime + ";base64," + Buffer.from(b.octets).toString("base64");
+        } else if (typeof URL !== "undefined" && URL.createObjectURL && typeof Blob !== "undefined") u = await c.urlImage(img.sha);
         else { const b = await c.image(img.sha); if (b) u = "data:" + b.mime + ";base64," + Buffer.from(b.octets).toString("base64"); }
       } catch (e) { u = null; }
       if (u) urls.set(img.sha, u);
@@ -56,7 +77,7 @@
         return u;
       });
     }
-    async function versUI(o, z, ancien) {
+    async function versUI(o, z, ancien, local) {
       const x = ancien || {};
       const pos = o.pos || { x: 0, y: 0, a: 0 };
       const base = { id: uId(o.id), x: pos.x, y: pos.y, r: pos.a || 0, z, cree: o.cree || 0 };
@@ -70,7 +91,7 @@
         for (const e of c.enfants(o.id)) {
           if (e.type === "intercalaire") { const ui = Object.assign(anciensI.get(uId(e.id)) || {}, { id: uId(e.id), titre: e.titre || "" }); inters.push(ui); inter = ui.id; continue; }
           if (e.type !== "feuille") continue;
-          const pg = await versUI(e, 0, anciennes.get(uId(e.id)));
+          const pg = await versUI(e, 0, anciennes.get(uId(e.id)), !!o.ext_livre);
           if (inter) pg.inter = inter; else delete pg.inter;
           pages.push(pg);
         }
@@ -92,7 +113,7 @@
         const img = o.image || {};
         const l = 840, h = Math.round(840 * (img.h || 1414) / (img.l || 1000));
         const avant = x.image;
-        const ph = Object.assign(x, base, commun, { type: "photo", image: await urlDe(img), l, h, titre: o.titre || "" });
+        const ph = Object.assign(x, base, commun, { type: "photo", image: await urlDe(img, local), l, h, titre: o.titre || "" });
         if (avant !== undefined && avant !== ph.image) ph.v = (ph.v || 0) + 1;          // image remplacée (paroles refaites) : la page se repeint
         if (ph.propre !== o.propre) ph.v = (ph.v || 0) + 1;                            // les images gardées (classeur) se refont
         if (o.propre !== undefined) ph.propre = o.propre; else delete ph.propre;      // photo mise au propre (scan net ou redessinée) : l'image d'origine reste
@@ -302,10 +323,9 @@
     // ---------------------------------------------------------------- ce qui vient des autres appareils
     // (autres appareils, mais aussi Nova, annuler/refaire : tout changement que ce pont n'a pas écrit lui-même)
     let reconstruction = Promise.resolve(), attente = null, idsAttente = new Set();
-    c.on("change", (ev) => {
-      if (!ev || ev.origine === "chargement" || jeFais || !donnees) return;
-      if (aSauver) sauverMaintenant();                     // ce qui a été fait ici d'abord : rien ne se perd
-      (ev.ids || []).forEach((i) => idsAttente.add(i));
+    function demanderReconstruction(ids) {
+      if (!donnees) return;
+      (ids || []).forEach((i) => idsAttente.add(i));
       clearTimeout(attente);
       attente = setTimeout(() => {                         // regroupe les rafales (et laisse finir l'enregistrement d'une photo)
         const touches = [...idsAttente]; idsAttente = new Set();
@@ -316,6 +336,11 @@
           for (const f of auditeurs) { try { f(donnees, ids); } catch (e) { console.error("[cartable] surChangement", e); } }
         });
       }, 16);
+    }
+    c.on("change", (ev) => {
+      if (!ev || ev.origine === "chargement" || jeFais || !donnees) return;
+      if (aSauver) sauverMaintenant();                     // ce qui a été fait ici d'abord : rien ne se perd
+      demanderReconstruction(ev.ids);
     });
 
     const textes = { "a-jour": "Synchronisé", synchro: "Synchronisation…", "hors-ligne": "Hors ligne : gardé ici", arretee: "Synchro arrêtée", "sans-synchro": "Sur cet appareil" };
