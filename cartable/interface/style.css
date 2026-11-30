@@ -494,6 +494,7 @@ body.etroit .msg { font-size: 13.5px; }
 #classeur .onglet:hover { transform: translateX(-4px); filter: none; }
 #classeur .onglet.courant { transform: translateX(0); filter: none; box-shadow: 3px 4px 12px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(255, 248, 230, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
 #classeur .onglet.vide { opacity: 0.6; font-style: italic; }
+#classeur .onglets .onglet.plus { text-overflow: clip; padding: 0; }
 #classeur .onglet.plus { --c: rgba(255, 240, 215, 0.2); min-width: 38px; width: 38px; padding: 0; text-align: center; color: #ffe7bf; font-size: 20px; font-weight: 500; background: rgba(38, 24, 14, 0.78);
   border: 1.5px dashed rgba(240, 182, 90, 0.7); border-left: none; filter: none; }
 #classeur .onglets .renomme { position: absolute; z-index: 2; height: 38px; padding: 0 10px; border-radius: 0 12px 12px 0; border: 2px solid var(--accent); background: #fff8e8; color: #2a1808;
@@ -530,8 +531,8 @@ body.etroit .msg { font-size: 13.5px; }
 #videop .scene { min-height: 0; display: flex; gap: 14px; align-items: stretch; justify-content: center; }
 #videop .ecran { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: grid; place-items: center; border-radius: 12px; overflow: hidden; background: #000; }
 #videop video { width: 100%; height: 100%; object-fit: contain; display: block; cursor: pointer; }
-#videop .attente { position: absolute; color: #cdbb9c; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
-#videop.charge .attente { opacity: 1; }
+#videop .scene .attente { position: absolute; color: #cdbb9c; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+#videop.charge .scene .attente { opacity: 1; }
 #videop .partition { position: relative; flex: 0 0 40%; min-width: 0; min-height: 0; border-radius: 12px; background: #fcf7ea; display: grid; place-items: center; overflow: hidden; }
 #videop .partition[hidden] { display: none; }
 #videop .partition img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -586,7 +587,7 @@ body.etroit .msg { font-size: 13.5px; }
   #videop .pastille button { padding: 0 10px; font-size: 13px; }
   #videop .long { display: none; } #videop .court { display: inline; }
   #videop .haut { justify-content: flex-start; }
-  #videop .notes { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(126px + var(--bas)); max-height: 40vh; }
+  #videop .notes { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(126px + var(--bas)); min-height: 130px; max-height: 40vh; }
   #videop.avec-notes .scene { margin-right: 0; }
   #videop .temps { min-width: 0; }
   #videop .voir-notes span { display: none; }
