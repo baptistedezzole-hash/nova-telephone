@@ -134,6 +134,7 @@
     cacherNet(); redimAttente = false; eclat.hidden = true;
     el.hidden = false;
     mesurer(); vueInitiale(); peindreTout(); majOutils();
+    if (C.ecoute && o.zones) C.ecoute.ouvrir(o, sup, ol, oh);                    // 01/12 partitions écoutables au milieu de la page (livre d'exercices)
     if (o.image && !T.image(o.image).pret) T.imagePrete(o).then(() => { if (o === page) { peindrePapier(); planifierNet(0); } });
     if (o.propre && o.propre.v === 2 && C.propre) C.propre.preparer(o).then(() => { if (o === page) dessinerPropre(); });   // photo au propre : scan net, polices
     if (o.propre && o.propre.calque && !o.propre.calqueImg) T.image(o.propre.calque).promesse.then((im) => { if (o === page && im) { o.propre.calqueImg = im; dessinerPropre(); } });
@@ -151,6 +152,7 @@
   };
   F.fermer = function () {
     if (!ouvert || anime) return;
+    if (C.ecoute) C.ecoute.fermer();                                                // changer de page ou reposer la feuille : le son s'arrête
     if (trait) finTrait();
     anime = true; el.classList.remove("la"); cacherNet();
     const page = o, b = (rect && rect()) || { x: innerWidth / 2, y: innerHeight / 2, l: w * 0.5, r: 0 };
@@ -371,7 +373,7 @@
   // ---------- stylet, doigts, souris ----------
   el.addEventListener("pointerdown", (e) => {
     if (!ouvert || anime) return;
-    if (e.target.closest && e.target.closest(".outils, .fermer, .bascule")) return;
+    if (e.target.closest && e.target.closest(".outils, .fermer, .bascule, .ecoute-barre")) return;
     e.preventDefault();
     try { el.setPointerCapture(e.pointerId); } catch (x) { /* pointeur d'essai */ }
     const type = e.pointerType;
@@ -386,6 +388,8 @@
       return;
     }
     const [x, y] = versPage(p.x, p.y), dedans = x > -10 && y > -10 && x < ol + 10 && y < oh + 10;
+    // 01/12 le signe d'écoute d'une partition : doigt ou souris, même en mode écriture ; le stylet ne le prend jamais (il écrit)
+    if (type !== "pen" && C.ecoute && o.zones && C.ecoute.surBadge(x / ol, y / oh) >= 0 && !(type === "mouse" && e.button !== 0)) { p.k = "ecoute"; return; }
     const ecrit = type === "pen" || (type === "mouse" && (e.button === 2 || (e.button === 0 && etat.doigtEcrit))) || (type === "touch" && etat.doigtEcrit && doigts.length === 1);   // clic droit = surligner
     if (ecrit && dedans && !trait && !occupe) { p.k = "trait"; debutTrait(p, e); }
   });
@@ -414,6 +418,11 @@
     if (pince && (pince.a === p || pince.b === p)) pince = null;
     if (trait && trait.ptr === p) { if (e.type === "pointercancel" && !trait.gomme) { trait = null; redessiner(); } else finTrait(); return; }
     if (p.k === "vue" && !p.bouge && p.voile && e.type === "pointerup") F.fermer();                // un petit coup à côté de la feuille : on la repose
+    // 01/12 un petit coup de doigt ou de souris sur une partition écoutable : elle se joue (jamais le stylet, jamais un geste qui déplace ou zoome)
+    else if ((p.k === "vue" || p.k === "ecoute") && !p.bouge && !pince && p.type !== "pen" && e.type === "pointerup" && C.ecoute && o && o.zones && (p.type === "touch" || e.button === 0)) {
+      const [x, y] = versPage(e.clientX, e.clientY);
+      C.ecoute.toucher(x / ol, y / oh);
+    }
   }
   addEventListener("pointerup", fin);
   addEventListener("pointercancel", fin);

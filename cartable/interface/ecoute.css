@@ -1,0 +1,27 @@
+/* Cartable, interface : partitions écoutables au milieu d'une page de livre (js/ecoute.js). Tout est en % de la page : zoom et taille suivis tout seuls. */
+#ecriture .ecoute-couche { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+#ecriture .ecoute-badge { position: absolute; display: grid; place-items: center; border-radius: 50%; pointer-events: none; box-sizing: border-box;
+  background: rgba(24, 118, 106, 0.82); color: #fff; box-shadow: 0 1px 3px rgba(20, 10, 4, 0.45), inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); opacity: 0.88; transition: background 0.15s, opacity 0.15s; }
+#ecriture .ecoute-badge svg { width: 62%; height: 62%; fill: currentColor; stroke: none; }
+#ecriture .ecoute-badge.joue { background: rgba(204, 82, 20, 0.92); opacity: 1; animation: ecoute-bat 1.1s ease-in-out infinite; }
+#ecriture .ecoute-badge.charge { opacity: 1; animation: ecoute-bat 0.7s ease-in-out infinite; }
+@keyframes ecoute-bat { 50% { transform: scale(1.14); } }
+#ecriture .ecoute-repere { position: absolute; width: 0.4%; min-width: 2px; margin-left: -0.2%; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(rgba(24, 118, 106, 0), rgba(24, 118, 106, 0.95) 10%, rgba(24, 118, 106, 0.95) 90%, rgba(24, 118, 106, 0)); box-shadow: 0 0 6px 1px rgba(24, 118, 106, 0.35); will-change: left; }
+#ecriture .ecoute-mesure { position: absolute; border-radius: 3px; pointer-events: none; background: rgba(24, 118, 106, 0.1); box-shadow: inset 0 0 0 1px rgba(24, 118, 106, 0.22); }
+/* la barre : arrêter, nom de l'exercice, tempo (les mêmes boutons que le transport de la page Partition) */
+#ecriture .ecoute-barre { position: absolute; left: 50%; bottom: calc(14px + var(--bas)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px;
+  border-radius: 999px; background: rgba(34, 22, 13, 0.92); color: #f1dfbe; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(240, 182, 90, 0.28); font: 600 13px/1 system-ui, "Segoe UI", sans-serif; z-index: 8; }
+#ecriture .ecoute-barre[hidden] { display: none; }
+#ecriture .ecoute-barre button { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #ffe2a8; }
+#ecriture .ecoute-barre button:hover { background: rgba(255, 240, 215, 0.1); }
+#ecriture .ecoute-barre button.arret { background: rgba(204, 82, 20, 0.9); color: #fff; }
+#ecriture .ecoute-barre svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+#ecriture .ecoute-barre .tempo { display: flex; align-items: center; gap: 2px; }
+#ecriture .ecoute-barre .tempo button { width: 28px; height: 28px; }
+#ecriture .ecoute-barre .tempo svg { width: 16px; height: 16px; }
+#ecriture .ecoute-barre .val { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+#ecriture .ecoute-barre.charge .nom::after { content: " …"; }
+/* paysage : dans le coin en bas à droite, hors de la page (elle reste lisible) ; portrait : au-dessus des outils */
+#ecriture:not(.portrait) .ecoute-barre { left: auto; right: 84px; transform: none; }
+#ecriture.portrait .ecoute-barre { bottom: calc(86px + var(--bas)); }

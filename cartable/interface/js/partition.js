@@ -223,6 +223,19 @@
         ouverts.set(id, o); eventsNotes.push(o);
       }
     }
+    // 01/12 les liaisons : une note liée à la suivante ne se rejoue pas, elle dure plus longtemps (Verovio donne une attaque par tête de note)
+    try {
+      const mei = new DOMParser().parseFromString(tk.getMEI({}), "application/xml");
+      const parId = new Map(eventsNotes.map((e) => [e.id, e])), fondu = new Map();
+      const racineDe = (id) => { while (fondu.has(id)) id = fondu.get(id); return id; };
+      for (const t of mei.getElementsByTagName("tie")) {
+        const a = (t.getAttribute("startid") || "").replace(/^#/, ""), b = (t.getAttribute("endid") || "").replace(/^#/, "");
+        const ea = parId.get(racineDe(a)), eb = parId.get(b);
+        if (!ea || !eb || ea === eb || eb.midi !== ea.midi || fondu.has(b)) continue;
+        ea.fin = Math.max(ea.fin, eb.fin); (ea.lies = ea.lies || []).push(eb.id); fondu.set(b, ea.id);
+      }
+      if (fondu.size) eventsNotes = eventsNotes.filter((e) => !fondu.has(e.id));
+    } catch (e) { /* sans les liaisons : une attaque par tête de note, comme avant */ }
     eventsNotes.sort((a, b) => a.t - b.t);
     eventsNotes.forEach((o, i) => idVersIndex.set(o.id, i));
     // tempo de base : celui de la partition si elle en donne un, sinon une allure calme et lisible
