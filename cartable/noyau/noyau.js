@@ -1606,7 +1606,6 @@
             });
           });
           Object.assign(r, { posees, inchangees, absentes, exactes });
-          if (absentes) r.debug = { livres: c.tous("classeur").map((o) => [o.titre, !!o.ext_livre]).slice(0, 8), cibles: cibles.slice(0, 2) };
           r.dit = posees + " page" + (posees > 1 ? "s" : "") + " avec partitions écoutables" + (inchangees ? ", " + inchangees + " inchangée" + (inchangees > 1 ? "s" : "") : "") + (absentes ? ", " + absentes + " page" + (absentes > 1 ? "s" : "") + " introuvable" + (absentes > 1 ? "s" : "") : "") + (exactes ? ", " + exactes + " laissée" + (exactes > 1 ? "s" : "") + " (zones exactes déjà là)" : "") + ".";
           break;
         }
