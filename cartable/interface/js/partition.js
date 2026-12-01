@@ -219,7 +219,8 @@
         let pitch = null;
         try { const v = tk.getMIDIValuesForElement(id); pitch = v && typeof v.pitch === "number" ? v.pitch : null; } catch (x) { pitch = null; }
         if (pitch === null) continue;
-        const o = { id, t: e.tstamp, fin: e.tstamp + 400, midi: pitch, staff: staffDe.has(id) ? staffDe.get(id) : 0, mesure: Math.max(0, mesure), mi: miDe.has(id) ? miDe.get(id) : 0 };
+        const idDessin = id.replace(/-rend\d+$/, "");                          // une reprise dépliée par Verovio : ses notes sont dessinées une seule fois, sous l'identifiant d'origine
+        const o = { id, t: e.tstamp, fin: e.tstamp + 400, midi: pitch, staff: staffDe.has(idDessin) ? staffDe.get(idDessin) : 0, mesure: Math.max(0, mesure), mi: miDe.has(idDessin) ? miDe.get(idDessin) : 0 };
         ouverts.set(id, o); eventsNotes.push(o);
       }
     }
@@ -228,11 +229,15 @@
       const mei = new DOMParser().parseFromString(tk.getMEI({}), "application/xml");
       const parId = new Map(eventsNotes.map((e) => [e.id, e])), fondu = new Map();
       const racineDe = (id) => { while (fondu.has(id)) id = fondu.get(id); return id; };
+      // une reprise est dépliée par Verovio : ses notes ont le même identifiant suivi de « -rend2 », « -rend3 »… (les liaisons ne nomment que les identifiants d'origine)
+      const suffixes = new Set([""]); for (const e of eventsNotes) { const r = /-rend\d+$/.exec(e.id); if (r) suffixes.add(r[0]); }
       for (const t of mei.getElementsByTagName("tie")) {
-        const a = (t.getAttribute("startid") || "").replace(/^#/, ""), b = (t.getAttribute("endid") || "").replace(/^#/, "");
-        const ea = parId.get(racineDe(a)), eb = parId.get(b);
-        if (!ea || !eb || ea === eb || eb.midi !== ea.midi || fondu.has(b)) continue;
-        ea.fin = Math.max(ea.fin, eb.fin); (ea.lies = ea.lies || []).push(eb.id); fondu.set(b, ea.id);
+        const a0 = (t.getAttribute("startid") || "").replace(/^#/, ""), b0 = (t.getAttribute("endid") || "").replace(/^#/, "");
+        for (const s of suffixes) {
+          const b = b0 + s, ea = parId.get(racineDe(a0 + s)), eb = parId.get(b);
+          if (!ea || !eb || ea === eb || eb.midi !== ea.midi || fondu.has(b)) continue;
+          ea.fin = Math.max(ea.fin, eb.fin); (ea.lies = ea.lies || []).push(eb.id); fondu.set(b, ea.id);
+        }
       }
       if (fondu.size) eventsNotes = eventsNotes.filter((e) => !fondu.has(e.id));
     } catch (e) { /* sans les liaisons : une attaque par tête de note, comme avant */ }
@@ -503,12 +508,12 @@
     let derniere = null, i0 = Math.max(0, Math.min(eventsNotes.length - 1, lecture.prochain - 1));
     for (let i = i0; i >= 0 && i > i0 - 40; i--) {
       const e = eventsNotes[i];
-      if (e.t <= ms && ms < e.fin) { const n = document.getElementById(e.id); if (n) { n.classList.add("joue"); allumes.push(n); } if (!derniere || e.t > derniere.t) derniere = e; }
+      if (e.t <= ms && ms < e.fin) { const n = document.getElementById(e.id.replace(/-rend\d+$/, "")); if (n) { n.classList.add("joue"); allumes.push(n); } if (!derniere || e.t > derniere.t) derniere = e; }
     }
     if (derniere) { majPos(idVersIndex.get(derniere.id)); positionnerCurseur(derniere); }
   }
   function positionnerCurseur(e) {
-    const n = document.getElementById(e.id); if (!n || !cur) return;
+    const n = document.getElementById(e.id.replace(/-rend\d+$/, "")); if (!n || !cur) return;
     const sys = n.closest("g.system"); if (!sys) return;
     const r = n.getBoundingClientRect(), s = sys.getBoundingClientRect(), f = rendu.getBoundingClientRect();
     cur.hidden = false;
@@ -676,7 +681,7 @@
   P.arreterEcoute = function () { jetonHors++; if (!hors) return; arreterLecture(true); hors = null; };
   P.ecoute = () => (hors ? { actif: true, etat: lecture.etat, bpm: bpmAffiche(), bpmBase, notes: eventsNotes.length, mesures: mesuresPos.map((m) => m.t), origines: originesMesures() } : { actif: false, etat: lecture.etat });
   // Verovio déplie lui-même les reprises (la ligne du temps repasse par les mêmes mesures) : rang, dans le MusicXML, de chaque mesure jouée
-  function originesMesures() { const premiere = new Map(); return mesuresPos.map((m) => { if (!premiere.has(m.id)) premiere.set(m.id, premiere.size); return premiere.get(m.id); }); }
+  function originesMesures() { const premiere = new Map(); return mesuresPos.map((m) => { const id = String(m.id).replace(/-rend\d+$/, ""); if (!premiere.has(id)) premiere.set(id, premiere.size); return premiere.get(id); }); }
   P.tempoEcoute = (bpm) => {                                                        // le réglage de tempo du lecteur, pendant l'écoute (♩ = bpm)
     const dep = tempsActuel(), jouait = lecture.etat === "lecture";
     facteur = U.borne(bpm, 30, 240) / bpmBase; majTempo();
