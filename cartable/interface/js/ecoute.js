@@ -11,7 +11,7 @@
   const ICONES = { lire: '<path d="M8 5.5v13l11-6.5z"/>', stop: '<path d="M7 7h10v10H7z"/>', moins: '<path d="M5 12h14"/>', plus: '<path d="M12 5v14M5 12h14"/>', note: '<path d="M9 17.5V5.5l9-2v12M9 17.5a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM18 15.5a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>' };
   const ico = (n) => '<svg viewBox="0 0 24 24">' + ICONES[n] + "</svg>";
   const BPM_DEFAUT = 90;
-  let page = null, couche = null, barre = null, ol = 840, oh = 1188, zones = [], joue = null, jeton = 0, bpm = 0, mesT = [], bpmBase = 120;
+  let page = null, couche = null, barre = null, ol = 840, oh = 1188, zones = [], joue = null, jeton = 0, bpm = 0, mesT = [], mesO = [], bpmBase = 120;
   const xmls = new Map();                                   // sha -> texte du MusicXML (gardé tant que la page est ouverte)
   try { bpm = Number(localStorage.getItem("cartable-ecoute-bpm")) || 0; } catch (e) { bpm = 0; }
 
@@ -107,13 +107,13 @@
     if (!xml) { marquer(z, ""); barreEtat(null); C.dire && C.dire("La partition n'est pas encore arrivée sur cet appareil. Réessaie dans un instant."); return { ok: false, erreur: "pas de MusicXML" }; }
     const ma = { zone: z, k, mon };
     const r = await P.ecouterXml(xml, {
-      mesure, bpm: bpmVoulu || bpm || 0,
+      mesure, bpm: bpmVoulu || bpm || 0, ordre: z.o || null,
       suivre: (ms) => { if (joue === ma) suivre(z, ms); },
       surArret: () => { if (joue === ma) { joue = null; repos(z); } },
     });
     if (mon !== jeton) { if (r && r.ok) P.arreterEcoute(); return { ok: false, erreur: "annulé" }; }
     if (!r.ok) { marquer(z, ""); barreEtat(null); C.dire && C.dire("Je n'arrive pas à jouer cet exercice (" + String(r.erreur || "").slice(0, 60) + ")."); return r; }
-    joue = ma; bpmBase = r.bpmBase || 120; mesT = (P.ecoute().mesures || []);
+    joue = ma; bpmBase = r.bpmBase || 120; const lc = P.ecoute(); mesT = lc.mesures || []; mesO = lc.origines || [];
     marquer(z, "joue"); barreEtat(z, "joue");
     return r;
   };
@@ -143,7 +143,7 @@
   function suivre(z, ms) {
     if (!couche) return;
     let k = 0; for (let j = 0; j < mesT.length; j++) { if (mesT[j] <= ms + 1) k = j; else break; }     // mesure jouée (ordre du MusicXML)
-    const i = k - ((z.debut || 1) - 1);
+    const i = (mesO.length ? mesO[k] : k) - ((z.debut || 1) - 1);
     const rep = couche.__rep, bande = couche.__bande;
     if (i < 0 || i >= z.m.length) { rep.hidden = true; bande.hidden = true; return; }             // la suite est sur une autre page
     const m = z.m[i], s = z.s[m[0]];
@@ -152,7 +152,7 @@
     rep.hidden = false; bande.hidden = false;
     rep.style.left = (x * 100).toFixed(3) + "%"; rep.style.top = (s[1] * 100).toFixed(3) + "%"; rep.style.height = (s[3] * 100).toFixed(3) + "%";
     bande.style.left = (m[1] * 100).toFixed(3) + "%"; bande.style.width = ((m[2] - m[1]) * 100).toFixed(3) + "%"; bande.style.top = (s[1] * 100).toFixed(3) + "%"; bande.style.height = (s[3] * 100).toFixed(3) + "%";
-    E.dernier = { zone: z.id, mesure: k + 1, x: +x.toFixed(4), q: +q.toFixed(3) };
+    E.dernier = { zone: z.id, mesure: (mesO.length ? mesO[k] : k) + 1, x: +x.toFixed(4), q: +q.toFixed(3) };
   }
 
   // ------------------------------------------------------------ la barre : arrêter, tempo

@@ -1463,7 +1463,7 @@
             const lst = [];
             for (const z of (zs || [])) {
               const sha = await c.ajouterBlob(z.xmlOctets, "image/vnd.cartable.partition");
-              lst.push({ id: z.id, titre: z.titre, debut: z.debut, fin: z.fin, sha, s: z.s, m: z.m, reprises: z.reprises || 0 });
+              lst.push(Object.assign({ id: z.id, titre: z.titre, debut: z.debut, fin: z.fin, sha, s: z.s, m: z.m, reprises: z.reprises || 0 }, Array.isArray(z.o) && z.o.length ? { o: z.o } : {}));
             }
             champsZones.push(lst.length ? { v: 1, zones: lst } : null);
           }
