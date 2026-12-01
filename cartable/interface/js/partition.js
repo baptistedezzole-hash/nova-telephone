@@ -85,7 +85,7 @@
   let ouvert = false, page = null, opt = null, xml = "", mode = "partition", echelle = 45, eventsNotes = [], timemap = [], mesuresPos = [];
   let nStaves = 0, mainsActives = new Set(), bpmBase = 90, facteur = 1, miseEnPage = 0, idVersIndex = new Map();
   let aEteOuverte = 0, interpretation = null;
-  let hors = null, espion = null, jetonHors = 0, ordreHors = null;           // 01/12 écoute hors page (une partition au milieu d'une page de livre) ; espion = outil d'essai (notes envoyées au son)
+  let hors = null, espion = null, jetonHors = 0;           // 01/12 écoute hors page (une partition au milieu d'une page de livre) ; espion = outil d'essai (notes envoyées au son)
   P.ouvert = () => ouvert;
   P.estPartition = (p) => !!(p && p.propre && p.propre.partition && (p.propre.partition.sha || p.propre.partition.xml));
   P.etat = () => ({ ouvert, mode, notes: eventsNotes.length, mesures: mesuresPos.length, bpm: Math.round(bpmBase * facteur), staves: nStaves, lecture: lecture.etat, echelle });
@@ -237,21 +237,6 @@
       if (fondu.size) eventsNotes = eventsNotes.filter((e) => !fondu.has(e.id));
     } catch (e) { /* sans les liaisons : une attaque par tête de note, comme avant */ }
     eventsNotes.sort((a, b) => a.t - b.t);
-    // 01/12 reprises : l'ordre de lecture des mesures (écoute hors page) dit quelles mesures se rejouent ; chaque passage est une copie des notes à sa place
-    if (ordreHors && ordreHors.length && mesuresPos.length) {
-      const orig = mesuresPos, nO = orig.length;
-      let finO = 0; for (const e of eventsNotes) finO = Math.max(finO, e.fin);
-      const finMes = (i) => (i + 1 < nO ? orig[i + 1].t : Math.max(finO, orig[i].t + 1));
-      const nm = [], ne = []; let cum = 0;
-      ordreHors.forEach((mi, j) => {
-        if (mi < 0 || mi >= nO) return;
-        const t0 = orig[mi].t, dur = finMes(mi) - t0;
-        nm.push({ t: cum, id: orig[mi].id + "#" + j, orig: mi });
-        for (const e of eventsNotes) if (e.mesure === mi) ne.push(Object.assign({}, e, { id: e.id + "#" + j, t: cum + (e.t - t0), fin: cum + (e.fin - t0), mesure: j, orig: mi }));
-        cum += dur;
-      });
-      mesuresPos = nm; eventsNotes = ne.sort((a, b) => a.t - b.t);
-    }
     eventsNotes.forEach((o, i) => idVersIndex.set(o.id, i));
     // tempo de base : celui de la partition si elle en donne un, sinon une allure calme et lisible
     const tp = timemap.find((e) => e.tempo);
@@ -630,7 +615,7 @@
   // Verovio ne compte pas la durée d'un silence écrit sans <type> (<rest/><duration>8</duration>) : les notes qui le suivent partiraient trop tôt.
   // On donne un type à ces silences (d'après leur durée et les divisions de la mesure) avant de lui confier la partition. Le fichier n'est pas modifié.
   function reparerSilences(texte) {
-    if (!/<rest/.test(texte)) return texte;
+    if (!/<rest\b/.test(texte)) return texte;
     try {
       const doc = new DOMParser().parseFromString(texte, "application/xml");
       if (doc.getElementsByTagName("parsererror").length) return texte;
@@ -667,20 +652,20 @@
     try {
       const t = await chargerVerovio();
       if (jeton !== jetonHors) return { ok: false, erreur: "annulé" };
-      page = null; xml = texte; mode = "partition"; ordreHors = Array.isArray(o.ordre) && o.ordre.length ? o.ordre : null;
+      page = null; xml = texte; mode = "partition";
       t.setOptions({ pageWidth: 2400, pageHeight: 60000, scale: 40, adjustPageHeight: true, breaks: "auto", header: "none", footer: "none", svgViewBox: true, svgRemoveXlink: true, mnumInterval: 0 });
       t.loadData(reparerSilences(texte));
       const n = Math.max(1, t.getPageCount());
       const racine = document.createElement("div");
       let svg = ""; for (let i = 1; i <= n; i++) svg += t.renderToSVG(i);
       racine.innerHTML = svg;
-      try { preparerLecture(racine); } finally { ordreHors = null; }
+      preparerLecture(racine);
       if (jeton !== jetonHors) return { ok: false, erreur: "annulé" };
       if (o.bpm) { facteur = o.bpm / bpmBase; majTempo(); }
       if (!eventsNotes.length) return { ok: false, erreur: "aucune note dans ce MusicXML" };
       // o.mesure = rang de la mesure dans le MusicXML (la première fois qu'elle est jouée, s'il y a des reprises)
       let mi = Number.isFinite(o.mesure) ? Math.max(0, o.mesure) : 0;
-      mi = Math.max(0, mesuresPos.findIndex((m, k) => (m.orig !== undefined ? m.orig : k) === mi));
+      mi = Math.max(0, originesMesures().findIndex((r) => r === mi));
       const depuis = mesuresPos.length ? mesuresPos[mi].t : 0;
       lecture.deb = depuis; hors = o;
       await demarrer(depuis, 0);
@@ -689,7 +674,9 @@
     } catch (e) { if (jeton === jetonHors) hors = null; return { ok: false, erreur: String(e && e.message || e).slice(0, 100) }; }
   };
   P.arreterEcoute = function () { jetonHors++; if (!hors) return; arreterLecture(true); hors = null; };
-  P.ecoute = () => (hors ? { actif: true, etat: lecture.etat, bpm: bpmAffiche(), bpmBase, notes: eventsNotes.length, mesures: mesuresPos.map((m) => m.t), origines: mesuresPos.map((m, k) => (m.orig !== undefined ? m.orig : k)) } : { actif: false, etat: lecture.etat });
+  P.ecoute = () => (hors ? { actif: true, etat: lecture.etat, bpm: bpmAffiche(), bpmBase, notes: eventsNotes.length, mesures: mesuresPos.map((m) => m.t), origines: originesMesures() } : { actif: false, etat: lecture.etat });
+  // Verovio déplie lui-même les reprises (la ligne du temps repasse par les mêmes mesures) : rang, dans le MusicXML, de chaque mesure jouée
+  function originesMesures() { const premiere = new Map(); return mesuresPos.map((m) => { if (!premiere.has(m.id)) premiere.set(m.id, premiere.size); return premiere.get(m.id); }); }
   P.tempoEcoute = (bpm) => {                                                        // le réglage de tempo du lecteur, pendant l'écoute (♩ = bpm)
     const dep = tempsActuel(), jouait = lecture.etat === "lecture";
     facteur = U.borne(bpm, 30, 240) / bpmBase; majTempo();

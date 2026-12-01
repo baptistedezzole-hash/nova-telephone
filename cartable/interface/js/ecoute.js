@@ -107,7 +107,7 @@
     if (!xml) { marquer(z, ""); barreEtat(null); C.dire && C.dire("La partition n'est pas encore arrivée sur cet appareil. Réessaie dans un instant."); return { ok: false, erreur: "pas de MusicXML" }; }
     const ma = { zone: z, k, mon };
     const r = await P.ecouterXml(xml, {
-      mesure, bpm: bpmVoulu || bpm || 0, ordre: z.o || null,
+      mesure, bpm: bpmVoulu || bpm || 0,
       suivre: (ms) => { if (joue === ma) suivre(z, ms); },
       surArret: () => { if (joue === ma) { joue = null; repos(z); } },
     });
