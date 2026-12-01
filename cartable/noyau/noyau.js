@@ -1445,25 +1445,60 @@
             r.coffret = Cf.id;
           }
           // toutes les pages déjà posées dans CE livre (corbeille comprise : une page jetée n'est jamais recréée)
-          const dejaN = new Map();
-          for (const o of c.enfants(L.id, { corbeille: true })) if (o.type === "feuille" && Number.isFinite(o.ext_livrepage)) dejaN.set(o.ext_livrepage, o);
+          // 01/12 « cles » : une clé par page (ce qu'elle MONTRE, par exemple « 2.1c@1+2.2a@1 ») : la page est alors reconnue par sa clé et non par son
+          // numéro dans le PDF. Une nouvelle version du PDF qui déplace ou ajoute des pages ne mélange jamais les annotations : chaque page garde les siennes.
+          const cles = Array.isArray(cmd.cles) && cmd.cles.length === imgs.length ? cmd.cles.map((x) => String(x).slice(0, 200)) : null;
+          if (cles && new Set(cles).size !== cles.length) throw new Error("livre : deux pages ont la même clé");
+          const dejaN = new Map(), dejaK = new Map();
+          for (const o of c.enfants(L.id, { corbeille: true })) if (o.type === "feuille") {
+            if (Number.isFinite(o.ext_livrepage)) dejaN.set(o.ext_livrepage, o);
+            if (typeof o.ext_cle === "string") dejaK.set(o.ext_cle, o);
+          }
           const shas = [];
           for (const im of imgs) shas.push(await c.ajouterBlob(im.octets, im.mime || "image/jpeg"));      // blobs d'abord (asynchrone), puis un seul lot d'ordres
-          let ajoutees = 0, gardees = 0, remplacees = 0, jetees = 0, autres = 0;
+          // 01/12 zones d'écoute : les MusicXML des exercices (blobs), puis un champ ext_zones par page
+          const zonesPages = Array.isArray(cmd.zonesLues) && cmd.zonesLues.length === imgs.length ? cmd.zonesLues : null;
+          const champsZones = [];
+          if (zonesPages) for (const zs of zonesPages) {
+            const lst = [];
+            for (const z of (zs || [])) {
+              const sha = await c.ajouterBlob(z.xmlOctets, "image/vnd.cartable.partition");
+              lst.push({ id: z.id, titre: z.titre, debut: z.debut, fin: z.fin, sha, s: z.s, m: z.m, reprises: z.reprises || 0 });
+            }
+            champsZones.push(lst.length ? { v: 1, zones: lst } : null);
+          }
+          let ajoutees = 0, gardees = 0, remplacees = 0, jetees = 0, autres = 0, zonesPosees = 0, deplacees = 0;
           c.transaction(() => {
             imgs.forEach((im, i) => {
-              const n = premiere + i, sha = shas[i], l = im.l || 1000, h = im.h || 1414, o = dejaN.get(n);
+              const n = premiere + i, sha = shas[i], l = im.l || 1000, h = im.h || 1414, o = cles ? dejaK.get(cles[i]) : dejaN.get(n);
+              let pg = o;
               if (o) {
                 if (o.supprime) { jetees++; return; }
-                if (o.image && o.image.sha === sha) { gardees++; return; }
-                if (!cmd.remplacer) { autres++; return; }
-                c.modifier(o.id, { image: { sha, l, h, mime: im.mime || "image/jpeg" }, format: { l: 210, h: Math.round(210 * h / l) } }); remplacees++; return;
+                if (o.image && o.image.sha === sha) gardees++;
+                else if (!cmd.remplacer && !cles) { autres++; return; }
+                else { c.modifier(o.id, { image: { sha, l, h, mime: im.mime || "image/jpeg" }, format: { l: 210, h: Math.round(210 * h / l) } }); remplacees++; }
+                if (cles && o.ext_livrepage !== n) { c.modifier(o.id, { ext_livrepage: n }); deplacees++; }
+              } else {
+                const rang = c.enfants(L.id).filter((x) => x.type === "feuille" && Number.isFinite(x.ext_livrepage) && x.ext_livrepage < n).length;
+                const id = c.creerFeuille({ papier: "photo", titre: "Page " + n, dans: L.id, index: rang, image: { sha, l, h, mime: im.mime || "image/jpeg" }, format: { l: 210, h: Math.round(210 * h / l) } });
+                c.modifier(id, { ext_livrepage: n }); ajoutees++; pg = c.obtenir(id);
               }
-              const rang = c.enfants(L.id).filter((x) => x.type === "feuille" && Number.isFinite(x.ext_livrepage) && x.ext_livrepage < n).length;
-              const id = c.creerFeuille({ papier: "photo", titre: "Page " + n, dans: L.id, index: rang, image: { sha, l, h, mime: im.mime || "image/jpeg" }, format: { l: 210, h: Math.round(210 * h / l) } });
-              c.modifier(id, { ext_livrepage: n }); ajoutees++;
+              if (cles && pg.ext_cle !== cles[i]) c.modifier(pg.id, { ext_cle: cles[i] });
+              if (zonesPages) {
+                const nouveau = champsZones[i], ancien = pg.ext_zones || null;
+                if (JSON.stringify(nouveau) !== JSON.stringify(ancien)) { c.modifier(pg.id, { ext_zones: nouveau }); if (nouveau) zonesPosees++; }
+              }
             });
+            // l'ordre des pages suit le PDF ; une page d'une ancienne version qui n'y est plus reste, après les autres (rien n'est jeté)
+            if (cles) {
+              const fe = c.enfants(L.id).filter((x) => x.type === "feuille");
+              const rangPdf = (x) => (typeof x.ext_cle === "string" && cles.includes(x.ext_cle)) ? cles.indexOf(x.ext_cle) : 100000 + (Number.isFinite(x.ext_livrepage) ? x.ext_livrepage : 0);
+              const voulu = fe.slice().sort((a, b) => rangPdf(a) - rangPdf(b)).map((x) => x.id);
+              if (voulu.join() !== fe.map((x) => x.id).join()) c.reordonnerTout(L.id, voulu);
+            }
           });
+          if (cles) r.anciennes = c.enfants(L.id).filter((x) => x.type === "feuille" && !(typeof x.ext_cle === "string" && cles.includes(x.ext_cle))).length;
+          r.zones = zonesPosees; r.deplacees = deplacees;
           const total = c.enfants(L.id).filter((x) => x.type === "feuille").length;
           Object.assign(r, { ajoutees, gardees, remplacees, jetees, autres, pages: total });
           r.dit = "Livre « " + titreL + " » : " + ajoutees + " page" + (ajoutees > 1 ? "s" : "") + " ajoutée" + (ajoutees > 1 ? "s" : "") + (gardees ? ", " + gardees + " déjà là" : "") + (remplacees ? ", " + remplacees + " remplacée" + (remplacees > 1 ? "s" : "") : "") +
@@ -1576,6 +1611,11 @@
           if (o.papier === "photo" || o.propre || pr) { c.modifier(o.id, { ext_voirPropre: true }); r.dit = "« " + (o.titre || "La feuille") + " » est au propre, l'original est gardé."; }
           else if (!auditeursNova.size) throw new Error("ouvre le cartable pour mettre cette feuille au propre");
           else { r.aReconnaitre = true; r.dit = "Je mets « " + (o.titre || "la feuille") + " » au propre."; }   // écriture au stylet : l'interface la reconnaît
+          break;
+        }
+        case "capacites": {                                   // 01/12 ce que cette version sait faire (cartable.py refuse de poser des données qu'une ancienne version ne saurait pas lire)
+          r.capacites = { livre_cles: 1, zones_ecoute: 1 };
+          r.dit = "Cette version sait poser des livres à partitions écoutables.";
           break;
         }
         default: throw new Error("commande inconnue : " + (cmd && cmd.action));

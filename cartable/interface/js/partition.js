@@ -85,6 +85,7 @@
   let ouvert = false, page = null, opt = null, xml = "", mode = "partition", echelle = 45, eventsNotes = [], timemap = [], mesuresPos = [];
   let nStaves = 0, mainsActives = new Set(), bpmBase = 90, facteur = 1, miseEnPage = 0, idVersIndex = new Map();
   let aEteOuverte = 0, interpretation = null;
+  let hors = null, espion = null, jetonHors = 0;           // 01/12 écoute hors page (une partition au milieu d'une page de livre) ; espion = outil d'essai (notes envoyées au son)
   P.ouvert = () => ouvert;
   P.estPartition = (p) => !!(p && p.propre && p.propre.partition && (p.propre.partition.sha || p.propre.partition.xml));
   P.etat = () => ({ ouvert, mode, notes: eventsNotes.length, mesures: mesuresPos.length, bpm: Math.round(bpmBase * facteur), staves: nStaves, lecture: lecture.etat, echelle });
@@ -106,6 +107,7 @@
     if (!P.estPartition(p)) return false;
     if (ouvert) return true;
     construire();
+    P.arreterEcoute();                                                          // un seul son à la fois
     page = p; opt = options || {}; ouvert = true;
     el.classList.toggle("en-versions", !!opt.versions);                       // chanson à plusieurs versions : la pastille des versions remplace Original / Partition
     el.hidden = false; el.classList.remove("la");
@@ -195,11 +197,11 @@
   }
 
   // ------------------------------------------------------------ extraction des notes (timemap Verovio) et des portées
-  function preparerLecture() {
+  function preparerLecture(racine) {
     arreterLecture(true);
     eventsNotes = []; idVersIndex = new Map(); mesuresPos = [];
     try { timemap = tk.renderToTimemap({ includeMeasures: true, includeRests: false }) || []; } catch (e) { timemap = []; }
-    const svg = rendu.querySelector("svg");
+    const svg = (racine || rendu).querySelector("svg");                              // racine : le SVG d'une écoute hors page (jamais attaché à l'écran)
     const staffDe = new Map(), miDe = new Map();
     let maxStaff = 0;
     if (svg) [...svg.querySelectorAll("g.measure")].forEach((mes, mi) => {
@@ -462,6 +464,7 @@
       lecture.prochain++;
       if (!mainsActives.has(e.staff)) continue;
       const dj = e.dj !== undefined ? e.dj : (e.fin - e.t) * 0.96;
+      if (espion) espion({ midi: e.midi, staff: e.staff, mesure: e.mesure, t: e.t, quand: Math.max(quand, ctx.currentTime), duree: dj / (1000 * facteur), vel: e.vel || 70 });
       note(ctx, chaineA, e.midi, Math.max(quand, ctx.currentTime), dj / (1000 * facteur), e.vel || 70, e.rel);
     }
     const dernier = lecture.fin ? Math.min(lecture.fin, eventsNotes[eventsNotes.length - 1].fin) : eventsNotes[eventsNotes.length - 1].fin;
@@ -480,6 +483,7 @@
   let allumes = [];
   function eteindre() { for (const n of allumes) n.classList.remove("joue"); allumes = []; if (cur) cur.hidden = true; if (rendu) for (const m of rendu.querySelectorAll(".en-section")) m.classList.remove("en-section"); if (el) for (const b of el.querySelectorAll(".tab-section.actif")) b.classList.remove("actif"); }
   function allumer(ms) {
+    if (hors) { if (hors.suivre) hors.suivre(ms); return; }                          // écoute hors page : l'appelant dessine son repère
     // notes en cours : t <= ms < fin ; la plus proche donne la place du curseur
     for (const n of allumes) n.classList.remove("joue");
     allumes = [];
@@ -509,7 +513,9 @@
     if (chaineA && chaineA.ctx) { try { chaineA.bus.disconnect(); } catch (e) { /* rien */ } chaineA = null; }   // coupe les notes déjà programmées
     eteindre(); majBoutonLire();
     if (rien) lecture.deb = 0;
+    if (hors && hors.surArret) { try { hors.surArret(fini ? "fin" : "arret"); } catch (e) { console.error(e); } }
   }
+  function arreterLectureSansAvis() { const h = hors; hors = null; arreterLecture(false); hors = h; }
   function majBoutonLire() {
     const b = transport && transport.querySelector('[data-t="lire"]');
     if (!b) return;
@@ -588,6 +594,49 @@
     return true;
   }
   P.jouerSection = (q) => jouerSection(q);
+
+  // ------------------------------------------------------------ 01/12 écoute hors page : le MÊME lecteur (notes, jeu, piano, tempo), sans la page Partition
+  // Une partition au milieu d'une page de livre (un exercice) : on lui donne son MusicXML, elle se prépare comme une page Partition sans rien afficher,
+  // puis joue depuis une mesure. L'appelant dessine son repère : o.suivre(ms) à chaque image, o.surArret("fin"|"arret") quand ça s'arrête.
+  // Un seul son à la fois : une nouvelle écoute (ou l'ouverture d'une page Partition) coupe la précédente.
+  P.ecouterXml = async function (texte, o) {
+    o = o || {};
+    if (ouvert) return { ok: false, erreur: "la page Partition est ouverte" };
+    construire();
+    arreterLecture(true);                                                            // coupe l'écoute d'avant (son appelant est prévenu)
+    const jeton = ++jetonHors; hors = null;
+    try {
+      const t = await chargerVerovio();
+      if (jeton !== jetonHors) return { ok: false, erreur: "annulé" };
+      page = null; xml = texte; mode = "partition";
+      t.setOptions({ pageWidth: 2400, pageHeight: 60000, scale: 40, adjustPageHeight: true, breaks: "auto", header: "none", footer: "none", svgViewBox: true, svgRemoveXlink: true, mnumInterval: 0 });
+      t.loadData(texte);
+      const n = Math.max(1, t.getPageCount());
+      const racine = document.createElement("div");
+      let svg = ""; for (let i = 1; i <= n; i++) svg += t.renderToSVG(i);
+      racine.innerHTML = svg;
+      preparerLecture(racine);
+      if (jeton !== jetonHors) return { ok: false, erreur: "annulé" };
+      if (o.bpm) { facteur = o.bpm / bpmBase; majTempo(); }
+      if (!eventsNotes.length) return { ok: false, erreur: "aucune note dans ce MusicXML" };
+      const mi = Number.isFinite(o.mesure) ? Math.max(0, Math.min(mesuresPos.length - 1, o.mesure)) : 0;
+      const depuis = mesuresPos.length ? mesuresPos[mi].t : 0;
+      lecture.deb = depuis; hors = o;
+      await demarrer(depuis, 0);
+      if (jeton !== jetonHors) return { ok: false, erreur: "annulé" };
+      return lecture.etat === "lecture" ? { ok: true, notes: eventsNotes.length, mesures: mesuresPos.length, bpm: bpmAffiche(), bpmBase, depuis } : { ok: false, erreur: "le son ne démarre pas" };
+    } catch (e) { if (jeton === jetonHors) hors = null; return { ok: false, erreur: String(e && e.message || e).slice(0, 100) }; }
+  };
+  P.arreterEcoute = function () { jetonHors++; if (!hors) return; arreterLecture(true); hors = null; };
+  P.ecoute = () => (hors ? { actif: true, etat: lecture.etat, bpm: bpmAffiche(), bpmBase, notes: eventsNotes.length, mesures: mesuresPos.map((m) => m.t) } : { actif: false, etat: lecture.etat });
+  P.tempoEcoute = (bpm) => {                                                        // le réglage de tempo du lecteur, pendant l'écoute (♩ = bpm)
+    const dep = tempsActuel(), jouait = lecture.etat === "lecture";
+    facteur = U.borne(bpm, 30, 240) / bpmBase; majTempo();
+    if (jouait) { arreterLectureSansAvis(); lecture.deb = dep; demarrer(dep); }
+    return bpmAffiche();
+  };
+  P.notesEcoute = () => eventsNotes.map((e) => ({ midi: e.midi, staff: e.staff, mesure: e.mesure, t: e.t, fin: e.fin, tj: e.tj, dj: e.dj, vel: e.vel }));
+  P.espionner = (f) => { espion = f || null; };
   P.sections = () => sectionsDe();
   // ordres de Nova : « joue la section 3 de … »
   if (window.CartableNoyau && CartableNoyau.surNova) CartableNoyau.surNova(async (cmd, r) => {

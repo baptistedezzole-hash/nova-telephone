@@ -127,6 +127,9 @@
         const vd = o.ext_video && typeof o.ext_video === "object" && o.ext_video.sha ? o.ext_video : null;
         if (JSON.stringify(ph.video || null) !== JSON.stringify(vd)) ph.v = (ph.v || 0) + 1;
         if (vd) ph.video = vd; else delete ph.video;
+        // 01/12 partitions écoutables au milieu de la page (livre d'exercices) : place des partitions et de leurs mesures + sha des MusicXML, lus par Cartable.ecoute
+        const zn = o.ext_zones && typeof o.ext_zones === "object" && Array.isArray(o.ext_zones.zones) && o.ext_zones.zones.length ? o.ext_zones : null;
+        if (ph.zonesSrc !== zn) { if (JSON.stringify(ph.zones || null) !== JSON.stringify(zn)) ph.v = (ph.v || 0) + 1; ph.zonesSrc = zn; if (zn) ph.zones = zn; else delete ph.zones; }
         return ph;
       }
       const f = Object.assign(x, base, commun, { type: "feuille", papier: VERS_UI[o.papier] || "blanc", titre: o.titre || "" });
