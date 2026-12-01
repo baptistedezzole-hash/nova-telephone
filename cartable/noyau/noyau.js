@@ -448,12 +448,13 @@
         if (l.length && l[l.length - 1].id === id) return;
         ecrire(id, { place: { p: o.place.p, r: rangFin(o.place.p) } });
       },
-      ranger(id, parent, index) {                          // dans un classeur/cahier (index = position, sinon à la fin)
+      ranger(id, parent, index, plus) {                    // dans un classeur/cahier (index = position, sinon à la fin) ; plus = champs écrits dans la MÊME opération (01/12)
         const o = objets.get(id); if (!vivant(o)) throw new Error("introuvable : " + id);
         parent = parent || BUREAU;
         verifierParent(o.type, parent);
         if (parent === id || api.chemin(parent).includes(id)) throw new Error("rangement circulaire");
         const c = { place: { p: parent, r: rangA(parent, index, id) } };
+        if (plus && typeof plus === "object") Object.assign(c, plus);
         ecrire(id, c);
       },
       sortir(id, pos) {                                     // remet sur le bureau, au-dessus
@@ -1424,6 +1425,10 @@
           if (!imgs.length && !cmd.coffret) throw new Error("livre : aucune page");
           const tousL = () => c.tous("classeur");
           let L = tousL().find((o) => o.ext_livre && plat(o.titre) === plat(titreL));
+          if (L) {      // 01/12 pages déplacées ailleurs par « livre-deplacer » : les reposer ici ferait un doublon
+            const ailleurs = c.tous("feuille").filter((o) => o.ext_depuisLivre && o.ext_depuisLivre.livre === L.id && !(o.place && o.place.p === L.id));
+            if (ailleurs.length) { const kk = c.obtenir(ailleurs[0].place && ailleurs[0].place.p); throw new Error("les " + ailleurs.length + " pages de « " + titreL + " » ont été déplacées dans « " + ((kk && kk.titre) || "un autre classeur") + " » : rien n'est posé (pour les remettre dans le livre : livre-deplacer --retour)"); }
+          }
           const cree = !L;
           if (!L) {
             const id = c.creerClasseur({ titre: titreL, couleur: /^#[0-9a-fA-F]{6}$/.test(cmd.couleur || "") ? cmd.couleur : "#6b2d2d", pos: placeLibre() });
@@ -1503,6 +1508,66 @@
           Object.assign(r, { ajoutees, gardees, remplacees, jetees, autres, pages: total });
           r.dit = "Livre « " + titreL + " » : " + ajoutees + " page" + (ajoutees > 1 ? "s" : "") + " ajoutée" + (ajoutees > 1 ? "s" : "") + (gardees ? ", " + gardees + " déjà là" : "") + (remplacees ? ", " + remplacees + " remplacée" + (remplacees > 1 ? "s" : "") : "") +
                   (autres ? ", " + autres + " différente" + (autres > 1 ? "s" : "") + " laissée" + (autres > 1 ? "s" : "") + " (utilise « remplacer »)" : "") + (jetees ? ", " + jetees + " à la corbeille laissée" + (jetees > 1 ? "s" : "") : "") + " (" + total + " en tout)" + (cmd.coffret ? ", rangé dans « " + cmd.coffret + " »" : "") + ".";
+          break;
+        }
+        case "livre-deplacer": {                              // 01/12 les pages d'un livre vont dans un classeur ordinaire, à la suite de ses pages
+          // { livre: titre ou identifiant, vers: titre ou identifiant du classeur, retour?: true, essai?: true, pages?: nombre attendu }
+          // Les MÊMES pages (même identifiant : traits, zones d'écoute et MusicXML suivent) : seule leur place change, en UNE opération par page, qui porte aussi
+          // la marque ext_depuisLivre { v, livre, titre, n, vers }. Elle permet de relancer sans doublon (une page marquée n'est plus dans le livre), de reprendre après
+          // une coupure (les pages déjà passées gardent leur marque, les autres suivent dans l'ordre) et de revenir en arrière (retour). Le livre n'est jamais jeté.
+          const titreL = String(cmd.livre || "").trim().slice(0, 200), vers = String(cmd.vers || "").trim().slice(0, 200);
+          if (!titreL) throw new Error("livre-deplacer : quel livre ?");
+          const livres = c.tous("classeur").filter((o) => o.ext_livre && (o.id === titreL || plat(o.titre) === plat(titreL)));
+          if (livres.length !== 1) throw new Error(livres.length ? "plusieurs livres s'appellent « " + titreL + " » : donne l'identifiant (" + livres.map((o) => o.id).join(", ") + ")" : "je ne trouve pas le livre « " + titreL + " »");
+          const L = livres[0], nomL = L.titre || "le livre";
+          const marque = (o) => (o && o.ext_depuisLivre && typeof o.ext_depuisLivre === "object" && o.ext_depuisLivre.livre === L.id ? o.ext_depuisLivre : null);
+          const nF = (k) => c.enfants(k.id).filter((o) => o.type === "feuille").length;
+          const cibles = vers ? [...c.tous("classeur"), ...c.tous("cahier")].filter((o) => !o.ext_livre && !o.ext_coffret && (o.id === vers || plat(o.titre) === plat(vers))) : [];
+          if (!cmd.retour || vers) {
+            if (!vers) throw new Error("livre-deplacer : dans quel classeur ?");
+            if (cibles.length !== 1) throw new Error(cibles.length ? "plusieurs classeurs s'appellent « " + vers + " » : donne l'identifiant (" + cibles.map((o) => o.id).join(", ") + ")" : "je ne trouve pas le classeur « " + vers + " » (un livre, un coffret ou un classeur qui n'existe pas ne conviennent pas)");
+          }
+          const K = cibles[0] || null;
+          r.livre = L.id; r.essai = !!cmd.essai;
+          if (cmd.retour) {
+            // remet dans le livre, à leur place d'origine (ordre du PDF), les pages marquées qui sont toujours là où on les avait mises ; efface la marque
+            const marquees = c.tous("feuille").filter((o) => marque(o) && (!K || marque(o).vers === K.id));
+            const nn = (o) => (Number.isFinite(marque(o).n) ? marque(o).n : 1e9);
+            const aRendre = marquees.filter((o) => o.place && o.place.p === marque(o).vers && o.place.p !== L.id).sort((a, b) => nn(a) - nn(b));
+            const laissees = marquees.length - aRendre.length;
+            if (!cmd.essai && aRendre.length) {
+              c.transaction(() => {
+                for (const o of aRendre) {
+                  const idx = c.enfants(L.id).filter((x) => x.type === "feuille" && Number.isFinite(x.ext_livrepage) && x.ext_livrepage < nn(o)).length;
+                  c.ranger(o.id, L.id, idx, { ext_depuisLivre: null });
+                }
+              });
+            }
+            Object.assign(r, { remises: aRendre.length, laissees, pages: nF(L), ids: aRendre.map((o) => o.id) });
+            r.dit = !aRendre.length ? "Rien à remettre : aucune page de « " + nomL + " » n'est ailleurs." + (laissees ? " " + laissees + " page" + (laissees > 1 ? "s" : "") + " déplacée" + (laissees > 1 ? "s" : "") + " à la main, laissée" + (laissees > 1 ? "s" : "") + "." : "")
+              : (cmd.essai ? "Essai : " + aRendre.length + " page" + (aRendre.length > 1 ? "s" : "") + " retourneraient" : aRendre.length + " page" + (aRendre.length > 1 ? "s" : "") + " remise" + (aRendre.length > 1 ? "s" : "")) + " dans « " + nomL + " »" + (cmd.essai ? "" : " (" + nF(L) + " en tout)") + (laissees ? ", " + laissees + " laissée" + (laissees > 1 ? "s" : "") + " où elle" + (laissees > 1 ? "s sont" : " est") : "") + ".";
+            break;
+          }
+          const aMettre = c.enfants(L.id).filter((o) => o.type === "feuille");             // dans l'ordre où on les voit (celui du PDF) ; la corbeille n'est jamais ressortie
+          const deja = c.enfants(K.id).filter((o) => o.type === "feuille" && marque(o));
+          const ailleurs = c.tous("feuille").filter((o) => marque(o) && o.place && o.place.p !== K.id && o.place.p !== L.id);
+          if (ailleurs.length) throw new Error(ailleurs.length + " page" + (ailleurs.length > 1 ? "s" : "") + " de « " + nomL + " » ont déjà été déplacées dans un autre classeur : remets-les d'abord (retour)");
+          if (!aMettre.length && !deja.length) throw new Error("« " + nomL + " » n'a aucune page à déplacer");
+          if (cmd.pages != null && Math.floor(Number(cmd.pages)) !== aMettre.length + deja.length)
+            throw new Error("« " + nomL + " » a " + (aMettre.length + deja.length) + " pages et non " + Math.floor(Number(cmd.pages)) + " : rien n'est déplacé");
+          const siennes = nF(K) - deja.length;                                           // les pages de ce classeur avant la venue de celles du livre
+          const jetees = c.enfants(L.id, { corbeille: true }).filter((o) => o.type === "feuille" && o.supprime).length;
+          if (!cmd.essai && aMettre.length) {
+            c.transaction(() => {
+              for (const o of aMettre) c.ranger(o.id, K.id, undefined, { ext_depuisLivre: { v: 1, livre: L.id, titre: nomL, n: Number.isFinite(o.ext_livrepage) ? o.ext_livrepage : null, vers: K.id } });
+            });
+          }
+          Object.assign(r, { id: K.id, deplacees: cmd.essai ? 0 : aMettre.length, aDeplacer: aMettre.length, deja: deja.length, siennes, pages: cmd.essai ? nF(K) + aMettre.length : nF(K), jetees, livreVide: cmd.essai ? false : nF(L) === 0, ids: aMettre.map((o) => o.id) });
+          const s = (n) => (n > 1 ? "s" : "");
+          const nomK = K.titre || K.type;
+          r.dit = cmd.essai ? "Essai : " + aMettre.length + " page" + s(aMettre.length) + " de « " + nomL + " » iraient dans « " + nomK + " » (" + siennes + " page" + s(siennes) + " à elle, " + (siennes + deja.length + aMettre.length) + " en tout) ; rien n'est écrit."
+            : !aMettre.length ? "Déjà fait : les " + deja.length + " pages de « " + nomL + " » sont dans « " + nomK + " » (" + nF(K) + " en tout), rien n'a changé."
+            : aMettre.length + " page" + s(aMettre.length) + " de « " + nomL + " » déplacée" + s(aMettre.length) + " dans « " + nomK + " », à la suite de ses " + siennes + " page" + s(siennes) + (deja.length ? " (" + deja.length + " y étaient déjà)" : "") + " : " + nF(K) + " en tout. « " + nomL + " » est maintenant vide ; il reste sur le bureau, rien n'est jeté.";
           break;
         }
         case "document": {                                    // 30/11 replie une partition de plusieurs pages sous sa première page
@@ -1644,7 +1709,7 @@
           break;
         }
         case "capacites": {                                   // 01/12 ce que cette version sait faire (cartable.py refuse de poser des données qu'une ancienne version ne saurait pas lire)
-          r.capacites = { livre_cles: 1, zones_ecoute: 1, zones_auto: 1 };
+          r.capacites = { livre_cles: 1, zones_ecoute: 1, deplacer_pages: 1, zones_auto: 1 };
           r.dit = "Cette version sait poser des livres à partitions écoutables.";
           break;
         }
