@@ -1579,6 +1579,37 @@
           }
           break;
         }
+        case "zones-maj": {                                   // 01/12 partitions lues AUTOMATIQUEMENT : ext_zones d'une ou plusieurs pages, sans toucher à l'image ni aux annotations
+          const cibles = Array.isArray(cmd.cibles) ? cmd.cibles : [];
+          if (!cibles.length || cibles.length > 60 || !Array.isArray(cmd.zonesLues) || cmd.zonesLues.length !== cibles.length) throw new Error("zones-maj : cibles et zones ne correspondent pas");
+          const champs = [];
+          for (const zs of cmd.zonesLues) {
+            const lst = [];
+            for (const z of (zs || [])) {
+              const sha = await c.ajouterBlob(z.xmlOctets, "image/vnd.cartable.partition");
+              lst.push({ id: z.id, titre: z.titre, debut: z.debut, fin: z.fin, sha, s: z.s, m: z.m, reprises: z.reprises || 0 });
+            }
+            champs.push(lst.length ? { v: 1, auto: 1, zones: lst } : null);       // « auto » : posé par la lecture automatique (jamais par l'analyse exacte du dessin)
+          }
+          let posees = 0, inchangees = 0, absentes = 0, exactes = 0;
+          c.transaction(() => {
+            cibles.forEach((cb, i) => {
+              let pg = null;
+              if (cb && cb.livre) {
+                const L = c.tous("classeur").find((o) => o.ext_livre && plat(o.titre) === plat(cb.livre));
+                if (L) pg = c.enfants(L.id, { corbeille: true }).find((x) => x.type === "feuille" && x.ext_livrepage === Math.floor(Number(cb.n)));
+              } else if (cb && cb.quoi) pg = parId(cb.quoi) || trouverPage(cb.quoi);
+              if (!pg || pg.supprime) { absentes++; return; }
+              const ancien = pg.ext_zones || null, nouveau = champs[i];
+              if (ancien && !ancien.auto) { exactes++; return; }                    // zones EXACTES (dessin vectoriel + MusicXML fournis) : jamais écrasées
+              if (JSON.stringify(nouveau) !== JSON.stringify(ancien)) { c.modifier(pg.id, { ext_zones: nouveau }); posees++; } else inchangees++;
+            });
+          });
+          Object.assign(r, { posees, inchangees, absentes, exactes });
+          if (absentes) r.debug = { livres: c.tous("classeur").map((o) => [o.titre, !!o.ext_livre]).slice(0, 8), cibles: cibles.slice(0, 2) };
+          r.dit = posees + " page" + (posees > 1 ? "s" : "") + " avec partitions écoutables" + (inchangees ? ", " + inchangees + " inchangée" + (inchangees > 1 ? "s" : "") : "") + (absentes ? ", " + absentes + " page" + (absentes > 1 ? "s" : "") + " introuvable" + (absentes > 1 ? "s" : "") : "") + (exactes ? ", " + exactes + " laissée" + (exactes > 1 ? "s" : "") + " (zones exactes déjà là)" : "") + ".";
+          break;
+        }
         case "partition-maj": {                               // la vérification a corrigé le MusicXML : on remplace le blob (l'original et la photo ne bougent pas)
           const o = parId(cmd.quoi) || trouverPage(cmd.quoi) || trouverOuErreur(cmd.quoi, "feuille"); r.id = o.id;
           if (!cmd.partitionOctets || !cmd.partitionOctets.length) throw new Error("MusicXML manquant");
@@ -1614,7 +1645,7 @@
           break;
         }
         case "capacites": {                                   // 01/12 ce que cette version sait faire (cartable.py refuse de poser des données qu'une ancienne version ne saurait pas lire)
-          r.capacites = { livre_cles: 1, zones_ecoute: 1 };
+          r.capacites = { livre_cles: 1, zones_ecoute: 1, zones_auto: 1 };
           r.dit = "Cette version sait poser des livres à partitions écoutables.";
           break;
         }
