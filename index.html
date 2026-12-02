@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="945a0d8d46d9e7a6">
+<meta name="nova-version" content="1d4d9ed3999aa7bb">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -374,6 +374,9 @@ button.plus:active { transform: scale(.96); }
 #brouillon.vu { display: flex; }
 #brouillon .vig { position: relative; flex: none; width: 64px; height: 64px; }
 #brouillon .vig img, #brouillon .vig video { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; display: block; background: #111a33; }
+#brouillon .vig.pdf { width: 92px; height: 64px; border-radius: 10px; background: #1a2240; border: 1px solid rgba(233,214,168,.35); color: #eee; display: flex; flex-direction: column; justify-content: center; padding: 4px 6px; overflow: hidden; font: 700 12px/1.2 system-ui; }
+#brouillon .vig.pdf small, .pastillePdf small { font: 500 11px/1.2 system-ui; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; max-width: 100%; }
+.pastillePdf { display: inline-flex; align-items: center; gap: 6px; max-width: 78%; padding: 6px 10px; margin: 0 4px 4px 0; border-radius: 12px; background: rgba(233,214,168,.12); border: 1px solid rgba(233,214,168,.35); font: 600 13px/1.2 system-ui; vertical-align: middle; }
 #brouillon .vig .film { position: absolute; left: 4px; bottom: 3px; font: 600 12px/1 system-ui; text-shadow: 0 0 4px #000; pointer-events: none; }
 #envoiVideo { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top,0px) + 48px); z-index: 61; min-width: 200px; max-width: 92vw; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(150,200,255,.55); color: #d8ecff; font: 600 13px/1.2 system-ui,sans-serif; text-align: center; display: none; background: rgba(10,22,44,.9); overflow: hidden; }
 #envoiVideo.vu { display: block; }
@@ -614,6 +617,7 @@ a.lien .lienFl { flex: none; font-size: 22px; line-height: 1; color: var(--or); 
 <input type="file" id="fichierPhoto" accept="image/*" capture="environment" hidden>
 <input type="file" id="fichierGalerie" accept="image/*,video/*" multiple hidden>
 <input type="file" id="fichierVideo" accept="video/*" hidden>
+<input type="file" id="fichierPdf" accept="application/pdf,.pdf" multiple hidden>
 <div id="envoiVideo" role="status" aria-live="polite"><i></i><span></span></div>
 <div id="bandeaux"></div>
 <script>
@@ -636,7 +640,7 @@ a.lien .lienFl { flex: none; font-size: 22px; line-height: 1; color: var(--or); 
   ranger();
 })();
 </script>
-<div id="choixImage" style="display:none"><button type="button" id="cPhoto">📷 Prendre une photo</button><button type="button" id="cGalerie">🖼 Galerie / capture</button><button type="button" id="cVideo">🎬 Vidéo</button></div>
+<div id="choixImage" style="display:none"><button type="button" id="cPhoto">📷 Prendre une photo</button><button type="button" id="cGalerie">🖼 Galerie / capture</button><button type="button" id="cVideo">🎬 Vidéo</button><button type="button" id="cPdf">📄 PDF</button></div>
 <div id="visionneuse" role="dialog" aria-label="Image"><img alt=""><button type="button" aria-label="Fermer">×</button></div>
 <div id="brouillon" aria-label="Images à envoyer"></div>
 <form id="saisie" autocomplete="off">
@@ -1493,8 +1497,14 @@ function nettoyerTel(t) {
   const P = /^\s*\[Depuis le téléphone\]\s*/;
   if (typeof t !== "string" || !P.test(t)) return { texte: t, brut: false };
   const r = t.replace(P, "");
-  let m = r.match(/^(?:([\s\S]*?) \| )?images : ([A-Za-z]:\\[\s\S]*)$/);
-  if (m) { const n = m[2].split(" ; ").length; return { texte: (m[1] ? m[1] + " " : "") + "📷 " + n + " image" + (n > 1 ? "s" : ""), brut: true }; }
+  // 2026-12-02 : « … | images : C:\… | fichiers : C:\….pdf » (images et/ou PDF)
+  let m = r.match(/^(?:([\s\S]*?) \| )?(?:images : ([A-Za-z]:\\[\s\S]*?))?(?:(?: \| )?fichiers : ([A-Za-z]:\\[\s\S]*))?$/);
+  if (m && (m[2] || m[3])) {
+    const n = m[2] ? m[2].split(" ; ").length : 0;
+    const noms = m[3] ? m[3].split(" ; ").map(c => c.split("\\").pop().replace(/^tel-\d{8}-\d{6}-[0-9a-f]+-p\d+-/, "").replace(/\.pdf$/i, "")) : [];
+    const aff = (m[1] ? m[1] + " " : "") + (n ? "📷 " + n + " image" + (n > 1 ? "s" : "") : "");
+    return { texte: noms.length ? (aff.trim() ? aff.trim() + " " : "") + etiquettePdfs(noms) : aff, brut: true };
+  }
   m = r.match(/^image : [A-Za-z]:\\[^|]*?(?: \| ([\s\S]*))?$/);
   if (m) return { texte: m[1] ? "📷 " + m[1] : "📷 image envoyée", brut: true };
   return { texte: r, brut: true };
@@ -2129,7 +2139,8 @@ const Sortie = (() => {
           let r;
           try {
             const fd = new FormData(); fd.append("mid", it.mid); fd.append("texte", it.texte || ""); fd.append("conv", it.conv || "nova");
-            it.blobs.forEach((b, i) => fd.append("image" + String(i).padStart(2, "0"), b.blob, "i" + i + ".jpg"));
+            it.blobs.forEach((b, i) => b.pdf ? fd.append("pdf" + String(i).padStart(2, "0"), b.blob, nomPdf(b.nom) + ".pdf")
+              : fd.append("image" + String(i).padStart(2, "0"), b.blob, "i" + i + ".jpg"));
             r = await api("/api/groupe", fd, { delai: 180000 });
           } catch (x) {
             coupure = !(x && x.jeton); rendre();
@@ -2349,6 +2360,27 @@ async function miniature(blob) {
     return c.toDataURL("image/jpeg", 0.72);
   } catch (x) { return ""; }
 }
+// 2026-12-02 PDF : même nettoyage du nom que le PC (outils\telephone.py nom_pdf), même étiquette (une seule bulle dans le fil)
+function nomPdf(n) {
+  n = String(n || "").replace(/\\/g, "/").split("/").pop().trim().replace(/\.pdf$/i, "");
+  n = n.normalize("NFKD").replace(/[^\x00-\x7f]/g, "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 60).replace(/^[_-]+|[_-]+$/g, "");
+  if (!n || ["CON", "PRN", "AUX", "NUL", "COM1", "LPT1"].includes(n.toUpperCase().split("_")[0])) n = "document";
+  return n;
+}
+function etiquettePdfs(noms) { return noms.length === 1 ? "📄 PDF · " + String(noms[0]).replace(/_/g, " ") : "📄 " + noms.length + " PDF"; }
+function etiquetteEnvoi(texte, blobs) {
+  const tx = String(texte || "").replace(/\s+/g, " ").trim(), n = blobs.filter(b => !b.pdf).length, p = blobs.filter(b => b.pdf).map(b => nomPdf(b.nom));
+  let a = (tx ? tx + " " : "") + (n ? "📷 " + n + " image" + (n > 1 ? "s" : "") : "");
+  if (p.length) a = (a.trim() ? a.trim() + " " : "") + etiquettePdfs(p);
+  return a.trim();
+}
+function pastillePdf(nom) {
+  const s = document.createElement("span"); s.className = "pastillePdf"; s.textContent = "📄 PDF";
+  const k = document.createElement("small"); k.textContent = String(nom || "document"); s.appendChild(k); return s;
+}
+async function estVraiPdf(f) {
+  try { const t = new Uint8Array(await f.slice(0, 1024).arrayBuffer()); return new TextDecoder("latin1").decode(t).includes("%PDF-"); } catch (x) { return false; }
+}
 const IMAGES_PLEINES = new Map();   // miniature -> image entière (cette session seulement), pour la visionneuse
 function ouvrirChoixImage(dansBarre) {
   const c = $("choixImage");
@@ -2385,8 +2417,10 @@ function rendreBrouillon() {
     if (b.video) {   // 2026-11-13 vidéo : aperçu muet (première image) + petit 🎬
       const v = document.createElement("video"); v.src = b.url + "#t=0.1"; v.muted = true; v.playsInline = true; v.preload = "metadata"; d.appendChild(v);
       const f = document.createElement("span"); f.className = "film"; f.textContent = "🎬"; d.appendChild(f);
+    } else if (b.pdf) {   // 2026-12-02 : pastille « PDF · nom »
+      d.classList.add("pdf"); d.appendChild(document.createTextNode("📄 PDF")); const k = document.createElement("small"); k.textContent = b.nom; d.appendChild(k);
     } else { const im = document.createElement("img"); im.src = b.url; im.alt = ""; d.appendChild(im); }
-    const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", b.video ? "Enlever cette vidéo" : "Enlever cette image");
+    const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", b.video ? "Enlever cette vidéo" : b.pdf ? "Enlever ce PDF" : "Enlever cette image");
     x.onclick = () => { const k = brouillon.indexOf(b); if (k >= 0) brouillon.splice(k, 1); try { URL.revokeObjectURL(b.url); } catch (e) {} rendreBrouillon(); vib(4); };
     d.appendChild(x); z.appendChild(d);
   }
@@ -2405,25 +2439,31 @@ async function ajouterBrouillon(fichiers) {
       if (f.size > Videos.MAX) { toast("Cette vidéo est trop grande (maximum 4 Go)."); continue; }
       brouillon.push({ blob: f, mime, video: true, url: URL.createObjectURL(f) }); n++; continue;
     }
-    if (f.type && !f.type.startsWith("image/")) { toast("Ce fichier n'est ni une image ni une vidéo."); continue; }
+    if (f.type === "application/pdf" || /\.pdf$/i.test(f.name || "")) {   // 2026-12-02 PDF : jamais modifié, vrai PDF vérifié ici et au PC
+      if (brouillon.filter(b => b.pdf).length >= 5) { toast("Maximum 5 PDF par message."); continue; }
+      if (f.size > 30 * 1024 * 1024) { toast("Ce PDF est trop grand (maximum 30 Mo)."); continue; }
+      if (!(await estVraiPdf(f))) { toast("Ce fichier n'est pas un vrai PDF."); continue; }
+      brouillon.push({ blob: f, mime: "application/pdf", pdf: true, nom: String(f.name || "document.pdf"), url: "" }); n++; continue;
+    }
+    if (f.type && !f.type.startsWith("image/")) { toast("Ce fichier n'est ni une image, ni une vidéo, ni un PDF."); continue; }
     let blob = f; try { blob = await reduireImage(f); } catch (x) { blob = f; }
     if (blob.size > 15 * 1024 * 1024) { toast("Cette image est trop grande (maximum 15 Mo)."); continue; }   // 2026-11-25 : même limite que le PC
     brouillon.push({ blob, mime: blob.type || "image/jpeg", url: URL.createObjectURL(blob) }); n++;
   }
   // 2026-11-14 : plus de clavier forcé (il cachait le micro) : il dicte OU écrit, le message part avec les images
-  if (n) { vib(6); rendreBrouillon(); if (!$("saisie").classList.contains("vu")) toast("Dicte ou écris ton message : il partira avec " + (brouillon.length > 1 ? "les images." : "l'image."), 3500); }
+  if (n) { vib(6); rendreBrouillon(); if (!$("saisie").classList.contains("vu")) toast("Dicte ou écris ton message : il partira avec " + (brouillon.length > 1 ? "les pièces jointes." : brouillon[0].pdf ? "le PDF." : "l'image."), 3500); }
 }
 function vignettesFil(blobs, texte) {
   const m = document.createElement("div"); m.className = "msg toi"; m.dataset.conv = conv;
-  const nb = blobs.length; m.dataset.vignette = "1"; m.dataset.kf = cleFil((texte ? texte + " " : "") + "📷 " + nb + " image" + (nb > 1 ? "s" : ""));
-  for (const b of blobs) { const im = document.createElement("img"); im.src = URL.createObjectURL(b.blob); im.style.cssText = "display:inline-block;max-width:46%;max-height:140px;border-radius:12px;margin:0 4px 4px 0"; m.appendChild(im); }
+  m.dataset.vignette = "1"; m.dataset.kf = cleFil(etiquetteEnvoi(texte, blobs));
+  for (const b of blobs) { if (b.pdf) { m.appendChild(pastillePdf(b.nom)); continue; } const im = document.createElement("img"); im.src = URL.createObjectURL(b.blob); im.style.cssText = "display:inline-block;max-width:46%;max-height:140px;border-radius:12px;margin:0 4px 4px 0"; m.appendChild(im); }
   if (texte) { m.appendChild(document.createElement("br")); m.appendChild(document.createTextNode(texte)); }
   $("fil").appendChild(m); requestAnimationFrame(() => { const c = $("vueFil"); c.scrollTop = c.scrollHeight; });
 }
 async function envoyerGroupe(texte) {
   const tout = brouillon.splice(0);
   const videos = tout.filter(b => b.video);
-  const blobs = tout.filter(b => !b.video).map(b => { try { URL.revokeObjectURL(b.url); } catch (e) {} return { blob: b.blob, mime: b.mime }; });
+  const blobs = tout.filter(b => !b.video).map(b => { try { if (b.url) URL.revokeObjectURL(b.url); } catch (e) {} return b.pdf ? { blob: b.blob, mime: b.mime, pdf: true, nom: b.nom } : { blob: b.blob, mime: b.mime }; });
   rendreBrouillon();
   if (videos.length) {   // 2026-11-13 : le texte part avec les images s'il y en a, sinon avec la dernière vidéo
     vib(6);   // pas d'« attente » ici : l'envoi peut durer, la pastille 🎬 montre l'avancée (l'attente commence à la réception)
@@ -2431,14 +2471,13 @@ async function envoyerGroupe(texte) {
     videos.forEach((v, i) => Videos.ajouter(v.blob, v.mime, !blobs.length && i === videos.length - 1 ? texte : "", conv, v.url));
     if (!blobs.length) { toi(texte || "🎬 " + videos.length + " vidéo" + (videos.length > 1 ? "s" : "")); usages++; garder("nova-usages", String(usages)); return; }
   }
-  local = "attente"; envoyeA = Date.now(); toi(texte || "📷 " + blobs.length + " image" + (blobs.length > 1 ? "s" : "")); maj(); vib(6);
+  local = "attente"; envoyeA = Date.now(); toi(texte || etiquetteEnvoi("", blobs)); maj(); vib(6);
   usages++; garder("nova-usages", String(usages));
   if (sessionSeq === Infinity) sessionSeq = seq;
   vignettesFil(blobs, texte);
   // 2026-11-25 : la bulle s'écrit TOUT DE SUITE dans le fil, avec ses miniatures (même texte que celui que le PC renverra : une seule bulle)
-  const mins = []; for (const b of blobs) { const m = await miniature(b.blob); if (m) { mins.push(m); try { IMAGES_PLEINES.set(m, URL.createObjectURL(b.blob)); } catch (x) {} } }
-  const tx = String(texte || "").replace(/\s+/g, " ").trim(), n = blobs.length;
-  const aff = (tx ? tx + " " : "") + "📷 " + n + " image" + (n > 1 ? "s" : "");
+  const mins = []; for (const b of blobs) { if (b.pdf) continue; const m = await miniature(b.blob); if (m) { mins.push(m); try { IMAGES_PLEINES.set(m, URL.createObjectURL(b.blob)); } catch (x) {} } }
+  const aff = etiquetteEnvoi(texte, blobs);
   const it = await Sortie.ajouter({ kind: "groupe", texte, blobs, conv });
   try { if (window.NovaHisto) NovaHisto.recevoir({ id: "loc-" + it.mid, qui: "toi", conv: it.conv || conv, texte: aff, t: Math.round(Date.now() / 1000), loc: "attente", im: mins }); } catch (x) {}
   Sortie.vider();
@@ -2449,8 +2488,9 @@ $("joindre").addEventListener("mousedown", ev => ev.preventDefault());   // le c
 $("cPhoto").onclick = () => { fermerChoixImage(); $("fichierPhoto").click(); };
 $("cGalerie").onclick = () => { fermerChoixImage(); $("fichierGalerie").click(); };
 $("cVideo").onclick = () => { fermerChoixImage(); $("fichierVideo").click(); };
+$("cPdf").onclick = () => { fermerChoixImage(); $("fichierPdf").click(); };
 document.addEventListener("pointerdown", ev => { const c = $("choixImage"); if (c.style.display !== "none" && !c.contains(ev.target) && !ev.target.closest("#joindre, #btnImage, #brouillon .ajout")) fermerChoixImage(); }, true);
-for (const id of ["fichierPhoto", "fichierGalerie", "fichierVideo"]) $(id).onchange = async ev => { const l = [...ev.target.files]; ev.target.value = ""; fermerChoixImage(); await ajouterBrouillon(l); };
+for (const id of ["fichierPhoto", "fichierGalerie", "fichierVideo", "fichierPdf"]) $(id).onchange = async ev => { const l = [...ev.target.files]; ev.target.value = ""; fermerChoixImage(); await ajouterBrouillon(l); };
 async function envoyer(texte) {
   texte = (texte || "").trim(); if (!texte && !brouillon.length) return;
   if (brouillon.length) return envoyerGroupe(texte);
