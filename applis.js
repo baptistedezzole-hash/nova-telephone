@@ -4,6 +4,8 @@
 //  - Depuis le PC : la liste vient de GET /api/montrer/applis (clés + titres seulement, jamais un chemin) ; un appui
 //    POST /api/montrer/appli {cle} -> partage « montrer » ouvert dans le panneau de Nova (NovaMontrer.ouvrirPartage).
 //  - Raccourcis : À voir, écran du PC, vidéo Gemini, déjà montré.
+//  - Divertissement (2026-12-04, tout en bas) : Jeu de rôle (« en ligne » : MJ Claude en direct) et Théâtre karaoké,
+//    ouverts comme les applis du PC (mêmes routes ; clés jeu-de-role / theatre de telephone_applis.py).
 // Retour d'Android : ferme l'appli ouverte, puis le tiroir (window.NovaRetour, montrer.js).
 (() => {
   "use strict";
@@ -27,6 +29,8 @@
     montre: '<path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/>',
     labo: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.5-5.5"/><circle cx="15.5" cy="15" r="1.1" fill="currentColor"/><circle cx="8" cy="9.5" r="1" fill="currentColor"/>',
     trading: '<path d="M4 19h16"/><path d="M6 16l4-5 3 3 5-7"/><path d="M15 7h3v3"/>',
+    jdr: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><path d="M12 3l-4.2 7.5h8.4zM7.8 10.5L4.2 16.5M16.2 10.5l3.6 6M7.8 10.5L12 21l4.2-10.5"/>',
+    theatre: '<path d="M4 5.5c3 1.2 6 1.2 9 0v6a4.5 4.5 0 0 1-9 0z"/><path d="M6.5 9.5h1M9.5 9.5h1M6.6 13a2.3 2.3 0 0 0 3.8 0"/><path d="M14.5 9.6c1.8.5 3.6.4 5.5-.3v5.5a4.5 4.5 0 0 1-7.6 3.2"/><path d="M15.8 13.2h1M17.9 13h.9M15.9 16.4a2.3 2.3 0 0 1 3-.4"/>',
     grille: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
   };
   // Applis gardées DANS l'appli (GitHub Pages + service worker) : marchent sans réseau.
@@ -48,6 +52,12 @@
     "tickets": { titre: "Notes de frais", court: "Notes de frais", ic: "tickets", teinte: "#ffb03a" },
     "trading": { titre: "Nova Trading", court: "Trading", ic: "trading", teinte: "#f5b13d" },   // 27/11 lecture seule, argent fictif
   };
+  // 2026-12-04 Divertissement : servies par le PC comme ci-dessus, mais rangées tout en bas.
+  const DIVERT = {
+    "jeu-de-role": { titre: "Jeu de rôle", court: "Jeu de rôle", ic: "jdr", teinte: "#ff8a5c", badge: "en ligne" },   // MJ Claude en direct
+    "theatre": { titre: "Théâtre karaoké", court: "Théâtre karaoké", ic: "theatre", teinte: "#ff6fb1", badge: "PC" },
+  };
+  const DU_PC = cle => PC[cle] || DIVERT[cle];
   const RACCOURCIS = [
     { cle: "avoir", titre: "À voir", ic: "avoir", teinte: "#e9d6a8", ok: () => !!(window.NovaAVoir && NovaAVoir.ouvrirListe), go: () => NovaAVoir.ouvrirListe() },
     { cle: "montre", titre: "Déjà montré", ic: "montre", teinte: "#e9d6a8", ok: () => !!$("btnMontre"), go: () => $("btnMontre").click() },
@@ -100,6 +110,7 @@
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 #applis .app .pas { position:absolute; top:-3px; right:calc(50% - 40px); padding:3px 6px; border-radius:9px; font:600 8.5px/1 var(--sans,system-ui);
   letter-spacing:.08em; text-transform:uppercase; color:#06140c; background:#5cff9d; box-shadow:0 0 10px rgba(92,255,157,.5); }
+#applis .app .pas.ligne { color:#1a0b06; background:#ffb48f; box-shadow:0 0 10px rgba(255,138,92,.45); }
 #applis .app .pas.pc { color:#0b0a18; background:#c9b6ff; box-shadow:0 0 10px rgba(201,182,255,.45); }
 #applis .app.eteinte { filter:saturate(.25); opacity:.42 !important; }
 #applis .app.charge .ic::after { content:""; position:absolute; inset:-4px; border-radius:23px; border:2px solid transparent;
@@ -167,6 +178,7 @@
 <a class="autonome" href="${APK_LABO}" target="_blank" rel="noopener" data-cle="labo-appli"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.labo}</svg><span>Labo Netrunner : version autonome (appli)<small>Le téléphone scanne lui-même, sans le PC</small></span></a>
 <h3>Depuis le PC</h3><div class="grille" data-g="pc"></div>
 <h3>Raccourcis</h3><div class="grille" data-g="raccourcis"></div>
+<h3 data-t="divert">Divertissement</h3><div class="grille" data-g="divert"></div>
 <p class="note">Glisse vers la droite pour revenir ici. « Hors ligne » marche sans réseau ; « PC » demande le PC allumé.</p></div>`;
   const V = document.createElement("div"); V.id = "appliVue";
   V.innerHTML = `<div class="barre"><button class="retour" type="button" aria-label="Revenir aux applis"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Applis</button><span class="titre"></span><span class="hl"></span><button class="parle" type="button" aria-label="Parler à Nova"><svg viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg></button></div>`;
@@ -189,7 +201,7 @@
   function tuile(o, badge, eteinte, action, i) {
     const b = document.createElement("button"); b.type = "button"; b.className = "app" + (eteinte ? " eteinte" : ""); b.dataset.cle = o.cle;
     b.style.setProperty("--t", o.teinte || "#e9d6a8"); b.style.transitionDelay = (40 + i * 28) + "ms";
-    b.innerHTML = `<span class="ic">${svg(o.ic)}</span>${badge ? `<span class="pas${badge === "PC" ? " pc" : ""}">${badge}</span>` : ""}<span class="nom"></span>`;
+    b.innerHTML = `<span class="ic">${svg(o.ic)}</span>${badge ? `<span class="pas${badge === "PC" ? " pc" : badge === "en ligne" ? " ligne" : ""}">${badge}</span>` : ""}<span class="nom"></span>`;
     b.querySelector(".nom").textContent = o.court || o.titre;
     b.setAttribute("aria-label", o.titre + (badge ? " (" + badge.toLowerCase() + ")" : ""));
     b.onclick = () => action(b);
@@ -204,6 +216,9 @@
     g("raccourcis").replaceChildren(...RACCOURCIS.filter(r => r.ok()).map(r => tuile(r, "", r.reseau && !navigator.onLine, () => {
       if (r.reseau && !navigator.onLine) { dire("Besoin du réseau pour " + r.titre + "."); return; }
       fermer(true); setTimeout(() => { try { r.go(); } catch (x) { dire("Pas disponible pour l'instant."); } }, 260); }, i++)));
+    const div = (listePc && listePc.some(a => DIVERT[a.cle]) ? listePc : Object.keys(DIVERT).map(cle => ({ cle }))).filter(a => DIVERT[a.cle]);
+    g("divert").replaceChildren(...div.map(a => tuile({ cle: a.cle, ...DIVERT[a.cle] }, DIVERT[a.cle].badge, pcOk === false || !navigator.onLine, b => ouvrirPc(a.cle, b), i++)));
+    T.querySelector('[data-t="divert"]').style.display = div.length ? "" : "none";
     const e = T.querySelector(".etatPc");
     e.classList.toggle("ok", pcOk === true);
     e.querySelector("span").textContent = !navigator.onLine ? "Hors ligne : les applis « hors ligne » marchent quand même"
@@ -217,7 +232,7 @@
       const r = await fetch("/api/montrer/applis", { cache: "no-store", signal: ctl.signal }); clearTimeout(t);
       if (!r.ok) throw new Error("http " + r.status);
       const d = await r.json();
-      listePc = (Array.isArray(d.applis) ? d.applis : []).filter(a => a && typeof a.cle === "string" && PC[a.cle]).map(a => ({ cle: a.cle }));
+      listePc = (Array.isArray(d.applis) ? d.applis : []).filter(a => a && typeof a.cle === "string" && DU_PC(a.cle)).map(a => ({ cle: a.cle }));
       try { localStorage.setItem(CACHE_LISTE, JSON.stringify(listePc)); } catch (x) {}
       pcOk = true;
     } catch (x) { pcOk = false; }
@@ -330,7 +345,7 @@
   async function ouvrirPc(cle, b) {
     if (enCours) return;
     if (!navigator.onLine || pcOk === false) {
-      dire("Besoin du PC allumé pour " + (PC[cle] ? PC[cle].titre : "cette appli") + ".");
+      dire("Besoin du PC allumé pour " + (DU_PC(cle) ? DU_PC(cle).titre : "cette appli") + ".");
       if (navigator.onLine) rafraichirPc();
       return;
     }
@@ -348,7 +363,7 @@
       if (!(window.NovaMontrer && NovaMontrer.ouvrirPartage)) { dire("Besoin du PC allumé (panneau pas encore chargé)."); return; }
       fermer(true);
       await new Promise(ok => histo(ok));   // l'entrée du tiroir est retirée avant que le panneau pose la sienne
-      NovaMontrer.ouvrirPartage({ id: d.partage, titre: d.titre || PC[cle].titre, type: d.type || "html", paysage: !!d.paysage, t: Date.now() / 1000 });
+      NovaMontrer.ouvrirPartage({ id: d.partage, titre: d.titre || DU_PC(cle).titre, type: d.type || "html", paysage: !!d.paysage, t: Date.now() / 1000 });
     } catch (x) {
       pcOk = false; dire("Besoin du PC allumé.");
     } finally { enCours = false; if (b) b.classList.remove("charge"); }
@@ -439,7 +454,7 @@
 
   window.NovaApplis = { ouvrir, fermer: () => { fermerAppli(false); fermer(); }, lancer: cle => {
     const o = LOCALES.find(x => x.cle === cle); if (o) return ouvrirLocale(o);
-    if (PC[cle]) return ouvrirPc(cle, T.querySelector(`.app[data-cle="${cle}"]`));
+    if (DU_PC(cle)) return ouvrirPc(cle, T.querySelector(`.app[data-cle="${cle}"]`));
     const r = RACCOURCIS.find(x => x.cle === cle); if (r && r.ok()) { fermer(true); r.go(); }
   }, _etat: () => ({ ouvert: T.classList.contains("vu"), ouverte, pcOk, listePc }) };
 })();

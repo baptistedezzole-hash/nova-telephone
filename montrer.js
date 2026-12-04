@@ -628,9 +628,19 @@
   const micB = mot.querySelector(".micro"), ligneE = mot.querySelector(".ecoute");
   let dic = null, tAuto = 0;
   const etatE = (t, cls) => { ligneE.textContent = t || ""; ligneE.classList.toggle("vu", !!t); micB.classList.remove("on", "ecrit"); if (cls) micB.classList.add(cls); };
-  const g = n => { try { return typeof window[n] === "function" ? window[n] : (0, eval)("typeof " + n + " === 'function' ? " + n + " : null"); } catch (x) { return null; } };
-  const gv = n => { try { return (0, eval)("typeof " + n + " !== 'undefined' ? " + n + " : undefined"); } catch (x) { return undefined; } };
-  const sv = (n, v) => { try { (0, eval)("if (typeof " + n + " !== 'undefined') " + n + " = arguments[0]"); } catch (x) {} try { (new Function("v", "if (typeof " + n + " !== 'undefined') " + n + " = v;"))(v); } catch (x) {} };
+  // les fonctions et l'état de l'écran principal (index.html, même page) : lus avec garde, jamais supposés
+  const g = n => { try { const f = { stopLecture: typeof stopLecture === "function" && stopLecture, arreterEcoute: typeof arreterEcoute === "function" && arreterEcoute,
+    maj: typeof maj === "function" && maj, suite: typeof suite === "function" && suite, micOuvert: typeof micOuvert === "function" && micOuvert,
+    ouvrirMicro: typeof ouvrirMicro === "function" && ouvrirMicro, api: typeof api === "function" && api, motFinal: typeof motFinal === "function" && motFinal,
+    expliquerMicro: typeof expliquerMicro === "function" && expliquerMicro, deverrouillerSon: typeof deverrouillerSon === "function" && deverrouillerSon }[n]; return f || null; } catch (x) { return null; } };
+  const gv = n => { try { return { lecture: typeof lecture !== "undefined" ? lecture : undefined, local: typeof local !== "undefined" ? local : undefined,
+    enreg: typeof enreg !== "undefined" ? enreg : undefined, tReecoute: typeof tReecoute !== "undefined" ? tReecoute : undefined,
+    mainsLibres: typeof mainsLibres !== "undefined" ? mainsLibres : undefined, micFlux: typeof micFlux !== "undefined" ? micFlux : undefined,
+    micCoupe: typeof micCoupe !== "undefined" ? micCoupe : undefined, R_ECOUTE: typeof R_ECOUTE !== "undefined" ? R_ECOUTE : undefined }[n]; } catch (x) { return undefined; } };
+  const sv = (n, v) => { try {
+    if (n === "local" && typeof local !== "undefined") local = v; else if (n === "enreg" && typeof enreg !== "undefined") enreg = v;
+    else if (n === "srTexte" && typeof srTexte !== "undefined") srTexte = v; else if (n === "reecouter" && typeof reecouter !== "undefined") reecouter = v;
+  } catch (x) {} };
   // le son de la page montrée : baissé pendant l'écoute (aide.js dans l'iframe ; directement pour un fichier son/vidéo)
   let sonBas = false;
   function baisserSon(b) {
@@ -740,7 +750,7 @@
           micB.style.setProperty("--niv", Math.min(1, niv * 8).toFixed(2));
           if (niv > Math.max(0.03, fond * 3)) { parle = true; calme = now; } else fond = fond * 0.95 + niv * 0.05;
           if (parle && now - calme > finMs) etat.stop(true);
-          else if (!parle && now - debut > 20000) etat.stop(false);
+          else if (!parle && now - debut > 20000) { etat.abandon = true; etat.stop(false); }
           else if (now - debut > 120000) etat.stop(true);
         }, 100);
       } catch (x) { ctx = null; minuteur = setInterval(() => { if (Date.now() - debut > 60000) etat.stop(true); }, 200); }
@@ -748,8 +758,7 @@
         clearInterval(minuteur); flux.getTracks().forEach(t => t.stop()); try { ctx && ctx.close(); } catch (x) {}
         micB.style.setProperty("--niv", 0);
         const blob = new Blob(bouts, { type: (rec.mimeType || type || "audio/webm").split(";")[0] });
-        if (!blob.size || (!parle && !etat.envoyer && !bouts.length)) { finDictee(etat); return etatE(MSGD.rien, ""); }
-        if (!parle && Date.now() - debut > 19000) { finDictee(etat); return etatE(MSGD.rien, ""); }
+        if (!blob.size || etat.abandon) { finDictee(etat); return etatE(MSGD.rien, ""); }
         etatE("J'écris ce que tu as dit…", "ecrit");
         finDictee(etat);   // le son et l'écoute principale reviennent pendant la transcription
         let r = null;
@@ -766,14 +775,14 @@
       if (n === "NotAllowedError" || n === "SecurityError") { etatE(MSGD.refus, ""); try { const e = g("expliquerMicro"); e && e(); } catch (y) {} }
       else if (n === "NotReadableError" || n === "AbortError") etatE(MSGD.occupe, "");
       else if (n === "NotFoundError") etatE("Aucun micro trouvé sur ce téléphone.", "");
-      else dicterReco(Object.assign(etat, { arrete: false }), (dic = etat));
+      else { dic = etat; prendreEcoute(); baisserSon(true); dicterReco(etat); }
     });
   }
   micB.onclick = e => { e.preventDefault(); dicter(); };
   // « Plus tard » ou fermeture : la dictée en cours est gardée dans le brouillon, sans envoi
   const garderDictee = () => { clearTimeout(tAuto); tAuto = 0; if (dic) dic.stop(false); };
   mot.querySelector(".laisser").addEventListener("click", garderDictee);
-  P.querySelector(".ecrire").addEventListener("click", () => { if (!P.classList.contains("mot-on")) garderDictee(); });
+  P.querySelector(".ecrire").addEventListener("click", () => { if (!P.classList.contains("mot-on")) garderDictee(); else micB.classList.toggle("coupe", !!gv("micCoupe")); });
   P.querySelector(".fermer").addEventListener("click", garderDictee, true);
   setInterval(() => { if (lireFile().length && document.visibilityState === "visible") viderFile(); }, 8000);
   addEventListener("online", () => setTimeout(viderFile, 1200));
@@ -781,7 +790,7 @@
 
   window.NovaMontrer = { ouvrir: id => ouvrir(partages.find(p => p.id === id) || locaux.find(p => p.id === id), true), ouvrirPartage: (p, main = true) => ouvrir(p, main), fermer, sonder,
     _etat: () => ({ partages, locaux, ouvert, rot, srv, classes: P.className, retour: Retour._pile() }), _choisir: choisirBouton,
-    ecrire: ouvrirMot, _composer: composer, _fileMots: lireFile };
+    ecrire: ouvrirMot, dicter, _composer: composer, _fileMots: lireFile };
   poserBouton();
   P.querySelector(".actions-f .dl").onclick = telecharger;
   P.querySelector(".actions-f .pt").onclick = partager;
