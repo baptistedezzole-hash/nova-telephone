@@ -349,8 +349,14 @@ header{position:relative;z-index:6}
   })();
   const confNova = () => CONF_MEM || lireConf(CONF_LV) || lireConf("nova-conf-v1");
   const APP = (() => { const c = CONF_MEM || lireConf(CONF_LV); return c ? (c.m === "surface" ? "surface" : "pc") : "tel"; })();
+  // 05/12 suivi piano commun : les fautes des AUTRES applis (Coach sans piano, Lecture de notes du PC), gardées pour le hors ligne
+  let COMMUN = (() => { try { const c = JSON.parse(localStorage.getItem("nova-lecture-vue-commun") || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } })();
   function fusionRecue(r) {
     if (!r || typeof r !== "object") return false;
+    if (r.commun && typeof r.commun === "object") {
+      COMMUN = { notes: r.commun.notes && typeof r.commun.notes === "object" ? r.commun.notes : {}, inter: r.commun.inter && typeof r.commun.inter === "object" ? r.commun.inter : {} };
+      try { localStorage.setItem("nova-lecture-vue-commun", JSON.stringify(COMMUN)); } catch (e) { /* gardé en mémoire */ }
+    }
     let change = false, seancesNeuves = false;
     const vus = new Set(D.seances.map((x) => x.id));
     for (const x of Array.isArray(r.seances) ? r.seances : []) {
@@ -440,7 +446,12 @@ header{position:relative;z-index:6}
     const err = (st.f + 0.3) / (st.n + 1), hes = st.ms && med ? borne(st.ms / med - 1, 0, 2) : 0;
     return borne(err * 3 + hes * 0.8, 0, 4);
   }
-  function poidsDe(dom) { const med = mediane(dom); return (k) => 1 + 2.5 * faiblesse(dom, k, med); }
+  function ailleurs(dom, k) {      // fautes faites dans les autres applis sur cette note / cet intervalle (0 à 1.5)
+    const t = COMMUN && (dom === "notes" ? COMMUN.notes : dom === "inter" ? COMMUN.inter : null);
+    const f = t ? +t[k] || 0 : 0;
+    return f > 0 ? Math.min(1.5, 0.5 + 0.25 * f) : 0;
+  }
+  function poidsDe(dom) { const med = mediane(dom); return (k) => 1 + 2.5 * faiblesse(dom, k, med) + 1.5 * ailleurs(dom, k); }
   function pointsFaibles(dom, n, filtre) {
     const med = mediane(dom);
     return Object.keys(D.stats[dom]).filter((k) => D.stats[dom][k].n >= 2 && (!filtre || filtre(k)))

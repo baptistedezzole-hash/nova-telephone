@@ -154,6 +154,143 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const garder = () => { if (stockOk) try { localStorage.setItem(CLE, JSON.stringify(M)); } catch (e) { stockOk = false; } };
   if (!M.stats || typeof M.stats !== "object") M.stats = {};
 
+  // ---------- 2026-12-05 : UN SEUL SUIVI PIANO (nova\Piano\suivi.json sur le PC, outils\piano_suivi.py) ----------
+  // Chaque réponse et chaque série devient un petit événement à identifiant unique, mis dans une file sur l'appareil.
+  // La file part vers le serveur de Nova (/api/montrer/piano, clé d'appareil comme Lecture à vue) dès qu'il y a du
+  // réseau ; elle n'est vidée qu'une fois le serveur d'accord (2xx) : hors ligne rien ne se perd, et l'identifiant
+  // empêche tout doublon. En retour : la vue commune (tous les appareils + les fautes des autres applis) pour le coach.
+  const SUIVI_FILE = "nova-piano-file-1", SUIVI_COMMUN = "nova-piano-commun-1", SUIVI_MAX = 6000, SUIVI_LOT = 500;
+  const TUNNEL_OK = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+  const WIFI_OK = /^https:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}(:\d+)?$/;
+  const CLE_OK = /^[0-9a-f]{8}\.[A-Za-z0-9_-]{20,200}$/;
+  const CONF_LV = "nova-lecture-vue-conf";      // la même que Lecture à vue (même origine) : une seule ouverture par Nova suffit
+  const SY = { etat: "jamais", dernier: 0, envoyes: 0, erreur: "", refus: false };
+  let CONF_MEM = null, suiviActif = false, fileMem = [], fileDisqueOk = stockOk, syEnCours = null;
+  function lireJSON(k) { try { const c = JSON.parse(localStorage.getItem(k) || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } }
+  (function confDeLAncre() {      // #a=<clé d'appareil>&b=<tunnel>&l=<Wi-Fi>&m=pc|surface (mise par lecture_vue.py, jamais envoyée sur le réseau)
+    const h = String(location.hash || "").replace(/^#/, "");
+    if (!h) return;
+    const p = new URLSearchParams(h), a = p.get("a") || "";
+    if (CLE_OK.test(a)) {
+      CONF_MEM = { appareil: a, base: TUNNEL_OK.test(p.get("b") || "") ? p.get("b") : "", local: WIFI_OK.test(p.get("l") || "") ? p.get("l") : "",
+        m: p.get("m") === "surface" ? "surface" : "pc" };
+      try { localStorage.setItem(CONF_LV, JSON.stringify(CONF_MEM)); } catch (e) { /* gardée en mémoire seulement */ }
+    }
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* pas grave */ }
+  })();
+  const confNova = () => CONF_MEM || lireJSON(CONF_LV) || lireJSON("nova-conf-v1");
+  const APP = (() => { const c = CONF_MEM || lireJSON(CONF_LV); return c ? (c.m === "surface" ? "surface" : "pc") : "tel"; })();
+  let CM = lireJSON(SUIVI_COMMUN);      // la vue commune reçue la dernière fois (gardée pour le hors ligne)
+  function aleaTexte(n) {
+    const a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const r = window.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(n)) : null;
+    let s = ""; for (let i = 0; i < n; i++) s += a[(r ? r[i] : Math.floor(Math.random() * 256)) % 62]; return s;
+  }
+  if (!/^[A-Za-z0-9]{8}$/.test(M.dev || "")) M.dev = aleaTexte(8);
+  function nouvelId() { M.cpt = (M.cpt | 0) + 1; return M.dev + "-" + Date.now().toString(36) + "-" + M.cpt.toString(36) + aleaTexte(2); }
+  function fileLire() {
+    if (!fileDisqueOk) return fileMem.slice();
+    try { const l = JSON.parse(localStorage.getItem(SUIVI_FILE) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return fileMem.slice(); }
+  }
+  function fileMaj(ajout, retirer) {     // relit le disque à chaque fois : deux pages ouvertes ne s'écrasent pas
+    let l = fileLire();
+    if (retirer) l = l.filter((e) => !(e && retirer.has(e.id)));
+    if (ajout) l = l.concat(ajout);
+    if (l.length > SUIVI_MAX) {           // trop plein (des semaines hors ligne) : les plus vieilles RÉPONSES partent, jamais les séries ni l'import
+      let trop = l.length - SUIVI_MAX; l = l.filter((e) => !(trop > 0 && e && e.type === "rep" && trop-- > 0));
+    }
+    fileMem = l;
+    if (fileDisqueOk) try { localStorage.setItem(SUIVI_FILE, JSON.stringify(l)); } catch (e) { fileDisqueOk = false; }
+    return l;
+  }
+  function noter(evt) {                  // un événement du suivi : dans la file, avec son identifiant unique
+    if (!suiviActif) return;
+    evt.id = nouvelId(); evt.t = Date.now(); evt.app = APP;
+    fileMaj([evt]); garder();
+  }
+  // le commun reçu : fautes des AUTRES applis (Lecture à vue, Lecture de notes) remises au format d'ici (« sol:E4 » -> « sol:30 »)
+  function degreDe(k) { const m = /^(sol|fa):([A-G])([0-8])$/.exec(k); return m ? m[1] + ":" + (7 * +m[3] + "CDEFGAB".indexOf(m[2])) : null; }
+  function communRecu(r) {
+    if (!r || typeof r !== "object" || !r.ex || typeof r.ex !== "object") return false;
+    const autres = (tab, conv) => {
+      const o = {};
+      for (const k of Object.keys(tab && typeof tab === "object" ? tab : {})) {
+        const z = tab[k], src = z && z.src && typeof z.src === "object" ? z.src : {};
+        let f = 0; for (const s of Object.keys(src)) if (s !== "sp") f += +src[s] || 0;
+        const kk = conv(k); if (kk && f > 0) o[kk] = Math.round(f * 10) / 10;
+      }
+      return o;
+    };
+    CM = { ex: r.ex, rec: r.rec || {}, faits: r.faits || {}, niv: r.niv || {}, maj: +r.maj || 0, t: Date.now(),
+      notes: autres(r.notes, degreDe), inter: autres(r.inter, (k) => /^i[1-8]$/.test(k) ? k : null) };
+    try { localStorage.setItem(SUIVI_COMMUN, JSON.stringify(CM)); } catch (e) { /* gardé en mémoire */ }
+    if (!J) for (const id of Object.keys(CM.niv)) {      // le niveau le plus avancé, tous appareils confondus (jamais en pleine série)
+      const n = parseInt(CM.niv[id], 10);
+      if (typeof NIV_MAX !== "undefined" && NIV_MAX[id] != null && n > (M.niv[id] | 0)) M.niv[id] = Math.min(NIV_MAX[id], n);
+    }
+    garder();
+    return true;
+  }
+  // ce que le coach regarde : le meilleur des deux (cet appareil / tout le suivi commun)
+  function statDe(id) {
+    const l = M.stats[id], c = CM && CM.ex && CM.ex[id];
+    return c && c.reponses > ((l && l.reponses) || 0) ? c : l;
+  }
+  function faitsDe(id) { return Math.max(M.faits[id] || 0, (CM && CM.faits && +CM.faits[id]) || 0); }
+  function recDe(id) {
+    const a = M.rec[id], b = CM && CM.rec && CM.rec[id];
+    if (!b || typeof b.pct !== "number") return a; if (!a) return b;
+    return b.pct > a.pct || (b.pct === a.pct && b.sec > 0 && b.sec < a.sec) ? b : a;
+  }
+  async function envoyerA(base, appareil, lot) {
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const minuteur = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
+    try {
+      const meme = !base;
+      const r = await fetch((base || "") + "/api/montrer/piano", { method: "POST", cache: "no-store",
+        mode: meme ? "same-origin" : "cors", credentials: meme ? "same-origin" : "omit",
+        headers: Object.assign({ "Content-Type": "application/json" }, appareil ? { "X-Nova-Appareil": appareil } : {}),
+        body: JSON.stringify({ app: APP, evts: lot }), signal: ctl ? ctl.signal : undefined });
+      if (!r.ok) return { ok: false, statut: r.status };
+      return { ok: true, d: await r.json() };
+    } finally { clearTimeout(minuteur); }
+  }
+  function synchroPiano() {
+    if (syEnCours) return syEnCours;
+    syEnCours = (async () => {
+      const c = confNova(), appareil = c && typeof c.appareil === "string" && CLE_OK.test(c.appareil) ? c.appareil : "";
+      const surGitHub = /\.github\.io$/.test(location.hostname);
+      const bases = [];
+      if (!surGitHub && (location.protocol === "https:" || (TEST && location.hostname === "127.0.0.1"))) bases.push("");   // page servie par Nova (ou le banc d'essai local)
+      if (c && WIFI_OK.test(c.local || "")) bases.push(c.local);
+      if (c && TUNNEL_OK.test(c.base || "")) bases.push(c.base);
+      if (!appareil && surGitHub) { SY.etat = "pas relié"; return false; }
+      if (!bases.length || navigator.onLine === false) { SY.etat = "hors ligne"; return false; }
+      for (const b of bases) {
+        try {
+          for (let tour = 0; tour < 20; tour++) {       // par lots : la file entière, même après des jours hors ligne
+            const lot = fileLire().filter((e) => e && typeof e.id === "string").slice(0, SUIVI_LOT);
+            const r = await envoyerA(b, appareil, lot);
+            if (!r.ok) {
+              SY.erreur = "statut " + r.statut;
+              if (r.statut === 401 || r.statut === 403) { SY.refus = true; SY.etat = "refusé"; return false; }
+              throw new Error("statut");
+            }
+            fileMaj(null, new Set(lot.map((e) => e.id)));        // reçus : retirés de la file (seulement maintenant)
+            SY.envoyes += lot.length; SY.etat = "ok"; SY.dernier = Date.now(); SY.erreur = ""; SY.refus = false;
+            communRecu(r.d);
+            if (lot.length < SUIVI_LOT) return true;
+          }
+          return true;
+        } catch (e) { if (!SY.erreur) SY.erreur = (e && e.name) || "réseau"; }
+      }
+      SY.etat = "en attente"; return false;
+    })().catch(() => false).finally(() => { syEnCours = null; });
+    return syEnCours;
+  }
+  let sySoon = 0;
+  const synchroBientot = (ms) => { clearTimeout(sySoon); sySoon = setTimeout(synchroPiano, ms == null ? 800 : ms); };
+
   // ---------- hasard ----------
   const entier = (n) => Math.floor(Math.random() * n);
   const choisir = (l) => l[entier(l.length)];
@@ -609,8 +746,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     audio();
     const p = M.encours;
     if (p && !(reprise && p.id === id && p.n < (p.total || SERIE[id]))) cloreSerie(p, p.n >= (p.total || SERIE[p.id] || 1));   // une série coupée (appli fermée) compte avant d'en commencer une autre
-    J = { id, n: 0, total: C ? COACH_SERIE[id] : SERIE[id], justes: 0, temps: [], fen: [], rate: {}, coach: !!C };
-    if (M.encours && M.encours.id === id) { const q = M.encours; J.n = q.n | 0; J.justes = q.justes | 0; J.total = q.total || J.total; J.temps = (q.temps || []).slice(); J.rate = Object.assign({}, q.rate); }
+    J = { id, n: 0, total: C ? COACH_SERIE[id] : SERIE[id], justes: 0, temps: [], fen: [], rate: {}, coach: !!C, sid: nouvelId() };
+    if (M.encours && M.encours.id === id) { const q = M.encours; J.n = q.n | 0; J.justes = q.justes | 0; J.total = q.total || J.total; J.temps = (q.temps || []).slice(); J.rate = Object.assign({}, q.rate); if (q.sid) J.sid = q.sid; J.coach = J.coach || !!q.coach; }
     M.dernier = id; garder();
     R.suivant = false;
     const info0 = EXOS.find((x) => x.id === id);
@@ -643,13 +780,17 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function noterReponse(ok) {
     J.n++; if (ok) J.justes++;
     J.temps.push(performance.now() - J.debut);
-    if (!ok) { const k = EX[J.id].cleStat(); J.rate[k] = (J.rate[k] || 0) + 1; }
+    const qk = EX[J.id].cleStat();
+    if (!ok) J.rate[qk] = (J.rate[qk] || 0) + 1;
+    const rep = { type: "rep", ex: J.id, ok: !!ok, ms: Math.max(0, Math.round(J.temps[J.temps.length - 1] || 0)), q: qk, niv: niv(J.id), serie: J.sid };
+    if (J.coach) rep.coach = true;
     suivreNiveau(ok);
     score();
     // enregistré tout de suite : il peut s'arrêter n'importe quand sans rien perdre
     M.dernier = J.id;
-    M.encours = { id: J.id, n: J.n, justes: J.justes, total: J.total, temps: J.temps.map(Math.round), rate: Object.assign({}, J.rate), date: Date.now() };
+    M.encours = { id: J.id, n: J.n, justes: J.justes, total: J.total, temps: J.temps.map(Math.round), rate: Object.assign({}, J.rate), date: Date.now(), sid: J.sid, coach: !!J.coach };
     garder();
+    noter(rep);      // le suivi commun : une réponse = un événement (file hors ligne)
   }
   function repondre(v) {
     if (!J || J.attente || !EX[J.id] || EX[J.id].rythme) return;
@@ -679,6 +820,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const record = assez && (!ancien || pct > ancien.pct || (pct === ancien.pct && sec < ancien.sec));
     if (record) M.rec[id] = { pct, sec: Math.round(sec * 10) / 10 };
     garder();
+    const ev = { type: "serie", ex: id, n: s.n, total: Math.max(s.n, s.total || SERIE[id] || s.n), justes: s.justes, ms: Math.round(ms), complete: !!complete };
+    if (s.coach || (J && J.coach && J.id === id)) ev.coach = true;
+    noter(ev); synchroBientot();
     return { pct, sec, record, ancien };
   }
   function finSerie() {
@@ -709,6 +853,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   let C = null, finMode = "", timerCoach = 0;
   function fautes(id) {       // fautes cumulées (toutes les séries + la série en cours), par note / intervalle
     const r = Object.assign({}, (M.stats[id] || {}).rate);
+    // 05/12 suivi commun : le plus haut entre cet appareil et tous les appareils, + les fautes des autres applis
+    const cr = (CM && CM.ex && CM.ex[id] && CM.ex[id].rate) || {};
+    for (const k in cr) if (+cr[k] > 0) r[k] = Math.max(r[k] || 0, +cr[k]);
+    const au = !CM ? {} : id === "ip" ? CM.inter || {} : id === "sol" || id === "fa" ? CM.notes || {} : {};
+    for (const k in au) if (id === "ip" || k.startsWith(id + ":")) r[k] = (r[k] || 0) + (+au[k] || 0);
     if (J && J.id === id) for (const k in J.rate) r[k] = (r[k] || 0) + J.rate[k];
     return r;
   }
@@ -729,23 +878,23 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function coachChoisir() {
     const ids = EXOS.map((x) => x.id), der = C ? C.faites.map((f) => f.id) : [];
-    const jamais = ids.filter((id) => !M.faits[id] && !(M.stats[id] && M.stats[id].reponses) && !der.includes(id));
+    const jamais = ids.filter((id) => !faitsDe(id) && !(statDe(id) && statDe(id).reponses) && !der.includes(id));
     if (jamais.length && der[der.length - 1] !== jamais[0]) return { id: jamais[0], raison: "tour" };      // aucune donnée : petit tour de tout
     let mieux = null;
     for (const id of ids) {
       if (id === der[der.length - 1]) continue;                                    // jamais deux fois de suite
       if (id === "ry" && der.slice(-3).includes("ry")) continue;                   // le rythme : pas trop souvent
-      const st = M.stats[id], rec = M.rec[id];
+      const st = statDe(id), rec = recDe(id);
       const taux = st && st.reponses ? st.justes / st.reponses : (rec ? rec.pct / 100 - 0.1 : 0.6);
       const sec = st && st.reponses ? st.ms / st.reponses / 1000 : 0, lent = VISE_SEC[id] && sec > VISE_SEC[id];
-      let p = (1 - taux) * 3 + 1 / (1 + (M.faits[id] || 0)) + 0.3 * (NIV_MAX[id] - niv(id)) / NIV_MAX[id] + (lent ? 0.5 : 0);
+      let p = (1 - taux) * 3 + 1 / (1 + faitsDe(id)) + 0.3 * (NIV_MAX[id] - niv(id)) / NIV_MAX[id] + (lent ? 0.5 : 0);
       p -= 0.45 * der.filter((d) => d === id).length;                              // variété dans la séance
       if (id === "ry") p *= 0.55;
       p += Math.random() * 0.35;
       if (!mieux || p > mieux.p) mieux = { id, p, taux, lent };
     }
     if (!mieux) return { id: "sol", raison: "garde" };
-    const st = M.stats[mieux.id];
+    const st = statDe(mieux.id);
     if (mieux.taux >= 0.9 && st && st.reponses >= 12 && niv(mieux.id) < NIV_MAX[mieux.id]) { M.niv[mieux.id] = niv(mieux.id) + 1; garder(); return { id: mieux.id, raison: "monte" }; }
     return { id: mieux.id, raison: mieux.taux < 0.8 ? "renforce" : mieux.lent ? "vite" : "garde" };
   }
@@ -813,7 +962,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const rep = x0 ? '<button class="carte reprendre" data-reprendre="' + did + '" style="--t:' + x0.t + '"><span class="ic">' + (x0.svg || x0.ic) + "</span>" +
       "<b>Reprendre · " + x0.titre + "</b><small>" + (p ? p.n + " / " + (p.total || SERIE[did]) : "") + "</small></button>" : "";
     $("#cartes").innerHTML = rep + EXOS.map((x) => {
-      const r = M.rec[x.id];
+      const r = recDe(x.id);
       return '<button class="carte" data-exo="' + x.id + '" style="--t:' + x.t + '"><span class="ic">' + (x.svg || x.ic) + "</span>" +
         (r ? "<i>" + r.pct + " %</i>" : "") + "<b>" + x.titre + "</b><small>" + x.court + "</small></button>";
     }).join("");
@@ -878,11 +1027,31 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
   }
 
+  // ---------- suivi commun : démarrage (une seule fois par appareil : ce qui était déjà ici part en « import ») ----------
+  (function suiviDemarrer() {
+    if (!M.suiviInit) {
+      if (M.encours && M.encours.n > 0 && EX[M.encours.id]) cloreSerie(M.encours, M.encours.n >= (M.encours.total || SERIE[M.encours.id] || 1));   // la série d'avant le suivi : comptée dans l'import
+      const ok = (o) => o && typeof o === "object" && Object.keys(o).length;
+      const stats = {};
+      for (const id of Object.keys(M.stats)) if (EX[id] && M.stats[id] && M.stats[id].reponses > 0) stats[id] = M.stats[id];
+      M.suiviInit = Date.now();
+      suiviActif = true;
+      if (ok(stats) || ok(M.rec) || ok(M.faits)) noter({ type: "import", stats, rec: M.rec, faits: M.faits, niv: M.niv });
+      garder();
+    }
+    suiviActif = true;
+    addEventListener("online", () => synchroBientot(300));
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") synchroPiano(); });
+    setInterval(() => { if (fileLire().length) synchroPiano(); }, 60000);
+    synchroBientot(TEST ? 200 : 1200);
+  })();
+
   // ---------- pour les essais (aucun effet en usage normal) ----------
   window.SP = {
     etat: () => ({ J, R: { phase: R.phase, tapes: R.tapes, res: R.res }, M }),
     lancer, repondre, question, coach: () => C, coachDemarrer, coachChoisir, coachBilan, juger, attaquesDe, TOL, motifRythme, montrer, taper, lancerMesure, debut: () => R.debutPerf,
     bonne: () => J && J.q ? J.q.juste : null,
+    suivi: () => ({ file: fileLire(), commun: CM, sy: Object.assign({}, SY), app: APP, dev: M.dev, init: M.suiviInit }), synchroPiano, fautes,
     rapport: () => { $("#test-sortie").textContent = JSON.stringify({ J, M }); return $("#test-sortie").textContent; },
   };
   (document.fonts && document.fonts.load ? document.fonts.load("40px NovaMusique", "\u{1D11E}\u{1D122}") : Promise.resolve())
