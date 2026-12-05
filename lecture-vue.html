@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07041a">
+<title>Lecture à vue : mes 15 minutes</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Music&display=swap">
+<!-- 2026-12-05 : « Lecture à vue : mes 15 minutes » (téléphone). Une séance par jour, générée selon la date et SES résultats :
+     mini test d'une minute, 5 exercices ciblés (repères, intervalles, rythme, lire en avance, extraits jamais vus), mini test final.
+     Avant / après, comparé à hier ; la séance suivante insiste sur les notes, intervalles et rythmes ratés ou lents.
+     Difficulté par domaine : > 85 % de réussite = ça monte, < 60 % = ça redescend un peu (fenêtre glissante de 10 réponses).
+     Réponses : micro (hauteur trouvée ici, même méthode que lecture.html), piano MIDI (USB), ou au toucher. Aucun doigté.
+     Gardé dans ce navigateur (localStorage « nova-lecture-vue-1 ») ; sans stockage (page montrée), tout marche en mémoire. -->
+<style>
+:root{
+  --fond:#07041a; --fond2:#120b2e; --texte:#f4efff; --doux:#b9b0d6; --ligne:#2b2156;
+  --papier:#f7f2e6; --encre:#1d1b17; --juste:#1f9d55; --faux:#d23b3b; --encours:#1c6fd6;
+  --accent:#8f7bff; --touche:#fbfaf7; --touche-bord:#cfc8b8;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--fond);color:var(--texte)}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;
+  padding:max(10px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:10px;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;margin:0;color:var(--doux)}
+.pilule{display:flex;align-items:center;gap:8px;background:var(--fond2);border:1px solid var(--ligne);padding:8px 14px;border-radius:999px;font-size:15px}
+#micro i{width:10px;height:10px;border-radius:50%;background:#6b628c;flex:none}
+#micro.on i{background:#3ee07f;box-shadow:0 0 10px #3ee07f}
+#micro.ko i{background:var(--faux)}
+.carte{background:var(--fond2);border:1px solid var(--ligne);border-radius:18px;padding:16px}
+#accueil{display:flex;flex-direction:column;gap:12px;flex:1}
+#accueil h2{margin:0;font-size:28px;font-weight:700}
+#accueil .date{color:var(--doux);font-size:15px;margin-top:2px}
+.etapes{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.etapes span{background:#1b1340;border:1px solid var(--ligne);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--doux)}
+#cible{margin:12px 0 0;font-size:15px}
+#cible b{color:#d9d0ff}
+#commencer{width:100%;padding:22px;border-radius:20px;background:var(--accent);color:#fff;font-size:24px;font-weight:700;box-shadow:0 8px 30px #8f7bff55}
+#progres h3{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--doux);letter-spacing:.08em;text-transform:uppercase}
+#progres .chiffre{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+#progres .sous{color:var(--doux);font-size:14px}
+#progres svg{width:100%;height:auto;display:block;margin-top:8px}
+#ailleurs{font-size:14px;color:var(--doux);text-align:center}
+#ailleurs button{display:block;margin:8px auto 0;padding:12px 16px;border-radius:14px;background:#231a4d;color:var(--texte);font-size:15px}
+#autre{color:var(--doux);font-size:14px;text-align:center;text-decoration:none}
+#seance{display:flex;flex-direction:column;gap:10px;flex:1}
+#barre{display:flex;align-items:center;gap:10px}
+#barre .quoi{flex:1;min-width:0}
+#barre .num{font-size:13px;color:var(--doux)}
+#barre .titre{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#temps{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+#pause{width:46px;height:46px;border-radius:14px;background:#231a4d;font-size:18px}
+#jauge{height:6px;background:var(--fond2);border-radius:3px;overflow:hidden}
+#jauge i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6d5cff,#b6a8ff)}
+#pourquoi{margin:0;font-size:14px;color:var(--doux)}
+#papier{background:var(--papier);color:var(--encre);border-radius:16px;padding:10px 8px 6px;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:2px;position:relative}
+#papier svg{width:100%;height:auto;display:block}
+#infos{display:flex;justify-content:space-between;align-items:baseline;color:#5d574b;font-size:14px;padding:2px 6px 0;min-height:20px}
+#infos b{color:var(--encre)}
+#compte{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:800;color:var(--encours);pointer-events:none}
+#retour{min-height:24px;text-align:center;font-size:17px;font-weight:600;color:#ff7d7d}
+#touches{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:auto}
+#touches button{height:88px;background:var(--touche);color:#2a2620;border-radius:0 0 10px 10px;border:1px solid var(--touche-bord);
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;font-size:16px;font-weight:600;transition:background .12s}
+#touches button:active{background:#e6e0d2}
+#touches button.faux{background:#f6c0c0}
+#ecarts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:auto}
+#ecarts button{height:62px;border-radius:14px;background:var(--touche);color:#2a2620;font-size:19px;font-weight:700;border:1px solid var(--touche-bord)}
+#ecarts button.faux{background:#f6c0c0}
+#tape{margin-top:auto;height:150px;border-radius:22px;background:#231a4d;border:2px solid var(--accent);font-size:22px;font-weight:700;color:#e9e4ff;touch-action:manipulation}
+#tape.coup{background:#3a2c7a}
+#aide{font-size:13px;color:var(--doux);text-align:center;margin:0}
+#pause-voile{position:fixed;inset:0;background:#07041ae6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:5}
+#pause-voile button{padding:18px 30px;border-radius:18px;background:var(--accent);color:#fff;font-size:20px;font-weight:700;min-width:220px}
+#pause-voile .sec{background:#231a4d;font-size:16px;font-weight:600}
+#entre{position:fixed;inset:0;background:var(--fond);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;z-index:4}
+#entre .num{color:var(--doux);font-size:15px}
+#entre h2{margin:0;font-size:30px}
+#entre p{margin:0;font-size:18px;max-width:420px;color:#e2dcff}
+#entre .dans{font-size:44px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+#bilan{display:flex;flex-direction:column;gap:12px;flex:1}
+#bilan .gain{font-size:40px;font-weight:800;text-align:center;margin:6px 0 0}
+#bilan .gain.mieux{color:#5fe39a}
+#bilan .gain-sous{text-align:center;color:var(--doux);margin:0}
+.avap{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:16px;align-items:baseline}
+.avap .t{color:var(--doux);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+.avap b{font-variant-numeric:tabular-nums;font-size:18px}
+#bilan ul{margin:6px 0 0;padding-left:18px;font-size:15px}
+#bilan li{margin:3px 0}
+#fini{width:100%;padding:16px;border-radius:16px;background:var(--accent);color:#fff;font-size:18px;font-weight:700}
+#test-sortie{display:none}
+</style>
+</head>
+<body>
+<header><h1>Lecture à vue</h1><button id="micro" class="pilule" type="button"><i></i><span>Micro</span></button></header>
+
+<section id="accueil">
+  <div class="carte">
+    <h2>Séance du jour</h2>
+    <div class="date" id="date"></div>
+    <div class="etapes" id="liste-etapes"></div>
+    <p id="cible"></p>
+  </div>
+  <button id="commencer" type="button">Commencer</button>
+  <div class="carte" id="progres"></div>
+  <div id="ailleurs" hidden></div>
+  <a id="autre" href="lecture.html">Lecture de notes (exercice libre)</a>
+</section>
+
+<section id="seance" hidden>
+  <div id="barre"><div class="quoi"><div class="num" id="num"></div><div class="titre" id="titre"></div></div><div id="temps"></div><button id="pause" type="button" aria-label="Pause">❚❚</button></div>
+  <div id="jauge"><i></i></div>
+  <p id="pourquoi"></p>
+  <div id="papier"><div id="portee"></div><div id="infos"><span id="ou"></span><span id="info2"></span></div><div id="compte"></div></div>
+  <div id="retour"></div>
+  <div id="touches"></div>
+  <div id="ecarts" hidden></div>
+  <button id="tape" type="button" hidden>Tape ici à chaque note</button>
+  <p id="aide"></p>
+</section>
+
+<section id="bilan" hidden></section>
+
+<div id="entre" hidden><div class="num" id="e-num"></div><h2 id="e-titre"></h2><p id="e-pourquoi"></p><div class="dans" id="e-dans"></div></div>
+<div id="pause-voile" hidden><button id="reprendre" type="button">Reprendre</button><button id="arreter" class="sec" type="button">Arrêter la séance</button></div>
+<pre id="test-sortie"></pre>
+<script>
+"use strict";
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const NOMS = ["do", "ré", "mi", "fa", "sol", "la", "si"];
+  const LETTRES = "CDEFGAB";
+  const DEMI = [0, 2, 4, 5, 7, 9, 11];
+  const BAS = { fa: 18, sol: 30 };
+  const GLYPHE = { fa: "\u{1D122}", sol: "\u{1D11E}" };
+  const POLICE = '"Noto Music", "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", "Cambria Math", serif';
+  const borne = (v, a, b) => Math.max(a, Math.min(b, v));
+  const params = new URLSearchParams(location.search);
+  const TEST = params.has("test");
+  const note = (n) => { const i = LETTRES.indexOf(n[0]), o = parseInt(n.slice(1), 10); return { degre: o * 7 + i, nom: NOMS[i], midi: 12 * (o + 1) + DEMI[i] }; };
+  const nomDe = (deg) => LETTRES[((deg % 7) + 7) % 7] + Math.floor(deg / 7);
+  const deg = (n) => note(n).degre;
+  const clePart = (k) => k.slice(0, k.indexOf(":"));
+  const notePart = (k) => k.slice(k.indexOf(":") + 1);
+  const joli = (k) => note(notePart(k)).nom + " (clé de " + clePart(k) + ")";
+  function jourDe(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  const AUJ = /^\d{4}-\d\d-\d\d$/.test(params.get("date") || "") ? params.get("date") : jourDe(new Date());
+
+  // ---------- les 7 étapes (15 minutes en tout) ----------
+  const DT = TEST && params.get("duree") ? borne(+params.get("duree"), 2, 600) : 0;
+  const ETAPES = [
+    { id: "test0", titre: "Mini test", court: "Test 1 min", duree: 60, pourquoi: "Une minute chrono pour mesurer ton point de départ du jour." },
+    { id: "reperes", titre: "Notes repères", court: "Repères", duree: 156, pourquoi: "Do central, sol de la clé de sol, fa de la clé de fa : de ces repères, tu trouves les autres sans compter depuis le bas." },
+    { id: "inter", titre: "Intervalles", court: "Intervalles", duree: 156, pourquoi: "Lire l'écart entre deux notes va plus vite que nommer chaque note : c'est comme ça que lisent les bons lecteurs." },
+    { id: "rythme", titre: "Rythme", court: "Rythme", duree: 156, pourquoi: "Le rythme passe avant les notes : une fausse note au bon moment s'entend moins qu'un arrêt." },
+    { id: "avance", titre: "Lire en avance", court: "En avance", duree: 156, pourquoi: "Les yeux une note devant les doigts, et on ne s'arrête jamais : une faute, on continue." },
+    { id: "extraits", titre: "Extraits jamais vus", court: "Extraits", duree: 156, pourquoi: "De petits passages inédits, comme le jour du cours : clé de sol, puis clé de fa, puis les deux mains." },
+    { id: "test1", titre: "Mini test final", court: "Test final", duree: 60, pourquoi: "La même minute qu'au début, avec d'autres notes : on mesure ce que tu as gagné." },
+  ];
+  ETAPES.forEach((e) => { if (DT) e.duree = DT; });
+
+  // ---------- les niveaux de chaque domaine (> 85 % : ça monte ; < 60 % : ça redescend) ----------
+  const MAXI = { notes: 10, inter: 6, rythme: 6, avance: 8, extrait: 6 };
+  const ETENDUE = { sol: ["A3", "C6"], fa: ["C2", "E4"] };
+  function reperes(L) {
+    const r = { sol: ["C4", "G4"], fa: ["F3", "C4"] };
+    if (L >= 4) { r.sol.push("C5"); r.fa.push("C3"); }
+    if (L >= 7) { r.sol.push("G5"); r.fa.push("F2"); }
+    return r;
+  }
+  const DIST = [0, 1, 2, 2, 3, 3, 3, 4, 4, 5];
+  function piscine(L, cle) {          // les notes de ce niveau : autour des repères, de plus en plus loin
+    const r = reperes(L), d = DIST[L - 1], out = [];
+    for (const c of cle ? [cle] : ["sol", "fa"]) {
+      const lo = deg(ETENDUE[c][0]), hi = deg(ETENDUE[c][1]);
+      for (const m of r[c]) for (let x = -d; x <= d; x++) { const g = deg(m) + x; if (g >= lo && g <= hi) { const k = c + ":" + nomDe(g); if (!out.includes(k)) out.push(k); } }
+    }
+    return out;
+  }
+  const ECARTS_MAX = [3, 4, 5, 6, 8, 8];
+  const NOM_ECART = { 2: "secondes", 3: "tierces", 4: "quartes", 5: "quintes", 6: "sixtes", 7: "septièmes", 8: "octaves" };
+  const BOUTON_ECART = { 2: "2de", 3: "3ce", 4: "4te", 5: "5te", 6: "6te", 7: "7e", 8: "8ve" };
+  // figures : dur en temps, coups = attaques (en temps depuis le début de la figure)
+  const FIG = {
+    ronde: { dur: 4, coups: [0], nom: "rondes" }, blanche: { dur: 2, coups: [0], nom: "blanches" }, noire: { dur: 1, coups: [0], nom: "noires" },
+    soupir: { dur: 1, coups: [], nom: "soupirs" }, croches: { dur: 1, coups: [0, 0.5], nom: "croches" },
+    bpointee: { dur: 3, coups: [0], nom: "blanches pointées" }, pointee: { dur: 2, coups: [0, 1.5], nom: "noires pointées" },
+    demi: { dur: 1, coups: [0.5], nom: "demi-soupirs" },
+  };
+  const FIGS_NIV = [["ronde", "blanche", "noire"], ["soupir"], ["croches"], ["bpointee"], ["pointee"], ["demi"]];
+  const figsDe = (L) => FIGS_NIV.slice(0, L).flat();
+  const TEMPO = [60, 60, 66, 72, 72, 80];
+  const MS_AVANCE = [3000, 2600, 2200, 1900, 1700, 1500, 1300, 1100];
+  const SAUT = [1, 2, 3, 4, 5, 7];
+  const ZONE_EXTRAIT = { sol: [["C4", "G4"], ["C4", "C5"], ["B3", "E5"], ["A3", "G5"], ["A3", "A5"], ["G3", "C6"]], fa: [["E3", "C4"], ["C3", "C4"], ["A2", "E4"], ["F2", "E4"], ["E2", "E4"], ["C2", "E4"]] };
+
+  // ---------- ce qui est gardé (dans ce navigateur ; en mémoire si la page n'a pas le droit) ----------
+  const CLE_STOCK = "nova-lecture-vue-1";
+  let PERSO = !(params.get("stock") === "memoire");
+  let brut = null;
+  if (PERSO) { try { localStorage.setItem(CLE_STOCK + "-essai", "1"); localStorage.removeItem(CLE_STOCK + "-essai"); brut = localStorage.getItem(CLE_STOCK); } catch (e) { PERSO = false; } }
+  function charger(s) {
+    let d = null;
+    try { d = JSON.parse(s || "null"); } catch (e) { d = null; }
+    d = d && typeof d === "object" ? d : {};
+    const niv = {};
+    for (const k of Object.keys(MAXI)) niv[k] = borne(parseInt(d.niv && d.niv[k], 10) || 1, 1, MAXI[k]);
+    const stats = { notes: {}, inter: {}, rythme: {} };
+    for (const k of Object.keys(stats)) if (d.stats && d.stats[k] && typeof d.stats[k] === "object") stats[k] = d.stats[k];
+    return { v: 1, niv, stats, seances: Array.isArray(d.seances) ? d.seances.slice(-120) : [] };
+  }
+  const D = charger(brut);
+  function sauver() { if (!PERSO) return; try { localStorage.setItem(CLE_STOCK, JSON.stringify(D)); } catch (e) { /* plein : tant pis */ } }
+
+  // ---------- le hasard du jour (même date = même départ) ----------
+  function graine(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  let rngEtat = 1;
+  function semer(t) { rngEtat = graine(t) || 1; }
+  function alea() { rngEtat |= 0; rngEtat = (rngEtat + 0x6D2B79F5) | 0; let t = Math.imul(rngEtat ^ (rngEtat >>> 15), 1 | rngEtat); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  const entier = (n) => Math.floor(alea() * n);
+  function tirerPoids(liste, poids) { const p = liste.map(poids), s = p.reduce((a, b) => a + b, 0); let r = alea() * s; for (let i = 0; i < liste.length; i++) { r -= p[i]; if (r <= 0) return liste[i]; } return liste[liste.length - 1]; }
+
+  // ---------- les points faibles : erreurs et hésitations ----------
+  function mediane(dom) { const v = Object.values(D.stats[dom]).map((x) => x.ms).filter((x) => x > 0).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; }
+  function faiblesse(dom, k, med) {
+    const st = D.stats[dom][k];
+    if (!st || !st.n) return 0.4;                                     // jamais vu : un peu de curiosité
+    const err = (st.f + 0.3) / (st.n + 1), hes = st.ms && med ? borne(st.ms / med - 1, 0, 2) : 0;
+    return borne(err * 3 + hes * 0.8, 0, 4);
+  }
+  function poidsDe(dom) { const med = mediane(dom); return (k) => 1 + 2.5 * faiblesse(dom, k, med); }
+  function pointsFaibles(dom, n, filtre) {
+    const med = mediane(dom);
+    return Object.keys(D.stats[dom]).filter((k) => D.stats[dom][k].n >= 2 && (!filtre || filtre(k)))
+      .map((k) => [k, faiblesse(dom, k, med)]).filter((x) => x[1] >= 0.6).sort((a, b) => b[1] - a[1]).slice(0, n).map((x) => x[0]);
+  }
+  function retenir(dom, k, ok, ms) {
+    const st = D.stats[dom][k] || (D.stats[dom][k] = { n: 0, f: 0, ms: 0 });
+    if (st.n >= 20) { st.n *= 0.8; st.f *= 0.8; }                    // le récent compte plus
+    st.n += 1; if (!ok) st.f += 1;
+    if (ok && ms > 0) st.ms = st.ms ? Math.round(st.ms * 0.7 + Math.min(ms, 12000) * 0.3) : Math.min(ms, 12000);
+    st.n = Math.round(st.n * 100) / 100; st.f = Math.round(st.f * 100) / 100;
+  }
+
+  // ---------- la séance ----------
+  const S = { phase: "accueil", i: -1, t0: 0, fin: 0, pause: 0, pausee: false, ex: null, score: {}, fen: {}, nivDebut: null, nivTest: 1, journalNiv: [], tic: 0, entre: 0 };
+  let decal = 0;                                        // temps passé en pause (le jeu ne le voit pas)
+  const t = () => performance.now() - decal;
+
+  function noter(domNiv, domStat, k, ok, ms) {
+    const sc = S.score[ETAPES[S.i].id] || (S.score[ETAPES[S.i].id] = { justes: 0, total: 0, ms: 0 });
+    sc.total++; if (ok) { sc.justes++; sc.ms += ms || 0; }
+    if (domStat && k) retenir(domStat, k, ok, ms);
+    if (domNiv) {
+      const f = S.fen[domNiv] || (S.fen[domNiv] = []);
+      f.push(ok ? 1 : 0);
+      if (f.length >= 10) {
+        const r = f.reduce((a, b) => a + b, 0) / f.length;
+        const avant = D.niv[domNiv];
+        if (r > 0.85) D.niv[domNiv] = Math.min(MAXI[domNiv], avant + 1);
+        else if (r < 0.6) D.niv[domNiv] = Math.max(1, avant - 1);
+        if (D.niv[domNiv] !== avant || r > 0.85 || r < 0.6) S.fen[domNiv] = [];
+        else f.shift();
+        if (D.niv[domNiv] !== avant) S.journalNiv.push({ dom: domNiv, de: avant, a: D.niv[domNiv] });
+      }
+    }
+    sauver();
+  }
+
+  function commencerSeance() {
+    const deja = D.seances.filter((x) => x.date === AUJ).length;
+    semer(AUJ + "#" + deja);
+    Object.assign(S, { phase: "entre", i: 0, score: {}, fen: {}, nivDebut: Object.assign({}, D.niv), nivTest: D.niv.notes, journalNiv: [], pausee: false });
+    if (M.etat !== "on" && M.etat !== "ko") allumerMicro();
+    allumerMidi();
+    entrer(0);
+  }
+  function entrer(i) {
+    S.i = i; S.phase = "entre"; S.ex = null;
+    const e = ETAPES[i];
+    $("#e-num").textContent = "Étape " + (i + 1) + " sur " + ETAPES.length + " · " + Math.round(e.duree / 60 * 10) / 10 + " min";
+    $("#e-titre").textContent = e.titre; $("#e-pourquoi").textContent = e.pourquoi;
+    S.entre = t() + (TEST ? 300 : 3500);
+    montrerEcran();
+  }
+  function lancerEtape() {
+    const e = ETAPES[S.i];
+    S.phase = "jeu"; S.t0 = t(); S.fin = S.t0 + e.duree * 1000;
+    retour("");
+    $("#num").textContent = "Étape " + (S.i + 1) + " / " + ETAPES.length; $("#titre").textContent = e.titre; $("#pourquoi").textContent = e.pourquoi;
+    S.ex = EX[e.id === "test1" ? "test0" : e.id](); S.ex.id = e.id;
+    S.score[e.id] = S.score[e.id] || { justes: 0, total: 0, ms: 0 };
+    montrerEcran(); peindre();
+  }
+  function finEtape() {
+    if (S.ex && S.ex.arret) S.ex.arret();
+    if (S.i + 1 < ETAPES.length) entrer(S.i + 1); else finSeance();
+  }
+  function tic() {
+    if (S.pausee) return;
+    const n = t();
+    if (S.phase === "entre") { const r = Math.max(0, Math.ceil((S.entre - n) / 1000)); $("#e-dans").textContent = r ? String(r) : "C'est parti"; if (n >= S.entre) lancerEtape(); return; }
+    if (S.phase !== "jeu") return;
+    const reste = Math.max(0, S.fin - n), e = ETAPES[S.i];
+    const s = Math.ceil(reste / 1000);
+    $("#temps").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    $("#jauge i").style.width = (100 * (1 - reste / (e.duree * 1000))).toFixed(1) + "%";
+    if (S.ex && S.ex.tic) S.ex.tic(n);
+    if (reste <= 0) finEtape();
+  }
+  function mettrePause(oui) {
+    if (S.phase !== "jeu" && S.phase !== "entre") return;
+    if (oui && !S.pausee) { S.pausee = true; S.pauseDebut = performance.now(); }
+    else if (!oui && S.pausee) { decal += performance.now() - S.pauseDebut; S.pausee = false; }
+    $("#pause-voile").hidden = !S.pausee;
+  }
+
+  // ---------- les exercices ----------
+  // Chaque exercice : peindre(), note(nom, src) pour une réponse de note, et selon le cas ecart(n), coup(t), tic(t).
+  const pad = (quoi) => { $("#touches").hidden = quoi !== "notes"; $("#ecarts").hidden = quoi !== "ecarts"; $("#tape").hidden = quoi !== "tape"; };
+  function ligneDeNotes(cle, n, pool, poids) {    // une ligne de notes, jamais deux fois la même de suite
+    const p = pool.filter((k) => clePart(k) === cle), out = [];
+    for (let i = 0; i < n; i++) { const prec = out.length ? out[out.length - 1].k : ""; const c = p.length > 1 ? p.filter((k) => k !== prec) : p; out.push({ k: tirerPoids(c, poids), etat: "" }); }
+    return out;
+  }
+
+  const EX = {};
+  // Mini test (début et fin) : lecture continue, notes du niveau du début de séance, tirées au hasard (pas ciblées : comparable)
+  EX.test0 = () => {
+    const pool = piscine(S.nivTest), X = { cle: "sol", ligne: [], cur: 0, nl: 0, dernier: t() };
+    X.nouvelle = () => { const cles = ["sol", "fa"].filter((c) => pool.some((k) => clePart(k) === c)); X.cle = cles[X.nl++ % cles.length]; X.ligne = ligneDeNotes(X.cle, 10, pool, () => 1); X.cur = 0; };
+    X.nouvelle();
+    X.note = (nom) => {
+      const x = X.ligne[X.cur], ok = note(notePart(x.k)).nom === nom, n = t();
+      x.etat = ok ? "ok" : "faux"; noter(null, "notes", x.k, ok, n - X.dernier); X.dernier = n;
+      if (!ok) retour(nom + " : c'était " + note(notePart(x.k)).nom);
+      X.cur++; if (X.cur >= X.ligne.length) X.nouvelle();
+      peindre();
+    };
+    X.peindre = () => {
+      pad("notes"); aide("Lis sans t'arrêter : une faute, tu continues.");
+      $("#portee").innerHTML = lignes(X.cle, X.ligne.map((x, i) => ({ k: x.k, couleur: x.etat === "faux" ? "#d23b3b" : i < X.cur ? "#a19a8a" : "#1d1b17", halo: x.etat === "faux" })), { s: 15, pas: 52, marque: X.cur });
+      const sc = S.score[X.id]; $("#ou").textContent = "clé de " + X.cle; $("#info2").innerHTML = sc && sc.total ? "<b>" + sc.justes + "</b> notes justes" : "";
+    };
+    return X;
+  };
+
+  // 1. Notes repères : une note à la fois, le repère le plus proche montré en clair (jusqu'au niveau 5)
+  EX.reperes = () => {
+    const X = { q: null, depuis: 0, faux: 0 };
+    X.question = () => {
+      const pool = piscine(D.niv.notes), prec = X.q ? X.q.k : "", c = pool.length > 1 ? pool.filter((k) => k !== prec) : pool;
+      const k = tirerPoids(c, poidsDe("notes")), cle = clePart(k), r = reperes(D.niv.notes)[cle];
+      const g = deg(notePart(k)), m = r.reduce((a, b) => (Math.abs(deg(b) - g) < Math.abs(deg(a) - g) ? b : a), r[0]);
+      X.q = { k, cle, repere: D.niv.notes <= 5 && deg(m) !== g ? cle + ":" + m : "" };
+      X.depuis = t(); X.faux = 0;
+    };
+    X.question();
+    X.note = (nom) => {
+      const bon = note(notePart(X.q.k)).nom, ok = nom === bon;
+      noter("notes", "notes", X.q.k, ok, t() - X.depuis);
+      if (!ok) { retour(nom + " : c'était " + bon); touche(nom); }
+      X.question(); peindre();
+    };
+    X.peindre = () => {
+      pad("notes"); aide("Joue la note au piano, ou touche son nom.");
+      const notes = X.q.repere ? [{ k: X.q.repere, couleur: "#a8a092", nom: note(notePart(X.q.repere)).nom }, { k: X.q.k }] : [{ k: X.q.k }];
+      $("#portee").innerHTML = portee(X.q.cle, notes, { s: 20, pas: 80, noms: true, large: 20 * 4.6 + 80 * 2 });
+      $("#ou").textContent = "clé de " + X.q.cle + (X.q.repere ? " · repère en gris" : "");
+      $("#info2").textContent = "niveau " + D.niv.notes;
+    };
+    return X;
+  };
+
+  // 2. Intervalles : deux notes, la première nommée ; on touche l'écart (ou on joue la deuxième note)
+  EX.inter = () => {
+    const X = { q: null, depuis: 0 };
+    X.question = () => {
+      const L = D.niv.inter, max = ECARTS_MAX[L - 1], tailles = [];
+      for (let n = 2; n <= max; n++) tailles.push(n);
+      const n = tirerPoids(tailles, (x) => poidsDe("inter")("i" + x));
+      const cle = L <= 2 ? "sol" : alea() < 0.5 ? "sol" : "fa";
+      const zone = cle === "sol" ? (L >= 6 ? ["A3", "B5"] : ["C4", "G5"]) : (L >= 6 ? ["C2", "D4"] : ["E2", "B3"]);
+      const lo = deg(zone[0]), hi = deg(zone[1]), monte = L < 2 || alea() < 0.6;
+      let a = lo + entier(Math.max(1, hi - lo - (n - 1) + 1)); let b = a + (n - 1);
+      if (!monte) { const z = a; a = b; b = z; }
+      X.q = { cle, n, a: cle + ":" + nomDe(a), b: cle + ":" + nomDe(b), nommer: L <= 3 };
+      X.depuis = t();
+    };
+    X.question();
+    X.finir = (ok, dit) => {
+      noter("inter", "inter", "i" + X.q.n, ok, t() - X.depuis);
+      noter(null, "notes", X.q.b, ok, 0);
+      if (!ok) retour(dit + " : c'était une " + NOM_ECART[X.q.n].replace(/s$/, "") + " (" + note(notePart(X.q.a)).nom + " → " + note(notePart(X.q.b)).nom + ")");
+      X.question(); peindre();
+    };
+    X.ecart = (n) => { if (n !== X.q.n) marquer("#ecarts", String(n)); X.finir(n === X.q.n, BOUTON_ECART[n]); };
+    X.note = (nom) => X.finir(nom === note(notePart(X.q.b)).nom, nom);
+    X.peindre = () => {
+      const max = ECARTS_MAX[D.niv.inter - 1], h = [];
+      for (let n = 2; n <= max; n++) h.push('<button type="button" data-n="' + n + '">' + BOUTON_ECART[n] + "</button>");
+      if ($("#ecarts").dataset.max !== String(max)) { $("#ecarts").innerHTML = h.join(""); $("#ecarts").dataset.max = String(max); }
+      pad("ecarts"); aide("Touche l'écart, ou joue la deuxième note au piano.");
+      $("#portee").innerHTML = portee(X.q.cle, [{ k: X.q.a, nom: X.q.nommer ? note(notePart(X.q.a)).nom : "", couleur: X.q.nommer ? "#6b6457" : "#1d1b17" }, { k: X.q.b }], { s: 20, pas: 80, noms: true, large: 20 * 4.6 + 80 * 2 });
+      $("#ou").textContent = "clé de " + X.q.cle; $("#info2").textContent = "niveau " + D.niv.inter;
+    };
+    return X;
+  };
+
+  // 3. Rythme : 1 mesure pour compter, 2 mesures à taper (ou à jouer : le micro entend les attaques)
+  EX.rythme = () => {
+    const X = { motif: [], t0: 0, coups: [], attendus: [], bilan: null, prochain: 0 };
+    X.nouveau = () => {
+      const L = D.niv.rythme, figs = figsDe(L), p = poidsDe("rythme"), motif = [];
+      for (let m = 0; m < 2; m++) {
+        let reste = 4;
+        while (reste > 0) {
+          const ok = figs.filter((f) => FIG[f].dur <= reste && !(f === "pointee" && reste % 1));
+          const f = tirerPoids(ok, (x) => p(x) * (x === "ronde" ? 0.4 : 1));
+          motif.push({ f, debut: 8 - (4 - reste) - 4 * (1 - m) - 4 + (4 - reste) * 0, etat: "" });
+          motif[motif.length - 1].debut = m * 4 + (4 - reste);
+          reste -= FIG[f].dur;
+        }
+      }
+      if (motif.every((x) => !FIG[x.f].coups.length)) motif[0].f = "noire";
+      X.motif = motif; X.tempo = TEMPO[L - 1]; X.temps = 60000 / X.tempo; X.tol = Math.max(110, 200 - 15 * L);
+      X.t0 = t() + 4 * X.temps; X.coups = []; X.bilan = null;
+      X.attendus = [];
+      motif.forEach((x, j) => FIG[x.f].coups.forEach((c) => X.attendus.push({ j, t: X.t0 + (x.debut + c) * X.temps, ok: false })));
+    };
+    X.nouveau();
+    X.coup = (q) => { if (X.bilan) return; if (q < X.t0 - X.tol) return; X.coups.push(q); $("#tape").classList.add("coup"); setTimeout(() => $("#tape").classList.remove("coup"), 90); };
+    X.juger = () => {
+      const libres = X.coups.slice();
+      for (const a of X.attendus) {
+        let best = -1, bd = 1e9;
+        libres.forEach((c, i) => { const d = Math.abs(c - a.t); if (d < bd) { bd = d; best = i; } });
+        if (best >= 0 && bd <= X.tol) { a.ok = true; libres.splice(best, 1); }
+      }
+      let fautes = libres.length;
+      X.motif.forEach((x, j) => {
+        const ses = X.attendus.filter((a) => a.j === j);
+        const ok = ses.every((a) => a.ok) && !libres.some((c) => c >= X.t0 + x.debut * X.temps - X.tol && c < X.t0 + (x.debut + FIG[x.f].dur) * X.temps - X.tol);
+        x.etat = ok ? "ok" : "faux";
+        if (!ok) fautes++;
+        noter("rythme", "rythme", x.f, ok, 0);
+      });
+      X.bilan = { fautes };
+      if (fautes) retour("Rythme : " + X.motif.filter((x) => x.etat === "faux").length + " figure(s) à revoir, en rouge");
+      X.prochain = t() + 1400;
+      peindre();
+    };
+    X.tic = (n) => {
+      if (!X.bilan && n > X.t0 + 8 * X.temps + X.tol) X.juger();
+      else if (X.bilan && n >= X.prochain) { retour(""); X.nouveau(); }
+      const av = n < X.t0 ? Math.ceil((X.t0 - n) / X.temps) : 0;
+      const c = $("#compte"), txt = !X.bilan && av > 0 && av <= 4 ? String(5 - av) : "";
+      if (c.textContent !== txt) c.textContent = txt;
+      if (!X.bilan) X.dessiner(n);
+    };
+    X.note = () => {};
+    X.dessiner = (n) => {
+      const pos = n >= X.t0 ? (n - X.t0) / X.temps : -1;
+      $("#portee").innerHTML = rythme(X.motif, pos);
+      const temps = n >= X.t0 ? Math.floor(pos) % 4 + 1 : 5 - Math.ceil((X.t0 - n) / X.temps);
+      $("#info2").innerHTML = "<b>" + "●".repeat(borne(temps, 0, 4)) + "</b>" + "○".repeat(4 - borne(temps, 0, 4));
+    };
+    X.peindre = () => {
+      pad("tape"); aide(M.etat === "on" || MI.etat === "on" ? "Tape ici ou joue une note du piano à chaque attaque." : "Tape ici à chaque attaque ; on compte 4 temps avant.");
+      $("#ou").textContent = X.tempo + " à la noire · niveau " + D.niv.rythme;
+      X.dessiner(t());
+    };
+    X.arret = () => { $("#compte").textContent = ""; };
+    return X;
+  };
+
+  // 4. Lire en avance : une ligne qui défile au tempo ; la note sous le curseur peut être cachée ; jamais d'arrêt
+  EX.avance = () => {
+    const X = { ligne: [], cur: 0, prochain: 0, nl: 0 };
+    X.nouvelle = () => {
+      const pool = piscine(D.niv.notes), cles = ["sol", "fa"].filter((c) => pool.some((k) => clePart(k) === c));
+      X.cle = cles[X.nl++ % cles.length]; X.ligne = ligneDeNotes(X.cle, 10, pool, poidsDe("notes"));
+      X.cur = 0; X.ms = MS_AVANCE[D.niv.avance - 1]; X.cache = D.niv.avance >= 7 ? 2 : D.niv.avance >= 4 ? 1 : 0;
+      X.depuis = t() + 1200; X.prochain = X.depuis + X.ms;
+    };
+    X.nouvelle();
+    X.passer = () => {
+      const x = X.ligne[X.cur];
+      if (x && !x.etat) { x.etat = "faux"; noter("avance", "notes", x.k, false, X.ms); retour("Trop tard pour " + note(notePart(x.k)).nom + " : on continue"); }
+      X.cur++; X.prochain = t() + X.ms;
+      if (X.cur >= X.ligne.length) X.nouvelle();
+      peindre();
+    };
+    X.tic = (n) => { if (n >= X.prochain) X.passer(); };
+    X.note = (nom) => {
+      if (t() < X.depuis) return;
+      let j = X.cur; if (X.ligne[j] && X.ligne[j].etat) j++;            // déjà répondu : c'est pour la suivante (lu en avance)
+      const x = X.ligne[j]; if (!x || x.etat) return;
+      const bon = note(notePart(x.k)).nom, ok = nom === bon;
+      x.etat = ok ? "ok" : "faux"; noter("avance", "notes", x.k, ok, Math.max(0, t() - (X.prochain - X.ms)));
+      if (!ok) retour(nom + " : c'était " + bon);
+      if (j === X.cur && ok && X.prochain - t() > X.ms * 0.5) X.prochain = t() + Math.min(X.ms * 0.5, X.prochain - t());   // en avance : le curseur suit
+      peindre();
+    };
+    X.peindre = () => {
+      pad("notes"); aide(X.cache ? "La note sous la flèche se cache : lis-la avant qu'elle arrive." : "La flèche avance toute seule : joue la note sous la flèche, sans t'arrêter.");
+      $("#portee").innerHTML = lignes(X.cle, X.ligne.map((x, i) => ({ k: x.k, cache: X.cache && !x.etat && i >= X.cur && i < X.cur + X.cache && t() >= X.depuis,
+        couleur: x.etat === "faux" ? "#d23b3b" : x.etat === "ok" ? "#a19a8a" : "#1d1b17", halo: x.etat === "faux" })), { s: 15, pas: 52, marque: X.cur });
+      $("#ou").textContent = "clé de " + X.cle + " · " + (X.ms / 1000).toFixed(1).replace(".", ",") + " s par note"; $("#info2").textContent = "niveau " + D.niv.avance;
+    };
+    return X;
+  };
+
+  // 5. Extraits jamais vus : mélodies générées (pas conjoints, puis sauts), clé de sol → clé de fa → deux mains
+  EX.extraits = () => {
+    const X = { n: 0, sorte: "sol", rh: [], lh: [], cur: 0, reste: [], depuis: 0, pause: 0 };
+    function melodie(cle, L, long) {
+      const z = ZONE_EXTRAIT[cle][L - 1], lo = deg(z[0]), hi = deg(z[1]), saut = SAUT[L - 1], p = poidsDe("notes");
+      const r = reperes(D.niv.notes)[cle].map(deg).filter((g) => g >= lo && g <= hi);
+      let g = r.length ? r[entier(r.length)] : lo + entier(hi - lo + 1);
+      const out = [cle + ":" + nomDe(g)];
+      while (out.length < long) {
+        const c = [];
+        for (let d = -saut; d <= saut; d++) if (d && g + d >= lo && g + d <= hi) c.push(g + d);
+        g = tirerPoids(c, (x) => p(cle + ":" + nomDe(x)) * (Math.abs(x - g) <= 1 ? 2.2 : 1));
+        out.push(cle + ":" + nomDe(g));
+      }
+      return out;
+    }
+    X.nouveau = () => {
+      const L = D.niv.extrait, long = Math.min(12, 6 + L);
+      X.sorte = ["sol", "fa", "deux"][X.n++ % 3];
+      if (X.sorte === "deux") {
+        X.rh = melodie("sol", L, long).map((k) => ({ k, etat: "" }));
+        const pas = L >= 4 ? 2 : 4, basse = melodie("fa", Math.max(1, L - 1), Math.ceil(long / pas));
+        X.lh = X.rh.map((_, i) => (i % pas ? null : { k: basse[i / pas], etat: "" }));
+      } else { X.rh = melodie(X.sorte, L, long).map((k) => ({ k, etat: "" })); X.lh = []; }
+      X.cur = 0; X.groupe(); X.pause = 0;
+    };
+    X.groupe = () => { X.reste = [X.rh[X.cur]].concat(X.lh[X.cur] ? [X.lh[X.cur]] : []).filter(Boolean); X.depuis = t(); };
+    X.nouveau();
+    X.note = (nom) => {
+      if (X.pause) return;
+      const vise = X.reste.find((x) => note(notePart(x.k)).nom === nom);
+      const x = vise || (X.reste.length > 1 && X.lh[X.cur] && X.reste.includes(X.lh[X.cur]) ? X.lh[X.cur] : X.reste[0]);
+      const ok = !!vise;
+      x.etat = ok ? "ok" : "faux"; noter("extrait", "notes", x.k, ok, t() - X.depuis);
+      if (!ok) retour(nom + " : c'était " + note(notePart(x.k)).nom);
+      X.reste = X.reste.filter((y) => y !== x);
+      if (!X.reste.length) { X.cur++; if (X.cur >= X.rh.length) X.pause = t() + 700; else X.groupe(); }
+      peindre();
+    };
+    X.tic = (n) => { if (X.pause && n >= X.pause) { retour(""); X.nouveau(); peindre(); } };
+    const coul = (x, i) => (x.etat === "faux" ? "#d23b3b" : x.etat === "ok" ? "#a19a8a" : "#1d1b17");
+    X.peindre = () => {
+      pad("notes"); aide(X.sorte === "deux" ? "Deux mains : quand deux notes tombent ensemble, donne les deux (n'importe quel ordre)." : "Joue tout le passage sans t'arrêter.");
+      const rh = X.rh.map((x, i) => ({ k: x.k, couleur: coul(x, i), halo: x.etat === "faux" }));
+      if (X.sorte === "deux") {
+        const lh = X.lh.map((x, i) => (x ? { k: x.k, couleur: coul(x, i), halo: x.etat === "faux" } : { k: "fa:C3", cache: true }));
+        $("#portee").innerHTML = deuxMains(rh, lh, { s: 13, pas: 46, marque: X.cur });
+      } else $("#portee").innerHTML = lignes(X.sorte, rh, { s: 15, pas: 52, marque: X.cur });
+      $("#ou").textContent = X.sorte === "deux" ? "les deux mains" : "clé de " + X.sorte; $("#info2").textContent = "niveau " + D.niv.extrait;
+    };
+    return X;
+  };
+
+  // ---------- fin de séance : avant / après / hier ----------
+  const mesure = (sc, duree) => (sc && sc.total ? { justes: sc.justes, total: sc.total, npm: Math.round(sc.justes * 60 / duree * 10) / 10, pct: Math.round(100 * sc.justes / sc.total) } : { justes: 0, total: 0, npm: 0, pct: 0 });
+  const virgule = (x) => String(x).replace(".", ",");
+  function finSeance() {
+    S.phase = "bilan"; S.ex = null;
+    const a = mesure(S.score.test0, ETAPES[0].duree), b = mesure(S.score.test1, ETAPES[6].duree);
+    const blocs = {};
+    for (const e of ETAPES.slice(1, 6)) { const sc = S.score[e.id] || { justes: 0, total: 0, ms: 0 }; blocs[e.id] = { justes: sc.justes, total: sc.total, ms: sc.justes ? Math.round(sc.ms / sc.justes) : 0 }; }
+    const hier = D.seances.filter((x) => x.date < AUJ && x.test1).slice(-1)[0] || null;
+    const s = { date: AUJ, t: Date.now(), test0: a, test1: b, blocs, niv: Object.assign({}, D.niv), nivDebut: S.nivDebut };
+    D.seances.push(s); D.seances = D.seances.slice(-120); sauver();
+    S.derniere = s;
+    const gain = Math.round((b.npm - a.npm) * 10) / 10;
+    let h = '<div class="carte"><div class="gain' + (gain > 0 ? " mieux" : "") + '">' + (gain > 0 ? "+" + virgule(gain) : virgule(gain)) + " notes/min</div>";
+    h += '<p class="gain-sous">' + (gain > 0 ? "Tu lis plus vite qu'au début de la séance." : gain === 0 ? "Même vitesse qu'au début : la régularité paie." : "Un peu moins vite qu'au début : la fatigue compte, c'est normal.") + "</p></div>";
+    h += '<div class="carte avap"><span class="t"></span><span class="t">Début</span><span class="t">Fin</span>' +
+      "<span>Notes justes par minute</span><b>" + virgule(a.npm) + "</b><b>" + virgule(b.npm) + "</b>" +
+      "<span>Justesse</span><b>" + a.pct + " %</b><b>" + b.pct + " %</b>" +
+      (hier ? '<span>Hier (fin de séance)</span><b></b><b>' + virgule(hier.test1.npm) + "</b>" : "") + "</div>";
+    const montees = Object.keys(D.niv).filter((k) => D.niv[k] > S.nivDebut[k]);
+    const NOMDOM = { notes: "Notes", inter: "Intervalles", rythme: "Rythme", avance: "Lire en avance", extrait: "Extraits" };
+    const demain = ciblesTexte();
+    h += '<div class="carte">' + (hier ? "<b>" + (b.npm >= hier.test1.npm ? "Mieux qu'hier" : "Hier : " + virgule(hier.test1.npm) + " notes/min") + "</b>" : "<b>Première séance : c'est ta référence pour demain.</b>") +
+      "<ul>" + (montees.length ? "<li>Niveau en hausse : " + montees.map((k) => NOMDOM[k] + " " + S.nivDebut[k] + " → " + D.niv[k]).join(", ") + "</li>" : "") +
+      (demain ? "<li>Demain on insiste sur : " + demain + "</li>" : "") + "</ul></div>";
+    h += '<div class="carte" id="progres2">' + courbe() + "</div>";
+    h += '<button id="fini" type="button">Terminé</button>';
+    $("#bilan").innerHTML = h;
+    $("#fini").onclick = accueil;
+    montrerEcran();
+  }
+
+  // ---------- accueil ----------
+  function ciblesTexte() {
+    const n = pointsFaibles("notes", 3).map(joli), i = pointsFaibles("inter", 1).map((k) => "les " + NOM_ECART[k.slice(1)]), r = pointsFaibles("rythme", 1).map((k) => "les " + FIG[k].nom);
+    return n.concat(i, r).join(", ");
+  }
+  function courbe() {
+    const l = D.seances.filter((x) => x.test1).slice(-14);
+    if (!l.length) return "<h3>Ta progression</h3><div class=\"sous\">Elle apparaîtra ici après ta première séance.</div>";
+    const der = l[l.length - 1], prem = l[0], W = 320, H = 90, max = Math.max(5, ...l.map((x) => Math.max(x.test1.npm, x.test0.npm))) * 1.15;
+    const X = (i) => (l.length === 1 ? W / 2 : 14 + i * (W - 28) / (l.length - 1)), Y = (v) => H - 8 - (v / max) * (H - 20);
+    let s = '<svg viewBox="0 0 ' + W + " " + H + '" aria-label="notes justes par minute, séance après séance">';
+    s += '<line x1="0" x2="' + W + '" y1="' + (H - 8) + '" y2="' + (H - 8) + '" stroke="#2b2156"/>';
+    s += '<polyline fill="none" stroke="#5b4fa8" stroke-width="2" stroke-dasharray="4 4" points="' + l.map((x, i) => X(i) + "," + Y(x.test0.npm)).join(" ") + '"/>';
+    s += '<polyline fill="none" stroke="#b6a8ff" stroke-width="3" points="' + l.map((x, i) => X(i) + "," + Y(x.test1.npm)).join(" ") + '"/>';
+    l.forEach((x, i) => { s += '<circle cx="' + X(i) + '" cy="' + Y(x.test1.npm) + '" r="4" fill="#b6a8ff"/>'; });
+    s += "</svg>";
+    const evol = prem !== der && prem.test0.npm > 0 ? Math.round(100 * (der.test1.npm - prem.test0.npm) / prem.test0.npm) : null;
+    return "<h3>Ta progression</h3><div class=\"chiffre\">" + virgule(der.test1.npm) + ' <span class="sous">notes justes / min · ' + der.test1.pct + " % de justesse</span></div>" +
+      '<div class="sous">' + (evol !== null ? (evol >= 0 ? "+" : "") + evol + " % depuis ta première séance · " : "") + l.length + " séance" + (l.length > 1 ? "s" : "") + "</div>" + s +
+      '<div class="sous">Trait plein : fin de séance · pointillés : début</div>';
+  }
+  function accueil() {
+    S.phase = "accueil"; S.ex = null; S.pausee = false; $("#pause-voile").hidden = true;
+    const d = new Date(AUJ + "T12:00:00");
+    $("#date").textContent = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) + " · 15 minutes" + (D.seances.some((x) => x.date === AUJ) ? " · déjà faite, en voici une autre" : "");
+    $("#liste-etapes").innerHTML = ETAPES.map((e, i) => "<span>" + (i + 1) + ". " + e.court + "</span>").join("");
+    const c = ciblesTexte();
+    $("#cible").innerHTML = c ? "Aujourd'hui on insiste sur : <b>" + c + "</b>." : D.seances.length ? "Aujourd'hui : on continue de monter." : "Première séance : on mesure ton niveau, puis tout s'adapte à toi.";
+    $("#progres").innerHTML = courbe();
+    const dedans = window.parent !== window;
+    $("#ailleurs").hidden = PERSO;
+    $("#ailleurs").innerHTML = PERSO ? "" : "Ici, tes progrès ne sont pas gardés et le micro peut être coupé." + (dedans ? '<button id="vers-appli" type="button">Ouvrir dans l\'appli Nova</button>' : "");
+    const v = $("#vers-appli"); if (v) v.onclick = () => { try { window.parent.postMessage({ nova: "ouvrir-appli", cle: "lecture-vue" }, "*"); } catch (e) {} };
+    $("#autre").hidden = !PERSO;
+    montrerEcran();
+  }
+  function montrerEcran() {
+    $("#accueil").hidden = S.phase !== "accueil";
+    $("#seance").hidden = S.phase !== "jeu";
+    $("#entre").hidden = S.phase !== "entre";
+    $("#bilan").hidden = S.phase !== "bilan";
+    rapport();
+  }
+  function peindre() { if (S.phase === "jeu" && S.ex) S.ex.peindre(); rapport(); }
+  let tRetour = 0;
+  function retour(txt) { const r = $("#retour"); r.textContent = txt; clearTimeout(tRetour); if (txt) tRetour = setTimeout(() => { r.textContent = ""; }, 1800); }
+  function aide(txt) { const a = M.erreur && M.etat === "ko" ? M.erreur : txt; if ($("#aide").textContent !== a) $("#aide").textContent = a; }
+  function marquer(sel, n) { const b = document.querySelector(sel + ' button[data-n="' + n + '"]'); if (b) { b.classList.add("faux"); setTimeout(() => b.classList.remove("faux"), 450); } }
+  function touche(nom) { const b = document.querySelector('#touches button[data-nom="' + nom + '"]'); if (b) { b.classList.add("faux"); setTimeout(() => b.classList.remove("faux"), 450); } }
+
+  // ---------- le dessin (même portée que lecture.html) ----------
+  let mesures = {};
+  function encre(cle) {
+    if (mesures[cle]) return mesures[cle];
+    const c = document.createElement("canvas").getContext("2d");
+    c.font = "100px " + POLICE;
+    const m = c.measureText(GLYPHE[cle]);
+    const h = (m.actualBoundingBoxAscent || 70) + (m.actualBoundingBoxDescent || 20);
+    return (mesures[cle] = { haut: m.actualBoundingBoxAscent || 70, h: h > 5 ? h : 90, gauche: m.actualBoundingBoxLeft || 0 });
+  }
+  function portee(cle, notes, o) {
+    const s = o.s, pas = o.pas || s * 2.7, x0 = s * 4.6, haut = s * 3.5, yBas = haut + s * 4;
+    const noms = o.noms || notes.some((n) => n.nom);
+    const W = Math.max(o.large || 0, x0 + pas * Math.max(1, notes.length) + s * 0.3), H = yBas + s * 3.5 + (noms ? s * 1.9 : 0);
+    const y = (d) => yBas - (d - BAS[cle]) * s / 2;
+    let h = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="portée en clé de ' + cle + '">';
+    for (let i = 0; i < 5; i++) h += '<line x1="' + s * 0.4 + '" x2="' + (W - s * 0.4) + '" y1="' + (yBas - i * s) + '" y2="' + (yBas - i * s) + '" stroke="#4a463e" stroke-width="' + Math.max(1, s * 0.07) + '"/>';
+    const e = encre(cle);
+    const hCle = cle === "fa" ? s * 2.6 : s * 7.1, yHaut = cle === "fa" ? haut - s * 0.08 : haut - s * 1.25;
+    const corps = 100 * hCle / e.h;
+    h += '<text x="' + (s * 0.75 + e.gauche * corps / 100) + '" y="' + (yHaut + e.haut * corps / 100) + '" font-size="' + corps + '" font-family=\'' + POLICE + '\' fill="#1d1b17">' + GLYPHE[cle] + "</text>";
+    if (o.marque >= 0 && o.marque < notes.length) {
+      const mx = x0 + pas * (o.marque + 0.5), my = yBas + s * 2.75;
+      h += '<path d="M' + mx + " " + my + "l" + (-s * 0.42) + " " + s * 0.62 + "h" + s * 0.84 + 'z" fill="#1c6fd6"/>';
+    }
+    notes.forEach((n, i) => {
+      if (n.cache) return;
+      const p = note(notePart(n.k)), d = p.degre - BAS[cle], cx = x0 + pas * (i + 0.5), cy = y(p.degre), c = n.couleur || "#1d1b17";
+      const traits = [];
+      for (let t = -2; t >= d; t -= 2) traits.push(t);
+      for (let t = 10; t <= d; t += 2) traits.push(t);
+      for (const t of traits) h += '<line x1="' + (cx - s * 1.05) + '" x2="' + (cx + s * 1.05) + '" y1="' + (yBas - t * s / 2) + '" y2="' + (yBas - t * s / 2) + '" stroke="#4a463e" stroke-width="' + Math.max(1, s * 0.07) + '"/>';
+      if (n.halo) h += '<circle cx="' + cx + '" cy="' + cy + '" r="' + s * 1.25 + '" fill="none" stroke="' + c + '" stroke-opacity=".35" stroke-width="' + s * 0.16 + '"/>';
+      h += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + s * 0.63 + '" ry="' + s * 0.44 + '" transform="rotate(-22 ' + cx + " " + cy + ')" fill="' + c + '"/>';
+      if (o.hampes !== false) {
+        const bas = d >= 4, xh = cx + (bas ? -1 : 1) * s * 0.56;
+        h += '<line x1="' + xh + '" x2="' + xh + '" y1="' + (cy + (bas ? 1 : -1) * s * 0.12) + '" y2="' + (cy + (bas ? 1 : -1) * s * 3.2) + '" stroke="' + c + '" stroke-width="' + Math.max(1.2, s * 0.11) + '"/>';
+      }
+      if (n.nom) h += '<text x="' + cx + '" y="' + (H - s * 0.45) + '" text-anchor="middle" font-size="' + s * 1.15 + '" font-weight="600" fill="' + c + '">' + n.nom + "</text>";
+    });
+    return h + "</svg>";
+  }
+  const PAR_LIGNE = 5;
+  function lignes(cle, liste, o) {
+    const s = o.s, pas = o.pas, large = s * 4.6 + pas * PAR_LIGNE + s * 0.3;
+    let h = "";
+    for (let a = 0; a < liste.length; a += PAR_LIGNE) {
+      const m = o.marque >= a && o.marque < a + PAR_LIGNE ? o.marque - a : -1;
+      h += portee(cle, liste.slice(a, a + PAR_LIGNE), Object.assign({}, o, { large, marque: m }));
+    }
+    return h;
+  }
+  function deuxMains(rh, lh, o) {    // par morceaux de 5 : la clé de sol (main droite) au-dessus de la clé de fa (main gauche)
+    const s = o.s, pas = o.pas, large = s * 4.6 + pas * PAR_LIGNE + s * 0.3;
+    let h = "";
+    for (let a = 0; a < rh.length; a += PAR_LIGNE) {
+      const m = o.marque >= a && o.marque < a + PAR_LIGNE ? o.marque - a : -1;
+      h += portee("sol", rh.slice(a, a + PAR_LIGNE), { s, pas, large, marque: -1 });
+      h += portee("fa", lh.slice(a, a + PAR_LIGNE), { s, pas, large, marque: m });
+      if (a + PAR_LIGNE < rh.length) h += '<div style="height:8px"></div>';
+    }
+    return h;
+  }
+  function rythme(motif, pos) {      // une ligne de rythme (8 temps), curseur bleu au temps « pos »
+    const s = 14, x0 = s * 1.4, u = s * 4.2, W = x0 + 8 * u + s, yl = s * 5, H = s * 8.4;
+    let h = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="rythme">';
+    h += '<line x1="' + s * 0.4 + '" x2="' + (W - s * 0.4) + '" y1="' + yl + '" y2="' + yl + '" stroke="#4a463e" stroke-width="1.4"/>';
+    h += '<text x="' + s * 0.5 + '" y="' + (yl - s * 0.15) + '" font-size="' + s * 1.3 + '" font-weight="700" fill="#1d1b17">4</text><text x="' + s * 0.5 + '" y="' + (yl + s * 1.15) + '" font-size="' + s * 1.3 + '" font-weight="700" fill="#1d1b17">4</text>';
+    for (const b of [4, 8]) { const x = x0 + b * u - s * 0.3; h += '<line x1="' + x + '" x2="' + x + '" y1="' + (yl - s * 2) + '" y2="' + (yl + s * 2) + '" stroke="#4a463e" stroke-width="' + (b === 8 ? 3 : 1.4) + '"/>'; }
+    const tete = (x, c, plein) => '<ellipse cx="' + x + '" cy="' + yl + '" rx="' + s * 0.63 + '" ry="' + s * 0.44 + '" transform="rotate(-22 ' + x + " " + yl + ')" fill="' + (plein ? c : "#f7f2e6") + '" stroke="' + c + '" stroke-width="' + (plein ? 0 : s * 0.16) + '"/>';
+    const hampe = (x, c) => '<line x1="' + (x + s * 0.56) + '" x2="' + (x + s * 0.56) + '" y1="' + (yl - s * 0.1) + '" y2="' + (yl - s * 3.2) + '" stroke="' + c + '" stroke-width="' + s * 0.11 + '"/>';
+    const crochet = (x, c) => '<path d="M' + (x + s * 0.56) + " " + (yl - s * 3.2) + "q" + s * 0.2 + " " + s * 1.1 + " " + s * 1.1 + " " + s * 1.6 + "q" + s * 0.4 + " " + s * 0.5 + " " + s * 0.1 + " " + s * 1.2 + '" fill="none" stroke="' + c + '" stroke-width="' + s * 0.16 + '"/>';
+    const point = (x, c) => '<circle cx="' + (x + s * 1.05) + '" cy="' + (yl - s * 0.2) + '" r="' + s * 0.17 + '" fill="' + c + '"/>';
+    for (const m of motif) {
+      const c = m.etat === "faux" ? "#d23b3b" : "#1d1b17", x = x0 + m.debut * u + u * 0.35;
+      if (m.etat === "faux") h += '<rect x="' + (x0 + m.debut * u + 2) + '" y="' + (yl - s * 3.8) + '" width="' + (FIG[m.f].dur * u - 6) + '" height="' + s * 5.6 + '" rx="6" fill="#d23b3b" fill-opacity=".1"/>';
+      if (m.f === "noire") h += tete(x, c, true) + hampe(x, c);
+      else if (m.f === "blanche") h += tete(x, c, false) + hampe(x, c);
+      else if (m.f === "bpointee") h += tete(x, c, false) + hampe(x, c) + point(x, c);
+      else if (m.f === "ronde") h += '<ellipse cx="' + x + '" cy="' + yl + '" rx="' + s * 0.78 + '" ry="' + s * 0.5 + '" fill="#f7f2e6" stroke="' + c + '" stroke-width="' + s * 0.2 + '"/>';
+      else if (m.f === "croches") { const x2 = x + u / 2; h += tete(x, c, true) + hampe(x, c) + tete(x2, c, true) + hampe(x2, c) + '<rect x="' + (x + s * 0.5) + '" y="' + (yl - s * 3.3) + '" width="' + (u / 2 + s * 0.12) + '" height="' + s * 0.5 + '" fill="' + c + '"/>'; }
+      else if (m.f === "pointee") { const x2 = x + u * 1.5; h += tete(x, c, true) + hampe(x, c) + point(x, c) + tete(x2, c, true) + hampe(x2, c) + crochet(x2, c); }
+      else if (m.f === "soupir") h += '<path d="M' + (x - s * 0.3) + " " + (yl - s * 1.7) + "l" + s * 0.7 + " " + s * 0.9 + "l" + (-s * 0.7) + " " + s * 0.7 + "l" + s * 0.7 + " " + s * 0.9 + "q" + (-s * 1.0) + " " + (-s * 0.3) + " " + (-s * 0.3) + " " + s * 1.0 + '" fill="none" stroke="' + c + '" stroke-width="' + s * 0.22 + '" stroke-linejoin="round"/>';
+      else if (m.f === "demi") { const x2 = x + u / 2; h += '<circle cx="' + (x - s * 0.1) + '" cy="' + (yl - s * 0.6) + '" r="' + s * 0.25 + '" fill="' + c + '"/><path d="M' + (x - s * 0.1) + " " + (yl - s * 0.45) + "q" + s * 0.5 + " " + s * 0.2 + " " + s * 0.8 + " " + (-s * 0.3) + "l" + (-s * 0.6) + " " + s * 1.9 + '" fill="none" stroke="' + c + '" stroke-width="' + s * 0.16 + '"/>' + tete(x2, c, true) + hampe(x2, c) + crochet(x2, c); }
+    }
+    if (pos >= 0 && pos <= 8) { const x = x0 + pos * u; h += '<line x1="' + x + '" x2="' + x + '" y1="' + (yl - s * 4) + '" y2="' + (yl + s * 2.6) + '" stroke="#1c6fd6" stroke-width="3" stroke-linecap="round"/>'; }
+    for (let b = 0; b < 8; b++) h += '<text x="' + (x0 + b * u + u * 0.35) + '" y="' + (yl + s * 2.9) + '" text-anchor="middle" font-size="' + s * 0.95 + '" fill="#8d8676">' + (b % 4 + 1) + "</text>";
+    return h + "</svg>";
+  }
+
+  // ---------- l'écoute : micro du téléphone (même méthode que lecture.html) ----------
+  function hauteur(buf, sr) {
+    let x = buf, r = sr;
+    if (sr > 30000) { const m = buf.length >> 1; x = new Float32Array(m); for (let i = 0; i < m; i++) x[i] = (buf[2 * i] + buf[2 * i + 1]) * 0.5; r = sr / 2; }
+    const n = x.length;
+    let moy = 0; for (let i = 0; i < n; i++) moy += x[i]; moy /= n;
+    let e = 0; for (let i = 0; i < n; i++) { x[i] -= moy; e += x[i] * x[i]; }
+    const rms = Math.sqrt(e / n);
+    const maxLag = Math.min(Math.floor(r / 62), n >> 1), minLag = Math.max(2, Math.floor(r / 1500)), W = n - maxLag;
+    if (rms < 1e-4 || W < 64) return { f: 0, clarte: 0, rms };
+    const nsdf = new Float32Array(maxLag + 2);
+    for (let t = 0; t <= maxLag + 1 && t < n - W + 1; t++) {
+      let ac = 0, m = 0;
+      for (let i = 0; i < W; i++) { const a = x[i], b = x[i + t]; ac += a * b; m += a * a + b * b; }
+      nsdf[t] = m > 0 ? 2 * ac / m : 0;
+    }
+    const pics = [];
+    let t = 1;
+    while (t <= maxLag && nsdf[t] > 0) t++;
+    while (t <= maxLag) {
+      while (t <= maxLag && nsdf[t] <= 0) t++;
+      let best = -1, bv = 0;
+      while (t <= maxLag && nsdf[t] > 0) { if (nsdf[t] > bv) { bv = nsdf[t]; best = t; } t++; }
+      if (best > 0 && best >= minLag) pics.push([best, bv]);
+    }
+    if (!pics.length) return { f: 0, clarte: 0, rms };
+    const max = pics.reduce((m, p) => Math.max(m, p[1]), 0);
+    const p = pics.find((q) => q[1] >= 0.88 * max);
+    const k = p[0], a = nsdf[k - 1], b = nsdf[k], c = nsdf[k + 1], den = a - 2 * b + c;
+    const dk = den ? 0.5 * (a - c) / den : 0;
+    return { f: r / (k + borne(dk, -0.5, 0.5)), clarte: b, rms };
+  }
+  const classeDe = (f) => { const m = Math.round(69 + 12 * Math.log2(f / 440)); return { midi: m, j: DEMI.indexOf(((m % 12) + 12) % 12) }; };
+  const M = { ctx: null, an: null, flux: null, buf: null, t: 0, plancher: 0.003, dernier: null, compte: 0, verrou: null, envMin: 1, coupT: 0, etat: "eteint", erreur: "" };
+  async function allumerMicro() {
+    if (M.etat === "on") return;
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { M.etat = "ko"; M.erreur = "Micro indisponible ici : réponds en touchant."; return pilule(); }
+    try {
+      M.flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      M.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (M.ctx.state === "suspended") await M.ctx.resume().catch(() => null);
+      const src = M.ctx.createMediaStreamSource(M.flux);
+      M.an = M.ctx.createAnalyser(); M.an.fftSize = 4096;
+      src.connect(M.an);                              // rien vers les haut-parleurs : aucun son
+      M.buf = new Float32Array(M.an.fftSize);
+      M.etat = "on"; M.erreur = "";
+      clearInterval(M.t); M.t = setInterval(ecouter, 35);
+      try { if (navigator.wakeLock) M.reveil = await navigator.wakeLock.request("screen"); } catch (e) { /* pas grave */ }
+    } catch (e) {
+      M.etat = "ko";
+      M.erreur = e && e.name === "NotAllowedError" ? "Micro refusé : réponds en touchant (ou autorise-le dans Chrome)." : "Micro indisponible ici : réponds en touchant.";
+    }
+    pilule();
+  }
+  function eteindreMicro() {
+    clearInterval(M.t);
+    try { M.flux && M.flux.getTracks().forEach((x) => x.stop()); } catch (e) {}
+    try { M.ctx && M.ctx.close(); } catch (e) {}
+    try { M.reveil && M.reveil.release(); } catch (e) {}
+    Object.assign(M, { ctx: null, an: null, flux: null, etat: "eteint", verrou: null, dernier: null, compte: 0 });
+    pilule();
+  }
+  function ecouter() {
+    if (!M.an || S.pausee) return;
+    M.an.getFloatTimeDomainData(M.buf);
+    const h = hauteur(M.buf, M.ctx.sampleRate), env = h.rms;
+    M.plancher = env < M.plancher ? M.plancher * 0.8 + env * 0.2 : Math.min(0.05, M.plancher * 1.002 + 1e-6);
+    const seuil = Math.max(0.006, M.plancher * 3);
+    let j = -1;
+    if (env > seuil && h.f >= 70 && h.f <= 1400 && h.clarte > 0.8) j = classeDe(h.f).j;
+    if (j >= 0 && j === M.dernier) M.compte++; else { M.dernier = j >= 0 ? j : null; M.compte = j >= 0 ? 1 : 0; }
+    const attaque = env > seuil * 1.5 && env > M.envMin * 2.2;
+    if (attaque && performance.now() - M.coupT > 120) { M.coupT = performance.now(); coup(t() - 25, "micro"); }   // une attaque = un coup (rythme)
+    if (env < seuil || attaque) { M.verrou = null; M.envMin = env; }
+    M.envMin = Math.min(M.envMin, env);
+    if (j >= 0 && M.compte >= 3 && j !== M.verrou) { M.verrou = j; M.envMin = env; repondre(NOMS[j], "micro"); }
+  }
+  // ---------- piano MIDI (câble USB) : si le navigateur le permet ----------
+  const MI = { etat: "eteint" };
+  function allumerMidi() {
+    if (MI.etat !== "eteint" || !navigator.requestMIDIAccess) return;
+    MI.etat = "attente";
+    navigator.requestMIDIAccess().then((acc) => {
+      const brancher = () => { let n = 0; acc.inputs.forEach((inp) => { n++; inp.onmidimessage = midi; }); MI.etat = n ? "on" : "vide"; pilule(); };
+      acc.onstatechange = brancher; brancher();
+    }).catch(() => { MI.etat = "ko"; });
+  }
+  function midi(e) {
+    const d = e.data; if (!d || d.length < 3 || (d[0] & 0xf0) !== 0x90 || !d[2]) return;
+    coup(t(), "midi");
+    const j = DEMI.indexOf(d[1] % 12); if (j >= 0) repondre(NOMS[j], "midi");
+  }
+  function pilule() {
+    const b = $("#micro");
+    b.className = "pilule " + (M.etat === "on" || MI.etat === "on" ? "on" : M.etat === "ko" ? "ko" : "");
+    b.querySelector("span").textContent = MI.etat === "on" ? "Piano MIDI" : M.etat === "on" ? "Micro allumé" : M.etat === "ko" ? "Au toucher" : "Allumer le micro";
+    if (S.phase === "jeu") peindre(); else rapport();
+  }
+
+  // ---------- les réponses ----------
+  function repondre(nom, source) {
+    if (S.phase !== "jeu" || S.pausee || !S.ex || !NOMS.includes(nom)) return false;
+    if (S.ex.id === "rythme") return false;
+    const n = performance.now(); if (source === "bouton" && n - (S.dernierBouton || 0) < 120) return false; S.dernierBouton = n;
+    S.ex.note(nom, source); return true;
+  }
+  function coup(q, source) { if (S.phase === "jeu" && !S.pausee && S.ex && S.ex.coup) S.ex.coup(q, source); }
+  $("#touches").innerHTML = NOMS.map((n) => '<button type="button" data-nom="' + n + '">' + n + "</button>").join("");
+  $("#touches").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b) { e.preventDefault(); repondre(b.dataset.nom, "bouton"); } });
+  $("#ecarts").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b && S.phase === "jeu" && !S.pausee && S.ex && S.ex.ecart) { e.preventDefault(); S.ex.ecart(+b.dataset.n); } });
+  $("#tape").addEventListener("pointerdown", (e) => { e.preventDefault(); coup(t(), "toucher"); });
+  $("#commencer").addEventListener("click", commencerSeance);
+  $("#pause").addEventListener("click", () => mettrePause(true));
+  $("#reprendre").addEventListener("click", () => mettrePause(false));
+  $("#arreter").addEventListener("click", () => { mettrePause(false); if (S.ex && S.ex.arret) S.ex.arret(); accueil(); });
+  $("#micro").addEventListener("click", () => { if (M.etat === "on") eteindreMicro(); else { M.etat = "eteint"; allumerMicro(); } allumerMidi(); });
+  document.addEventListener("keydown", (e) => {
+    const T = { d: "do", r: "ré", m: "mi", f: "fa", s: "sol", l: "la", i: "si" }, k = e.key.toLowerCase();
+    if (S.phase === "jeu" && S.ex && S.ex.id === "rythme" && k === " ") { e.preventDefault(); coup(t(), "clavier"); }
+    else if (S.phase === "jeu" && S.ex && S.ex.ecart && /^[2-8]$/.test(k)) S.ex.ecart(+k);
+    else if (T[k]) repondre(T[k], "clavier");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) mettrePause(true);
+    else if (M.ctx && M.ctx.state === "suspended") M.ctx.resume().catch(() => null);
+  });
+  setInterval(tic, 40);
+
+  // ---------- pour les essais automatiques (?test) ----------
+  function rapport() {
+    if (!TEST) return;
+    const X = S.ex;
+    $("#test-sortie").textContent = JSON.stringify({ phase: S.phase, etape: S.i >= 0 ? ETAPES[S.i].id : null, pause: S.pausee, perso: PERSO, micro: M.etat, midi: MI.etat, niv: D.niv,
+      score: S.score, seances: D.seances.length, derniere: S.derniere || null, cibles: ciblesTexte(),
+      ex: X ? { id: X.id, q: X.q || null, cur: X.cur, ligne: X.ligne ? X.ligne.map((x) => x.k) : X.rh ? X.rh.map((x) => x.k) : null, motif: X.motif ? X.motif.map((m) => m.f) : null } : null });
+  }
+  // pour les bancs : la bonne réponse de la question en cours
+  function bonne() {
+    const X = S.ex; if (!X) return null;
+    if (X.id === "reperes") return note(notePart(X.q.k)).nom;
+    if (X.id === "inter") return note(notePart(X.q.b)).nom;
+    if (X.id === "avance") { const j = X.ligne[X.cur] && X.ligne[X.cur].etat ? X.cur + 1 : X.cur; return X.ligne[j] ? note(notePart(X.ligne[j].k)).nom : null; }
+    if (X.id === "extraits") return X.reste[0] ? note(notePart(X.reste[0].k)).nom : null;
+    if (X.ligne) return note(notePart(X.ligne[X.cur].k)).nom;
+    return null;
+  }
+  window.LV = { etat: () => ({ S, D, M, MI }), repondre, coup: (q) => coup(q == null ? t() : q, "banc"), t, bonne, ecart: (n) => S.ex && S.ex.ecart && S.ex.ecart(n), commencer: commencerSeance, pause: mettrePause, piscine, ETAPES, sauter: () => { if (S.phase === "jeu") S.fin = t(); else if (S.phase === "entre") S.entre = t(); }, rythme, accueil };
+  if (TEST) setInterval(rapport, 200);
+
+  accueil(); pilule();
+  if (document.fonts && document.fonts.load) {
+    Promise.race([document.fonts.load("100px \"Noto Music\"", "\u{1D11E}\u{1D122}"), new Promise((ok) => setTimeout(ok, 2500))])
+      .then(() => { mesures = {}; peindre(); }).catch(() => null);
+  }
+})();
+</script>
+</body>
+</html>

@@ -542,6 +542,7 @@
     const d = e.data || {};
     if (d.nova === "montre" && typeof d.orientation === "string") return orienter(d.orientation === "paysage", typeof d.n === "number" ? d.n : 0);
     if (d.nova === "montre" && d.clavier === true) P.classList.add("clavier");
+    if (d.nova === "ouvrir-appli" && (d.cle === "lecture-vue" || d.cle === "lecture") && window.NovaApplis) { fermer(); NovaApplis.lancer(d.cle); }   // 05/12 : page montrée -> vraie appli (micro + sauvegarde)
   });
   addEventListener("resize", () => { disposer(); setTimeout(disposer, 250); });
   document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) P.classList.remove("plein"); setTimeout(disposer, 60); });

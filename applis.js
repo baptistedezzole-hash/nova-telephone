@@ -37,6 +37,7 @@
   const LOCALES = [
     { cle: "cartable", titre: "Cartable", ic: "cartable", teinte: "#e7a35c", url: "cartable/interface/index.html", hl: true },
     { cle: "lecture", titre: "Lecture de notes", ic: "lecture", teinte: "#8fd8ff", url: "lecture.html", hl: true, micro: true },
+    { cle: "lecture-vue", titre: "Lecture à vue", ic: "lecture", teinte: "#ffd27a", url: "lecture-vue.html", hl: true, micro: true },   // 05/12 : séance de 15 min
     { cle: "labo", titre: "Labo Netrunner", ic: "labo", teinte: "#3df2e0", url: "labo.html", hl: true },   // 26/11 : mesures servies par le PC
   ];
   // 26/11 : Labo Netrunner autonome = appli Android (le téléphone scanne lui-même, sans le PC), publiée en Release GitHub
@@ -261,7 +262,7 @@
     if (f) f.remove();
     f = document.createElement("iframe");
     f.title = o.titre;
-    if (o.micro) f.allow = "microphone; autoplay";
+    if (o.micro) f.allow = "microphone; autoplay; midi";
     f.src = new URL(o.url, RACINE).href;
     V.appendChild(f);
     V.querySelector(".titre").textContent = o.titre;
