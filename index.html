@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="ff528b5d6ed4caa1">
+<meta name="nova-version" content="d41dd6bbe494bb91">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -1806,7 +1806,7 @@ async function boucle() {
   let attente = 0;
   for (;;) {
     try {
-      const d = await api(`/api/etat?apres=${seq}&attente=${attente}`, undefined, { delai: attente ? 35000 : 12000, surCtl: c => { pollCtl = c; } });
+      const d = await api(`/api/etat?apres=${seq}&attente=${attente}&vis=${document.visibilityState === "visible" ? 1 : 0}`, undefined, { delai: attente ? 35000 : 12000, surCtl: c => { pollCtl = c; } });
       reveilPoll = false;
       if (!connecte && !avisMicro) avis("");   // garder l explication du micro (2026-11-12)
       const premier = !connecte; connecte = dejaConnecte = true; attente = 20; seq = d.seq; whisperPC = d.whisper;
