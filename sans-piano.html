@@ -272,21 +272,23 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   // jamais deux fois la même réponse d'affilée ; une cible du coach n'est prise que si elle ne répète pas la précédente.
   function tirer(cle, choix, coachVeut) {
     const s = J.sacs || (J.sacs = {}), der = J.der || (J.der = []), dernier = der[der.length - 1];
-    const deuxPareils = choix.length <= 2 && der.length >= 2 && der[der.length - 1] === der[der.length - 2];
+    // interdit : 3+ choix = pas la même que la précédente ; 2 choix (quinte/octave, majeur/mineur) = jamais 3 fois de suite
+    const interdit = choix.length > 2 ? dernier : (der.length >= 2 && der[der.length - 1] === der[der.length - 2] ? dernier : undefined);
+    const remplir = () => {
+      const sac = [];
+      const tours = choix.length <= 2 ? 2 : 1;                       // 2 choix : sac de 4 (2 + 2), donc moitié-moitié
+      for (let t = 0; t < tours; t++) sac.push(...choix);
+      for (let i = sac.length - 1; i > 0; i--) { const k = entier(i + 1); [sac[i], sac[k]] = [sac[k], sac[i]]; }
+      return (s[cle] = sac);
+    };
     let v;
-    if (coachVeut != null && choix.includes(coachVeut) && (choix.length <= 2 ? !(deuxPareils && coachVeut === dernier) : coachVeut !== dernier)) v = coachVeut;
+    if (coachVeut != null && choix.includes(coachVeut) && coachVeut !== interdit) v = coachVeut;
     else {
       let sac = s[cle];
-      if (!sac || !sac.length || sac.some((x) => !choix.includes(x))) {
-        sac = [];
-        const tours = choix.length <= 2 ? 2 : 1;                       // majeur / mineur : sac de 4 (2 + 2)
-        for (let t = 0; t < tours; t++) sac.push(...choix);
-        for (let i = sac.length - 1; i > 0; i--) { const k = entier(i + 1); [sac[i], sac[k]] = [sac[k], sac[i]]; }
-        if (sac.length > 1 && sac[sac.length - 1] === dernier) { const k = entier(sac.length - 1); [sac[sac.length - 1], sac[k]] = [sac[k], sac[sac.length - 1]]; }
-        s[cle] = sac;
-      }
-      let i = sac.length - 1;
-      if (choix.length > 2 ? sac[i] === dernier : (deuxPareils && sac[i] === dernier)) { const j = sac.findIndex((x) => x !== dernier); if (j >= 0) i = j; }
+      if (!sac || !sac.length || sac.some((x) => !choix.includes(x))) sac = remplir();
+      let i = sac.map((x) => x !== interdit).lastIndexOf(true);
+      if (i < 0) { sac = remplir(); i = sac.map((x) => x !== interdit).lastIndexOf(true); }
+      if (i < 0) i = sac.length - 1;                                // un seul choix possible
       v = sac.splice(i, 1)[0];
     }
     der.push(v); if (der.length > 6) der.shift();
@@ -620,7 +622,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     $("#delai").textContent = "Délai du son : " + (M.delai || 0) + " ms · régler";
     if (!e.rythme) {
       const bs = e.boutons();
-      const col = Math.min(e.colonnes, innerWidth < 560 && bs.length > 4 ? (e.colonnes === 7 ? 7 : 3) : e.colonnes);
+      const col = Math.min(e.colonnes, bs.length, innerWidth < 560 && bs.length > 4 ? (e.colonnes === 7 ? 7 : 3) : e.colonnes);
       $("#rep").style.gridTemplateColumns = "repeat(" + col + ",1fr)";
     }
     question();
