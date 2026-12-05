@@ -27,6 +27,7 @@
     pc: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
     video: '<circle cx="12" cy="12" r="3.2"/><path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
     montre: '<path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/>',
+    doigt: '<path d="M9 11V5a1.5 1.5 0 0 1 3 0v5.5"/><path d="M12 10V8.5a1.5 1.5 0 0 1 3 0V11M15 10a1.5 1.5 0 0 1 3 0v4.5a5.5 5.5 0 0 1-5.5 5.5h-1A5 5 0 0 1 7 17.6L5 14a1.5 1.5 0 0 1 2.5-1.6L9 14"/>',
     labo: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.5-5.5"/><circle cx="15.5" cy="15" r="1.1" fill="currentColor"/><circle cx="8" cy="9.5" r="1" fill="currentColor"/>',
     trading: '<path d="M4 19h16"/><path d="M6 16l4-5 3 3 5-7"/><path d="M15 7h3v3"/>',
     jdr: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><path d="M12 3l-4.2 7.5h8.4zM7.8 10.5L4.2 16.5M16.2 10.5l3.6 6M7.8 10.5L12 21l4.2-10.5"/>',
@@ -38,6 +39,7 @@
     { cle: "cartable", titre: "Cartable", ic: "cartable", teinte: "#e7a35c", url: "cartable/interface/index.html", hl: true },
     { cle: "lecture", titre: "Lecture de notes", ic: "lecture", teinte: "#8fd8ff", url: "lecture.html", hl: true, micro: true },
     { cle: "lecture-vue", titre: "Lecture à vue", ic: "lecture", teinte: "#ffd27a", url: "lecture-vue.html", hl: true, micro: true },   // 05/12 : séance de 15 min
+    { cle: "sans-piano", titre: "Sans piano", ic: "doigt", teinte: "#ffb06b", url: "sans-piano.html", hl: true, son: true },   // 05/12 : exercices au doigt, hors ligne (train)
     { cle: "labo", titre: "Labo Netrunner", ic: "labo", teinte: "#3df2e0", url: "labo.html", hl: true },   // 26/11 : mesures servies par le PC
   ];
   // 26/11 : Labo Netrunner autonome = appli Android (le téléphone scanne lui-même, sans le PC), publiée en Release GitHub
@@ -262,7 +264,7 @@
     if (f) f.remove();
     f = document.createElement("iframe");
     f.title = o.titre;
-    f.allow = o.micro ? "microphone; autoplay; midi; fullscreen" : "fullscreen";   // 05/12 : plein écran possible (et quittable) dans l'appli
+    f.allow = o.micro ? "microphone; autoplay; midi; fullscreen" : (o.son ? "autoplay; fullscreen" : "fullscreen");   // 05/12 : plein écran possible (et quittable) dans l'appli
     f.src = new URL(o.url, RACINE).href;
     V.appendChild(f);
     V.querySelector(".titre").textContent = o.titre;
