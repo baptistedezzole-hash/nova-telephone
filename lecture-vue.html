@@ -12,92 +12,126 @@
      Avant / après, comparé à hier ; la séance suivante insiste sur les notes, intervalles et rythmes ratés ou lents.
      Difficulté par domaine : > 85 % de réussite = ça monte, < 60 % = ça redescend un peu (fenêtre glissante de 10 réponses).
      Réponses : micro (hauteur trouvée ici, même méthode que lecture.html), piano MIDI (USB), ou au toucher. Aucun doigté.
-     Gardé dans ce navigateur (localStorage « nova-lecture-vue-1 ») ; sans stockage (page montrée), tout marche en mémoire. -->
+     Gardé dans ce navigateur (localStorage « nova-lecture-vue-1 ») ; sans stockage (page montrée), tout marche en mémoire.
+     2026-12-05 (soir) : progression PARTAGÉE téléphone / Surface / gros PC par le serveur de Nova (route /api/montrer/lecture-vue,
+     clé d'appareil, aucune clé dans la page) : fusion par séance datée, jamais d'écrasement ; hors ligne = gardé ici puis envoyé.
+     La séance démarre toute seule (zéro bouton) ; tout tient sur un écran ; une note tenue ne compte qu'une fois (front montant) ;
+     3 interrupteurs gardés sur l'appareil : noms dits à la voix (coupé par défaut), micro, clavier MIDI. -->
 <style>
 :root{
   --fond:#07041a; --fond2:#120b2e; --texte:#f4efff; --doux:#b9b0d6; --ligne:#2b2156;
   --papier:#f7f2e6; --encre:#1d1b17; --juste:#1f9d55; --faux:#d23b3b; --encours:#1c6fd6;
   --accent:#8f7bff; --touche:#fbfaf7; --touche-bord:#cfc8b8;
 }
+/* 2026-12-05 : TOUT tient sur un seul écran, sans défilement (Surface debout sur le piano en portrait d'abord,
+   paysage, téléphone, PC) : la portée prend toute la place qui reste, le reste est compact. */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--fond);color:var(--texte)}
-body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;
-  padding:max(10px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));
-  display:flex;flex-direction:column;gap:10px;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;background:var(--fond);color:var(--texte);height:100%;overflow:hidden}
+body{font:clamp(13px,1.7vmin,17px)/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;height:100dvh;
+  padding:max(6px,env(safe-area-inset-top)) clamp(8px,2vw,22px) max(8px,env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:clamp(4px,1vh,10px);overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;border:0;cursor:pointer}
 [hidden]{display:none!important}
-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;margin:0;color:var(--doux)}
-.pilule{display:flex;align-items:center;gap:8px;background:var(--fond2);border:1px solid var(--ligne);padding:8px 14px;border-radius:999px;font-size:15px}
-#micro i{width:10px;height:10px;border-radius:50%;background:#6b628c;flex:none}
-#micro.on i{background:#3ee07f;box-shadow:0 0 10px #3ee07f}
-#micro.ko i{background:var(--faux)}
-.carte{background:var(--fond2);border:1px solid var(--ligne);border-radius:18px;padding:16px}
-#accueil{display:flex;flex-direction:column;gap:12px;flex:1}
-#accueil h2{margin:0;font-size:28px;font-weight:700}
-#accueil .date{color:var(--doux);font-size:15px;margin-top:2px}
-.etapes{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.etapes span{background:#1b1340;border:1px solid var(--ligne);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--doux)}
-#cible{margin:12px 0 0;font-size:15px}
-#cible b{color:#d9d0ff}
-#commencer{width:100%;padding:22px;border-radius:20px;background:var(--accent);color:#fff;font-size:24px;font-weight:700;box-shadow:0 8px 30px #8f7bff55}
-#progres h3{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--doux);letter-spacing:.08em;text-transform:uppercase}
-#progres .chiffre{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
-#progres .sous{color:var(--doux);font-size:14px}
-#progres svg{width:100%;height:auto;display:block;margin-top:8px}
-#ailleurs{font-size:14px;color:var(--doux);text-align:center}
-#ailleurs button{display:block;margin:8px auto 0;padding:12px 16px;border-radius:14px;background:#231a4d;color:var(--texte);font-size:15px}
-#autre{color:var(--doux);font-size:14px;text-align:center;text-decoration:none}
-#seance{display:flex;flex-direction:column;gap:10px;flex:1}
-#barre{display:flex;align-items:center;gap:10px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;min-height:32px}
+h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;margin:0;color:var(--doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sync-err{color:#ff7d7d;font-size:12px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* les 3 interrupteurs : dans le coin, discrets, gardés sur cet appareil */
+#regl{display:flex;gap:6px;flex:none}
+.inter{display:flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--ligne);padding:4px 10px;border-radius:999px;font-size:12px;color:#8d84b3;min-height:32px}
+.inter i{width:24px;height:14px;border-radius:7px;background:#2a2350;position:relative;flex:none}
+.inter i::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#6b628c;transition:left .15s}
+.inter.on{color:var(--texte);border-color:#43378a}
+.inter.on i{background:#1f5c3a}
+.inter.on i::after{left:12px;background:#3ee07f}
+.inter.ko i::after{background:var(--faux)}
+.carte{background:var(--fond2);border:1px solid var(--ligne);border-radius:16px;padding:clamp(8px,1.6vh,16px)}
+#accueil,#seance,#bilan{display:flex;flex-direction:column;gap:clamp(4px,1vh,10px);flex:1;min-height:0}
+#accueil h2{margin:0;font-size:clamp(20px,3.4vh,28px);font-weight:700}
+#accueil .date{color:var(--doux);margin-top:2px}
+.etapes{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.etapes span{background:#1b1340;border:1px solid var(--ligne);border-radius:999px;padding:3px 10px;font-size:13px;color:var(--doux)}
+#cible{margin:10px 0 0}
+#cible b,#e-cible b{color:#d9d0ff}
+#commencer{width:100%;padding:clamp(12px,2.4vh,22px);border-radius:18px;background:var(--accent);color:#fff;font-size:clamp(18px,3vh,24px);font-weight:700;flex:none}
+#progres{flex:1;min-height:0;display:flex;flex-direction:column}
+#progres h3,#progres2 h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--doux);letter-spacing:.08em;text-transform:uppercase}
+.chiffre{font-size:clamp(20px,3.4vh,30px);font-weight:700;font-variant-numeric:tabular-nums}
+.sous{color:var(--doux);font-size:13px}
+#progres svg,#progres2 svg,#e-progres svg{width:100%;flex:1 1 0;min-height:30px;display:block;margin-top:6px}
+#ailleurs{font-size:14px;color:var(--doux);text-align:center;flex:none}
+#ailleurs button{display:block;margin:6px auto 0;padding:10px 16px;border-radius:14px;background:#231a4d;color:var(--texte)}
+#autre{color:var(--doux);font-size:13px;text-align:center;text-decoration:none;flex:none}
+#barre{display:flex;align-items:center;gap:10px;flex:none}
 #barre .quoi{flex:1;min-width:0}
-#barre .num{font-size:13px;color:var(--doux)}
-#barre .titre{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#temps{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
-#pause{width:46px;height:46px;border-radius:14px;background:#231a4d;font-size:18px}
-#jauge{height:6px;background:var(--fond2);border-radius:3px;overflow:hidden}
+#barre .num{font-size:12px;color:var(--doux)}
+#barre .titre{font-size:clamp(16px,2.6vh,22px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#temps{font-size:clamp(18px,3vh,28px);font-weight:700;font-variant-numeric:tabular-nums}
+#pause{width:36px;height:36px;border-radius:12px;background:#1b1340;font-size:13px;color:var(--doux);flex:none}
+#jauge{height:5px;background:var(--fond2);border-radius:3px;overflow:hidden;flex:none}
 #jauge i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6d5cff,#b6a8ff)}
-#pourquoi{margin:0;font-size:14px;color:var(--doux)}
-#papier{background:var(--papier);color:var(--encre);border-radius:16px;padding:10px 8px 6px;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:2px;position:relative}
-#papier svg{width:100%;height:auto;display:block}
-#infos{display:flex;justify-content:space-between;align-items:baseline;color:#5d574b;font-size:14px;padding:2px 6px 0;min-height:20px}
+#pourquoi{margin:0;font-size:13px;color:var(--doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+/* la portée : toute la hauteur qui reste (lisible de loin, posée sur le piano) */
+#papier{background:var(--papier);color:var(--encre);border-radius:16px;padding:clamp(6px,1.2vh,14px) clamp(6px,1vw,12px) 4px;flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:2px;position:relative}
+#portee{flex:1 1 0;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(2px,1vh,12px)}
+#portee svg{display:block;width:100%;flex:1 1 0;min-height:0;height:auto;max-height:100%}
+#portee .esp{flex:none;height:clamp(4px,1vh,10px)}
+#infos{display:flex;justify-content:space-between;align-items:baseline;color:#5d574b;font-size:clamp(12px,1.8vh,15px);padding:2px 6px 0;min-height:18px;flex:none}
 #infos b{color:var(--encre)}
-#compte{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:800;color:var(--encours);pointer-events:none}
-#retour{min-height:24px;text-align:center;font-size:17px;font-weight:600;color:#ff7d7d}
-#touches{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:auto}
-#touches button{height:88px;background:var(--touche);color:#2a2620;border-radius:0 0 10px 10px;border:1px solid var(--touche-bord);
-  display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;font-size:16px;font-weight:600;transition:background .12s}
+#compte{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(48px,12vh,140px);font-weight:800;color:var(--encours);pointer-events:none}
+#retour{min-height:1.4em;text-align:center;font-size:clamp(14px,2.2vh,19px);font-weight:600;color:#ff7d7d;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#touches{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;flex:none}
+#touches button{height:clamp(46px,8vh,96px);background:var(--touche);color:#2a2620;border-radius:0 0 10px 10px;border:1px solid var(--touche-bord);
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:clamp(6px,1.2vh,12px);font-size:clamp(14px,2vh,18px);font-weight:600;transition:background .12s;touch-action:manipulation}
 #touches button:active{background:#e6e0d2}
 #touches button.faux{background:#f6c0c0}
-#ecarts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:auto}
-#ecarts button{height:62px;border-radius:14px;background:var(--touche);color:#2a2620;font-size:19px;font-weight:700;border:1px solid var(--touche-bord)}
+#ecarts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:none}
+#ecarts button{height:clamp(40px,6.5vh,70px);border-radius:14px;background:var(--touche);color:#2a2620;font-size:clamp(16px,2.4vh,20px);font-weight:700;border:1px solid var(--touche-bord);touch-action:manipulation}
 #ecarts button.faux{background:#f6c0c0}
-#tape{margin-top:auto;height:150px;border-radius:22px;background:#231a4d;border:2px solid var(--accent);font-size:22px;font-weight:700;color:#e9e4ff;touch-action:manipulation}
+#tape{flex:none;height:clamp(60px,13vh,160px);border-radius:22px;background:#231a4d;border:2px solid var(--accent);font-size:clamp(17px,2.6vh,24px);font-weight:700;color:#e9e4ff;touch-action:manipulation}
 #tape.coup{background:#3a2c7a}
-#aide{font-size:13px;color:var(--doux);text-align:center;margin:0}
+#aide{font-size:12px;color:var(--doux);text-align:center;margin:0;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pause-voile{position:fixed;inset:0;background:#07041ae6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:5}
-#pause-voile button{padding:18px 30px;border-radius:18px;background:var(--accent);color:#fff;font-size:20px;font-weight:700;min-width:220px}
+#pause-voile button{padding:16px 30px;border-radius:18px;background:var(--accent);color:#fff;font-size:20px;font-weight:700;min-width:220px}
 #pause-voile .sec{background:#231a4d;font-size:16px;font-weight:600}
-#entre{position:fixed;inset:0;background:var(--fond);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;z-index:4}
+#entre{position:fixed;inset:0;background:var(--fond);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,1.6vh,14px);padding:clamp(12px,3vh,32px);text-align:center;z-index:4;overflow:hidden}
 #entre .num{color:var(--doux);font-size:15px}
-#entre h2{margin:0;font-size:30px}
-#entre p{margin:0;font-size:18px;max-width:420px;color:#e2dcff}
-#entre .dans{font-size:44px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
-#bilan{display:flex;flex-direction:column;gap:12px;flex:1}
-#bilan .gain{font-size:40px;font-weight:800;text-align:center;margin:6px 0 0}
+#entre h2{margin:0;font-size:clamp(24px,4.4vh,44px)}
+#entre p{margin:0;font-size:clamp(15px,2.4vh,22px);max-width:640px;color:#e2dcff}
+#entre .dans{font-size:clamp(36px,7vh,72px);font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+#e-cible{font-size:clamp(14px,2vh,18px);color:var(--doux);max-width:640px}
+#e-progres{width:min(560px,100%);max-height:28vh;display:flex;flex-direction:column;text-align:left}
+#e-progres:empty{display:none}
+#bilan .gain{font-size:clamp(28px,5vh,44px);font-weight:800;text-align:center;margin:0}
 #bilan .gain.mieux{color:#5fe39a}
 #bilan .gain-sous{text-align:center;color:var(--doux);margin:0}
-.avap{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:16px;align-items:baseline}
-.avap .t{color:var(--doux);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
-.avap b{font-variant-numeric:tabular-nums;font-size:18px}
-#bilan ul{margin:6px 0 0;padding-left:18px;font-size:15px}
-#bilan li{margin:3px 0}
-#fini{width:100%;padding:16px;border-radius:16px;background:var(--accent);color:#fff;font-size:18px;font-weight:700}
+.avap{display:grid;grid-template-columns:1fr auto auto;gap:4px 14px;align-items:baseline}
+.avap .t{color:var(--doux);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.avap b{font-variant-numeric:tabular-nums;font-size:clamp(15px,2.2vh,19px)}
+#bilan ul{margin:4px 0 0;padding-left:18px}
+#bilan li{margin:2px 0}
+#progres2{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+#fini{align-self:center;padding:8px 16px;border-radius:12px;background:#1b1340;color:var(--doux);font-size:14px;flex:none}
 #test-sortie{display:none}
+/* paysage (Surface couchée, PC, téléphone couché) : le bilan en deux colonnes */
+@media (min-aspect-ratio:5/4){
+  #bilan{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr auto;gap:10px}
+  #bilan > .b-gain{grid-column:1;grid-row:1} #bilan > .avap{grid-column:1;grid-row:2} #bilan > .b-liste{grid-column:1;grid-row:3;align-self:start}
+  #bilan > #progres2{grid-column:2;grid-row:1/4} #bilan > #fini{grid-column:1/3;grid-row:4}
+}
+/* très peu de hauteur (téléphone couché) : on enlève le superflu */
+@media (max-height:520px){
+  #pourquoi,#aide,h1,.etapes{display:none!important}
+  #entre p{font-size:14px}
+}
+@media (max-width:520px){ h1{display:none} .inter span{font-size:11px} .inter{padding:4px 7px} }
 </style>
 </head>
 <body>
-<header><h1>Lecture à vue</h1><button id="micro" class="pilule" type="button"><i></i><span>Micro</span></button></header>
+<header><h1>Lecture à vue</h1><span id="sync-err"></span><div id="regl">
+  <button id="r-voix" class="inter" type="button" aria-pressed="false" title="Reconnaissance vocale des noms de notes (do, ré, mi dits à la voix)"><i></i><span>Noms à la voix</span></button>
+  <button id="r-micro" class="inter" type="button" aria-pressed="false" title="Micro qui écoute la hauteur des notes jouées"><i></i><span>Micro</span></button>
+  <button id="r-midi" class="inter" type="button" aria-pressed="false" title="Clavier MIDI"><i></i><span>MIDI</span></button>
+</div></header>
 
 <section id="accueil">
   <div class="carte">
@@ -126,7 +160,7 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
 
 <section id="bilan" hidden></section>
 
-<div id="entre" hidden><div class="num" id="e-num"></div><h2 id="e-titre"></h2><p id="e-pourquoi"></p><div class="dans" id="e-dans"></div></div>
+<div id="entre" hidden><div class="num" id="e-num"></div><h2 id="e-titre"></h2><p id="e-pourquoi"></p><div id="e-cible"></div><div class="carte" id="e-progres"></div><div class="dans" id="e-dans"></div></div>
 <div id="pause-voile" hidden><button id="reprendre" type="button">Reprendre</button><button id="arreter" class="sec" type="button">Arrêter la séance</button></div>
 <pre id="test-sortie"></pre>
 <script>
@@ -204,6 +238,7 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
   let PERSO = !(params.get("stock") === "memoire");
   let brut = null;
   if (PERSO) { try { localStorage.setItem(CLE_STOCK + "-essai", "1"); localStorage.removeItem(CLE_STOCK + "-essai"); brut = localStorage.getItem(CLE_STOCK); } catch (e) { PERSO = false; } }
+  const RE_JOUR = /^\d{4}-\d\d-\d\d$/;
   function charger(s) {
     let d = null;
     try { d = JSON.parse(s || "null"); } catch (e) { d = null; }
@@ -212,10 +247,122 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     for (const k of Object.keys(MAXI)) niv[k] = borne(parseInt(d.niv && d.niv[k], 10) || 1, 1, MAXI[k]);
     const stats = { notes: {}, inter: {}, rythme: {} };
     for (const k of Object.keys(stats)) if (d.stats && d.stats[k] && typeof d.stats[k] === "object") stats[k] = d.stats[k];
-    return { v: 1, niv, stats, seances: Array.isArray(d.seances) ? d.seances.slice(-120) : [] };
+    const seances = (Array.isArray(d.seances) ? d.seances : []).filter((x) => x && typeof x === "object" && RE_JOUR.test(x.date || "") && +x.t > 0).slice(-120);
+    seances.forEach((x) => { if (typeof x.id !== "string" || !x.id) x.id = "s" + Math.round(+x.t); });   // même identifiant que le serveur
+    let niv_t = +d.niv_t > 0 ? +d.niv_t : 0;     // quand le niveau a changé pour la dernière fois (le plus récent gagne)
+    if (!niv_t && seances.length && Object.keys(niv).some((k) => niv[k] > 1)) niv_t = +seances[seances.length - 1].t || 0;
+    return { v: 1, niv, niv_t, stats, seances };
+  }
+  function nouvelId() {
+    const a = new Uint8Array(8);
+    try { crypto.getRandomValues(a); } catch (e) { for (let i = 0; i < 8; i++) a[i] = Math.floor(Math.random() * 256); }
+    return "v" + Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
   }
   const D = charger(brut);
   function sauver() { if (!PERSO) return; try { localStorage.setItem(CLE_STOCK, JSON.stringify(D)); } catch (e) { /* plein : tant pis */ } }
+
+  // ==== SYNCHRO DEBUT ====
+  // 2026-12-05 : progression PARTAGÉE téléphone / Surface / gros PC, par le serveur de Nova (/api/montrer/lecture-vue).
+  // Aucune clé dans la page publique : le téléphone a la sienne (appli Nova, « nova-conf-v1 ») ; le PC et la Surface reçoivent
+  // la leur dans l'ancre (#a=…, jamais envoyée sur le réseau) quand Nova ouvre la page (lecture_vue.py) : gardée sur
+  // l'appareil, puis effacée de l'adresse. Hors ligne : tout reste ici et part au retour du réseau ; le serveur FUSIONNE
+  // (séance datée = un identifiant, jamais doublée ni écrasée ; points faibles et niveau : le plus récent gagne).
+  const TUNNEL_OK = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+  const WIFI_OK = /^https:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}(:\d+)?$/;
+  const CLE_OK = /^[0-9a-f]{8}\.[A-Za-z0-9_-]{20,200}$/;
+  const CONF_LV = "nova-lecture-vue-conf";
+  const RE_STAT = { notes: /^(sol|fa):[A-G][0-8]$/, inter: /^i[1-8]$/, rythme: /^[a-z]{4,9}$/ };
+  const SY = { etat: "jamais", dernier: 0, envoyes: 0, recus: 0, erreur: "", refus: false };
+  let enCours = null, CONF_MEM = null;
+  function lireConf(k) { try { const c = JSON.parse(localStorage.getItem(k) || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } }
+  (function confDeLAncre() {      // #a=<clé d'appareil>&b=<tunnel>&l=<Wi-Fi>&m=pc|surface
+    const h = String((typeof location !== "undefined" && location.hash) || "").replace(/^#/, "");
+    if (!h) return;
+    const p = new URLSearchParams(h), a = p.get("a") || "";
+    if (CLE_OK.test(a)) {
+      const c = { appareil: a, base: TUNNEL_OK.test(p.get("b") || "") ? p.get("b") : "", local: WIFI_OK.test(p.get("l") || "") ? p.get("l") : "",
+        m: p.get("m") === "surface" ? "surface" : "pc" };
+      CONF_MEM = c;
+      try { localStorage.setItem(CONF_LV, JSON.stringify(c)); } catch (e) { /* gardée en mémoire seulement */ }
+    }
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* pas grave */ }
+  })();
+  const confNova = () => CONF_MEM || lireConf(CONF_LV) || lireConf("nova-conf-v1");
+  const APP = (() => { const c = CONF_MEM || lireConf(CONF_LV); return c ? (c.m === "surface" ? "surface" : "pc") : "tel"; })();
+  function fusionRecue(r) {
+    if (!r || typeof r !== "object") return false;
+    let change = false, seancesNeuves = false;
+    const vus = new Set(D.seances.map((x) => x.id));
+    for (const x of Array.isArray(r.seances) ? r.seances : []) {
+      if (!x || typeof x !== "object" || typeof x.id !== "string" || vus.has(x.id) || !RE_JOUR.test(x.date || "") || !(+x.t > 0)) continue;
+      vus.add(x.id); D.seances.push(x); change = seancesNeuves = true;
+    }
+    if (seancesNeuves) {
+      D.seances.sort((a, b) => String(a.date).localeCompare(String(b.date)) || (+a.t || 0) - (+b.t || 0));
+      D.seances = D.seances.slice(-120);
+    }
+    const st = r.stats && typeof r.stats === "object" ? r.stats : {};
+    for (const dom of Object.keys(RE_STAT)) {
+      const src = st[dom] && typeof st[dom] === "object" ? st[dom] : {};
+      for (const k of Object.keys(src)) {
+        const v = src[k], cur = D.stats[dom][k];
+        if (!RE_STAT[dom].test(k) || !v || typeof v !== "object" || !(+v.n >= 0) || !(+v.f >= 0)) continue;
+        if (cur && (+v.t || 0) <= (+cur.t || 0)) continue;     // la mesure la plus récente gagne
+        D.stats[dom][k] = { n: +v.n, f: +v.f, ms: +v.ms || 0, t: +v.t || 0 }; change = true;
+      }
+    }
+    const nt = +r.niv_t || 0, libre = S.phase === "accueil" || S.phase === "bilan" || (S.phase === "entre" && S.i === 0);
+    if (r.niv && typeof r.niv === "object" && nt > (D.niv_t || 0) && libre) {     // jamais en plein exercice
+      for (const k of Object.keys(MAXI)) { const x = parseInt(r.niv[k], 10); if (x >= 1) D.niv[k] = borne(x, 1, MAXI[k]); }
+      D.niv_t = nt; change = true;
+    }
+    if (change) sauver();
+    apresSynchro(change);
+    return change;
+  }
+  async function envoyerA(base, appareil) {
+    const corps = { seances: D.seances, stats: D.stats };
+    if (D.niv_t) { corps.niv = D.niv; corps.niv_t = D.niv_t; }
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const minuteur = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
+    try {
+      const meme = !base;
+      const r = await fetch((base || "") + "/api/montrer/lecture-vue", { method: "POST", cache: "no-store",
+        mode: meme ? "same-origin" : "cors", credentials: meme ? "same-origin" : "omit",
+        headers: Object.assign({ "Content-Type": "application/json" }, appareil ? { "X-Nova-Appareil": appareil } : {}),
+        body: JSON.stringify(corps), signal: ctl ? ctl.signal : undefined });
+      if (!r.ok) return { ok: false, statut: r.status };
+      return { ok: true, d: await r.json() };
+    } finally { clearTimeout(minuteur); }
+  }
+  function synchro() {
+    if (enCours) return enCours;
+    enCours = (async () => {
+      const c = confNova(), appareil = c && typeof c.appareil === "string" && CLE_OK.test(c.appareil) ? c.appareil : "";
+      const surGitHub = /\.github\.io$/.test(location.hostname);
+      const bases = [];
+      if (!surGitHub && location.protocol === "https:") bases.push("");   // page servie par Nova elle-même
+      if (c && WIFI_OK.test(c.local || "")) bases.push(c.local);
+      if (c && TUNNEL_OK.test(c.base || "")) bases.push(c.base);
+      if (!appareil && surGitHub) { SY.etat = "pas relié"; return false; }
+      if (!bases.length || (typeof navigator.onLine === "boolean" && !navigator.onLine)) { SY.etat = "hors ligne"; return false; }
+      for (const b of bases) {
+        try {
+          const r = await envoyerA(b, appareil);
+          if (r.ok) {
+            SY.etat = "ok"; SY.dernier = Date.now(); SY.envoyes++; SY.erreur = ""; SY.refus = false;
+            if (fusionRecue(r.d)) SY.recus++;
+            return true;
+          }
+          SY.erreur = "statut " + r.statut;
+          if (r.statut === 401 || r.statut === 403) { SY.refus = true; break; }   // clé refusée : inutile d'insister ailleurs
+        } catch (e) { SY.erreur = (e && e.name) || "réseau"; }
+      }
+      SY.etat = "en attente"; return false;
+    })().catch(() => false).finally(() => { enCours = null; apresSynchro(false); rapport(); });
+    return enCours;
+  }
+  // ==== SYNCHRO FIN ====
 
   // ---------- le hasard du jour (même date = même départ) ----------
   function graine(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -245,6 +392,7 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     st.n += 1; if (!ok) st.f += 1;
     if (ok && ms > 0) st.ms = st.ms ? Math.round(st.ms * 0.7 + Math.min(ms, 12000) * 0.3) : Math.min(ms, 12000);
     st.n = Math.round(st.n * 100) / 100; st.f = Math.round(st.f * 100) / 100;
+    st.t = Date.now();                                                 // la mesure la plus récente gagne d'un appareil à l'autre
   }
 
   // ---------- la séance ----------
@@ -266,7 +414,7 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
         else if (r < 0.6) D.niv[domNiv] = Math.max(1, avant - 1);
         if (D.niv[domNiv] !== avant || r > 0.85 || r < 0.6) S.fen[domNiv] = [];
         else f.shift();
-        if (D.niv[domNiv] !== avant) S.journalNiv.push({ dom: domNiv, de: avant, a: D.niv[domNiv] });
+        if (D.niv[domNiv] !== avant) { S.journalNiv.push({ dom: domNiv, de: avant, a: D.niv[domNiv] }); D.niv_t = Date.now(); }
       }
     }
     sauver();
@@ -276,20 +424,28 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     const deja = D.seances.filter((x) => x.date === AUJ).length;
     semer(AUJ + "#" + deja);
     Object.assign(S, { phase: "entre", i: 0, score: {}, fen: {}, nivDebut: Object.assign({}, D.niv), nivTest: D.niv.notes, journalNiv: [], pausee: false });
-    if (M.etat !== "on" && M.etat !== "ko") allumerMicro();
-    allumerMidi();
+    if (R.micro && M.etat !== "on" && M.etat !== "ko") allumerMicro();
+    if (R.midi) allumerMidi();
+    if (R.voix) allumerVoix();
     entrer(0);
+  }
+  function remplirEntree() {     // avant la 1re étape : ce qu'on cible aujourd'hui et la progression (le reste du temps : vide)
+    const prem = S.phase === "entre" && S.i === 0, c = prem ? ciblesTexte() : "";
+    $("#e-cible").innerHTML = !prem ? "" : c ? "Aujourd'hui on insiste sur : <b>" + c + "</b>." : D.seances.length ? "Aujourd'hui : on continue de monter." : "Première séance : on mesure ton niveau, puis tout s'adapte à toi.";
+    $("#e-progres").innerHTML = prem && D.seances.some((x) => x.test1 && x.test0) ? courbe() : "";
   }
   function entrer(i) {
     S.i = i; S.phase = "entre"; S.ex = null;
     const e = ETAPES[i];
     $("#e-num").textContent = "Étape " + (i + 1) + " sur " + ETAPES.length + " · " + Math.round(e.duree / 60 * 10) / 10 + " min";
     $("#e-titre").textContent = e.titre; $("#e-pourquoi").textContent = e.pourquoi;
-    S.entre = t() + (TEST ? 300 : 3500);
+    S.entre = t() + (TEST ? 300 : i === 0 ? 6000 : 3500);
+    remplirEntree();
     montrerEcran();
   }
   function lancerEtape() {
     const e = ETAPES[S.i];
+    if (S.i === 0) { S.nivDebut = Object.assign({}, D.niv); S.nivTest = D.niv.notes; }   // après la 1re synchro du jour
     S.phase = "jeu"; S.t0 = t(); S.fin = S.t0 + e.duree * 1000;
     retour("");
     $("#num").textContent = "Étape " + (S.i + 1) + " / " + ETAPES.length; $("#titre").textContent = e.titre; $("#pourquoi").textContent = e.pourquoi;
@@ -578,11 +734,11 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     const blocs = {};
     for (const e of ETAPES.slice(1, 6)) { const sc = S.score[e.id] || { justes: 0, total: 0, ms: 0 }; blocs[e.id] = { justes: sc.justes, total: sc.total, ms: sc.justes ? Math.round(sc.ms / sc.justes) : 0 }; }
     const hier = D.seances.filter((x) => x.date < AUJ && x.test1).slice(-1)[0] || null;
-    const s = { date: AUJ, t: Date.now(), test0: a, test1: b, blocs, niv: Object.assign({}, D.niv), nivDebut: S.nivDebut };
+    const s = { id: nouvelId(), app: APP, date: AUJ, t: Date.now(), test0: a, test1: b, blocs, niv: Object.assign({}, D.niv), nivDebut: S.nivDebut };
     D.seances.push(s); D.seances = D.seances.slice(-120); sauver();
     S.derniere = s;
     const gain = Math.round((b.npm - a.npm) * 10) / 10;
-    let h = '<div class="carte"><div class="gain' + (gain > 0 ? " mieux" : "") + '">' + (gain > 0 ? "+" + virgule(gain) : virgule(gain)) + " notes/min</div>";
+    let h = '<div class="carte b-gain"><div class="gain' + (gain > 0 ? " mieux" : "") + '">' + (gain > 0 ? "+" + virgule(gain) : virgule(gain)) + " notes/min</div>";
     h += '<p class="gain-sous">' + (gain > 0 ? "Tu lis plus vite qu'au début de la séance." : gain === 0 ? "Même vitesse qu'au début : la régularité paie." : "Un peu moins vite qu'au début : la fatigue compte, c'est normal.") + "</p></div>";
     h += '<div class="carte avap"><span class="t"></span><span class="t">Début</span><span class="t">Fin</span>' +
       "<span>Notes justes par minute</span><b>" + virgule(a.npm) + "</b><b>" + virgule(b.npm) + "</b>" +
@@ -591,14 +747,15 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     const montees = Object.keys(D.niv).filter((k) => D.niv[k] > S.nivDebut[k]);
     const NOMDOM = { notes: "Notes", inter: "Intervalles", rythme: "Rythme", avance: "Lire en avance", extrait: "Extraits" };
     const demain = ciblesTexte();
-    h += '<div class="carte">' + (hier ? "<b>" + (b.npm >= hier.test1.npm ? "Mieux qu'hier" : "Hier : " + virgule(hier.test1.npm) + " notes/min") + "</b>" : "<b>Première séance : c'est ta référence pour demain.</b>") +
+    h += '<div class="carte b-liste">' + (hier ? "<b>" + (b.npm >= hier.test1.npm ? "Mieux qu'hier" : "Hier : " + virgule(hier.test1.npm) + " notes/min") + "</b>" : "<b>Première séance : c'est ta référence pour demain.</b>") +
       "<ul>" + (montees.length ? "<li>Niveau en hausse : " + montees.map((k) => NOMDOM[k] + " " + S.nivDebut[k] + " → " + D.niv[k]).join(", ") + "</li>" : "") +
       (demain ? "<li>Demain on insiste sur : " + demain + "</li>" : "") + "</ul></div>";
     h += '<div class="carte" id="progres2">' + courbe() + "</div>";
-    h += '<button id="fini" type="button">Terminé</button>';
+    h += '<button id="fini" type="button">Une autre séance</button>';
     $("#bilan").innerHTML = h;
-    $("#fini").onclick = accueil;
+    $("#fini").onclick = commencerSeance;
     montrerEcran();
+    synchro();
   }
 
   // ---------- accueil ----------
@@ -607,7 +764,7 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     return n.concat(i, r).join(", ");
   }
   function courbe() {
-    const l = D.seances.filter((x) => x.test1).slice(-14);
+    const l = D.seances.filter((x) => x.test1 && x.test0).slice(-14);
     if (!l.length) return "<h3>Ta progression</h3><div class=\"sous\">Elle apparaîtra ici après ta première séance.</div>";
     const der = l[l.length - 1], prem = l[0], W = 320, H = 90, max = Math.max(5, ...l.map((x) => Math.max(x.test1.npm, x.test0.npm))) * 1.15;
     const X = (i) => (l.length === 1 ? W / 2 : 14 + i * (W - 28) / (l.length - 1)), Y = (v) => H - 8 - (v / max) * (H - 20);
@@ -647,7 +804,17 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
   function peindre() { if (S.phase === "jeu" && S.ex) S.ex.peindre(); rapport(); }
   let tRetour = 0;
   function retour(txt) { const r = $("#retour"); r.textContent = txt; clearTimeout(tRetour); if (txt) tRetour = setTimeout(() => { r.textContent = ""; }, 1800); }
-  function aide(txt) { const a = M.erreur && M.etat === "ko" ? M.erreur : txt; if ($("#aide").textContent !== a) $("#aide").textContent = a; }
+  function aide(txt) {
+    const a = R.micro && M.erreur && M.etat === "ko" ? M.erreur : R.micro && M.ctx && M.ctx.state === "suspended" ? "Touche l'écran une fois pour réveiller le micro." : txt;
+    if ($("#aide").textContent !== a) $("#aide").textContent = a;
+  }
+  function apresSynchro(change) {
+    const e = $("#sync-err"), txt = SY.refus ? "Synchro refusée : rouvre la page depuis Nova." : "";
+    if (e.textContent !== txt) e.textContent = txt;
+    if (!change) return;
+    if (S.phase === "accueil") accueil();
+    else if (S.phase === "entre" && S.i === 0) remplirEntree();
+  }
   function marquer(sel, n) { const b = document.querySelector(sel + ' button[data-n="' + n + '"]'); if (b) { b.classList.add("faux"); setTimeout(() => b.classList.remove("faux"), 450); } }
   function touche(nom) { const b = document.querySelector('#touches button[data-nom="' + nom + '"]'); if (b) { b.classList.add("faux"); setTimeout(() => b.classList.remove("faux"), 450); } }
 
@@ -710,7 +877,7 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
       const m = o.marque >= a && o.marque < a + PAR_LIGNE ? o.marque - a : -1;
       h += portee("sol", rh.slice(a, a + PAR_LIGNE), { s, pas, large, marque: -1 });
       h += portee("fa", lh.slice(a, a + PAR_LIGNE), { s, pas, large, marque: m });
-      if (a + PAR_LIGNE < rh.length) h += '<div style="height:8px"></div>';
+      if (a + PAR_LIGNE < rh.length) h += '<div class="esp"></div>';
     }
     return h;
   }
@@ -774,9 +941,23 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     return { f: r / (k + borne(dk, -0.5, 0.5)), clarte: b, rms };
   }
   const classeDe = (f) => { const m = Math.round(69 + 12 * Math.log2(f / 440)); return { midi: m, j: DEMI.indexOf(((m % 12) + 12) % 12) }; };
-  const M = { ctx: null, an: null, flux: null, buf: null, t: 0, plancher: 0.003, dernier: null, compte: 0, verrou: null, envMin: 1, coupT: 0, etat: "eteint", erreur: "" };
+  // 2026-12-05 : les 3 interrupteurs (gardés sur CET appareil, jamais synchronisés) : noms dits à la voix (coupé par défaut),
+  // micro (hauteur des notes), clavier MIDI.
+  const CLE_REGL = "nova-lecture-vue-reglages";
+  const R = { voix: false, micro: true, midi: true };
+  try { const r = JSON.parse(localStorage.getItem(CLE_REGL) || "null"); if (r && typeof r === "object") for (const k of Object.keys(R)) if (typeof r[k] === "boolean") R[k] = r[k]; } catch (e) { /* défauts */ }
+  function basculer(k) {
+    R[k] = !R[k];
+    try { localStorage.setItem(CLE_REGL, JSON.stringify(R)); } catch (e) { /* gardé pour cette visite */ }
+    if (k === "micro") { if (R.micro) { M.etat = "eteint"; allumerMicro(); } else eteindreMicro(); }
+    if (k === "midi") { if (R.midi) allumerMidi(); else brancherMidi(); }
+    if (k === "voix") { if (R.voix) { V.etat = "eteint"; allumerVoix(); } else eteindreVoix(); }
+    pilule();
+  }
+  // M.arme : une note tenue ne répond qu'UNE fois ; le micro se réarme sur un silence ou une vraie nouvelle attaque.
+  const M = { ctx: null, an: null, flux: null, buf: null, t: 0, plancher: 0.003, dernier: null, compte: 0, arme: true, envMin: 1, coupT: 0, etat: "eteint", erreur: "" };
   async function allumerMicro() {
-    if (M.etat === "on") return;
+    if (M.etat === "on" || !R.micro) return;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { M.etat = "ko"; M.erreur = "Micro indisponible ici : réponds en touchant."; return pilule(); }
     try {
       M.flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -800,43 +981,87 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     try { M.flux && M.flux.getTracks().forEach((x) => x.stop()); } catch (e) {}
     try { M.ctx && M.ctx.close(); } catch (e) {}
     try { M.reveil && M.reveil.release(); } catch (e) {}
-    Object.assign(M, { ctx: null, an: null, flux: null, etat: "eteint", verrou: null, dernier: null, compte: 0 });
+    Object.assign(M, { ctx: null, an: null, flux: null, etat: "eteint", erreur: "", arme: true, dernier: null, compte: 0 });
     pilule();
   }
   function ecouter() {
-    if (!M.an || S.pausee) return;
+    if (!M.an || S.pausee || MI.etat === "on") return;     // un clavier MIDI branché fait foi (pas de double réponse)
     M.an.getFloatTimeDomainData(M.buf);
     const h = hauteur(M.buf, M.ctx.sampleRate), env = h.rms;
     M.plancher = env < M.plancher ? M.plancher * 0.8 + env * 0.2 : Math.min(0.05, M.plancher * 1.002 + 1e-6);
     const seuil = Math.max(0.006, M.plancher * 3);
     let j = -1;
-    if (env > seuil && h.f >= 70 && h.f <= 1400 && h.clarte > 0.8) j = classeDe(h.f).j;
+    if (env > seuil && h.f >= 70 && h.f <= 1400 && h.clarte > 0.88) j = classeDe(h.f).j;
     if (j >= 0 && j === M.dernier) M.compte++; else { M.dernier = j >= 0 ? j : null; M.compte = j >= 0 ? 1 : 0; }
-    const attaque = env > seuil * 1.5 && env > M.envMin * 2.2;
-    if (attaque && performance.now() - M.coupT > 120) { M.coupT = performance.now(); coup(t() - 25, "micro"); }   // une attaque = un coup (rythme)
-    if (env < seuil || attaque) { M.verrou = null; M.envMin = env; }
+    const n = performance.now(), attaque = env > seuil * 2 && env > M.envMin * 2.5 && n - M.coupT > 150;
+    if (attaque) { M.coupT = n; M.arme = true; M.envMin = env; coup(t() - 25, "micro"); }   // une vraie attaque = un coup (rythme)
+    if (env < seuil) { M.arme = true; M.envMin = env; }                                     // silence : prêt pour la suivante
     M.envMin = Math.min(M.envMin, env);
-    if (j >= 0 && M.compte >= 3 && j !== M.verrou) { M.verrou = j; M.envMin = env; repondre(NOMS[j], "micro"); }
+    // front montant : la note tenue (et ses harmoniques qui changent en s'éteignant) ne répond qu'une fois
+    if (j >= 0 && M.compte >= 3 && M.arme) { M.arme = false; repondre(NOMS[j], "micro"); }
   }
   // ---------- piano MIDI (câble USB) : si le navigateur le permet ----------
-  const MI = { etat: "eteint" };
+  // Le clavier se branche tout seul (et se rebranche s'il est débranché puis rebranché : onstatechange).
+  const MI = { etat: "eteint", acc: null, tenues: new Map(), derniere: new Map() };
   function allumerMidi() {
-    if (MI.etat !== "eteint" || !navigator.requestMIDIAccess) return;
+    if (!R.midi) return;
+    if (MI.acc) return brancherMidi();
+    if (!navigator.requestMIDIAccess) { MI.etat = "absent"; return pilule(); }
+    if (MI.etat === "attente") return;
     MI.etat = "attente";
-    navigator.requestMIDIAccess().then((acc) => {
-      const brancher = () => { let n = 0; acc.inputs.forEach((inp) => { n++; inp.onmidimessage = midi; }); MI.etat = n ? "on" : "vide"; pilule(); };
-      acc.onstatechange = brancher; brancher();
-    }).catch(() => { MI.etat = "ko"; });
+    navigator.requestMIDIAccess().then((acc) => { MI.acc = acc; acc.onstatechange = brancherMidi; brancherMidi(); })
+      .catch(() => { MI.etat = "ko"; pilule(); });
   }
+  function brancherMidi() {
+    let n = 0;
+    if (MI.acc) MI.acc.inputs.forEach((inp) => { n++; inp.onmidimessage = R.midi ? midi : null; });
+    MI.etat = !R.midi ? "eteint" : !MI.acc ? MI.etat : n ? "on" : "vide";
+    MI.tenues.clear(); pilule();
+  }
+  // Une touche tenue = UNE réponse (front montant). Relâcher (note off, ou note on à vélocité 0) la libère.
+  // Pédale de sustain (CC 64), aftertouch, molettes : jamais une réponse. Rebond du clavier (< 70 ms) ignoré.
   function midi(e) {
-    const d = e.data; if (!d || d.length < 3 || (d[0] & 0xf0) !== 0x90 || !d[2]) return;
+    const d = e && e.data; if (!d || d.length < 3) return;
+    const type = d[0] & 0xf0, n = d[1], q = performance.now();
+    if (type === 0x80 || (type === 0x90 && !d[2])) { MI.tenues.delete(n); return; }
+    if (type !== 0x90) return;
+    const tenue = MI.tenues.get(n);
+    if (tenue !== undefined && q - tenue < 1500) return;              // déjà enfoncée : pas de deuxième réponse
+    if (q - (MI.derniere.has(n) ? MI.derniere.get(n) : -1e9) < 70) return;   // rebond
+    MI.tenues.set(n, q); MI.derniere.set(n, q);
     coup(t(), "midi");
-    const j = DEMI.indexOf(d[1] % 12); if (j >= 0) repondre(NOMS[j], "midi");
+    const j = DEMI.indexOf(n % 12); if (j >= 0) repondre(NOMS[j], "midi");
   }
+  // ---------- noms de notes dits à la voix (coupé par défaut) ----------
+  const V = { rec: null, etat: "eteint" };
+  const MOTS = { do: "do", dos: "do", "dô": "do", "ré": "ré", re: "ré", rai: "ré", raie: "ré", rez: "ré", mi: "mi", mie: "mi", mis: "mi",
+    fa: "fa", sol: "sol", sole: "sol", la: "la", "là": "la", si: "si", scie: "si", ci: "si", six: "si" };
+  function allumerVoix() {
+    if (!R.voix || V.rec || V.etat === "ko") return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { V.etat = "ko"; return pilule(); }
+    const rec = new SR();
+    rec.lang = "fr-FR"; rec.continuous = true; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (!e.results[i].isFinal) continue;
+        for (const m of String(e.results[i][0].transcript || "").toLowerCase().split(/[^a-zàâçéèêëîïôûùü]+/)) if (MOTS[m]) repondre(MOTS[m], "voix");
+      }
+    };
+    rec.onerror = (e) => { if (e && (e.error === "not-allowed" || e.error === "service-not-allowed")) V.etat = "ko"; };
+    rec.onend = () => { if (V.rec === rec) V.rec = null; if (R.voix && V.etat !== "ko") setTimeout(allumerVoix, 300); pilule(); };
+    try { rec.start(); V.rec = rec; V.etat = "on"; } catch (e) { V.etat = "ko"; }
+    pilule();
+  }
+  function eteindreVoix() { const r = V.rec; V.rec = null; V.etat = "eteint"; try { r && r.stop(); } catch (e) { /* déjà arrêtée */ } pilule(); }
   function pilule() {
-    const b = $("#micro");
-    b.className = "pilule " + (M.etat === "on" || MI.etat === "on" ? "on" : M.etat === "ko" ? "ko" : "");
-    b.querySelector("span").textContent = MI.etat === "on" ? "Piano MIDI" : M.etat === "on" ? "Micro allumé" : M.etat === "ko" ? "Au toucher" : "Allumer le micro";
+    const etat = { voix: V.etat, micro: M.etat, midi: MI.etat };
+    for (const k of Object.keys(R)) {
+      const b = $("#r-" + k); if (!b) continue;
+      const ko = R[k] && (etat[k] === "ko" || etat[k] === "absent");
+      b.classList.toggle("on", R[k] && !ko); b.classList.toggle("ko", !!ko);
+      b.setAttribute("aria-pressed", R[k] ? "true" : "false");
+    }
     if (S.phase === "jeu") peindre(); else rapport();
   }
 
@@ -856,24 +1081,33 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
   $("#pause").addEventListener("click", () => mettrePause(true));
   $("#reprendre").addEventListener("click", () => mettrePause(false));
   $("#arreter").addEventListener("click", () => { mettrePause(false); if (S.ex && S.ex.arret) S.ex.arret(); accueil(); });
-  $("#micro").addEventListener("click", () => { if (M.etat === "on") eteindreMicro(); else { M.etat = "eteint"; allumerMicro(); } allumerMidi(); });
+  for (const k of Object.keys(R)) $("#r-" + k).addEventListener("click", (e) => { basculer(k); e.currentTarget.blur(); });
+  // le son du navigateur ne démarre qu'après un premier geste : le premier toucher ou la première touche le réveille
+  const reveiller = () => { if (M.ctx && M.ctx.state === "suspended") M.ctx.resume().then(() => aide("")).catch(() => null); };
+  document.addEventListener("pointerdown", reveiller, true);
+  document.addEventListener("keydown", reveiller, true);
   document.addEventListener("keydown", (e) => {
+    if (e.repeat) return;                                  // touche tenue : une seule réponse
     const T = { d: "do", r: "ré", m: "mi", f: "fa", s: "sol", l: "la", i: "si" }, k = e.key.toLowerCase();
     if (S.phase === "jeu" && S.ex && S.ex.id === "rythme" && k === " ") { e.preventDefault(); coup(t(), "clavier"); }
     else if (S.phase === "jeu" && S.ex && S.ex.ecart && /^[2-8]$/.test(k)) S.ex.ecart(+k);
     else if (T[k]) repondre(T[k], "clavier");
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) mettrePause(true);
-    else if (M.ctx && M.ctx.state === "suspended") M.ctx.resume().catch(() => null);
+    if (document.hidden) { mettrePause(true); return; }
+    if (M.ctx && M.ctx.state === "suspended") M.ctx.resume().catch(() => null);
+    mettrePause(false);                                    // zéro bouton : on reprend tout seul en revenant
+    if (S.phase !== "jeu") synchro();
   });
+  window.addEventListener("online", () => { synchro(); });
+  setInterval(() => { if (S.phase !== "jeu" && !document.hidden) synchro(); }, 60000);
   setInterval(tic, 40);
 
   // ---------- pour les essais automatiques (?test) ----------
   function rapport() {
     if (!TEST) return;
     const X = S.ex;
-    $("#test-sortie").textContent = JSON.stringify({ phase: S.phase, etape: S.i >= 0 ? ETAPES[S.i].id : null, pause: S.pausee, perso: PERSO, micro: M.etat, midi: MI.etat, niv: D.niv,
+    $("#test-sortie").textContent = JSON.stringify({ phase: S.phase, etape: S.i >= 0 ? ETAPES[S.i].id : null, pause: S.pausee, perso: PERSO, micro: M.etat, midi: MI.etat, voix: V.etat, regl: R, app: APP, sync: SY, niv: D.niv,
       score: S.score, seances: D.seances.length, derniere: S.derniere || null, cibles: ciblesTexte(),
       ex: X ? { id: X.id, q: X.q || null, cur: X.cur, ligne: X.ligne ? X.ligne.map((x) => x.k) : X.rh ? X.rh.map((x) => x.k) : null, motif: X.motif ? X.motif.map((m) => m.f) : null } : null });
   }
@@ -887,10 +1121,13 @@ h1{font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     if (X.ligne) return note(notePart(X.ligne[X.cur].k)).nom;
     return null;
   }
-  window.LV = { etat: () => ({ S, D, M, MI }), repondre, coup: (q) => coup(q == null ? t() : q, "banc"), t, bonne, ecart: (n) => S.ex && S.ex.ecart && S.ex.ecart(n), commencer: commencerSeance, pause: mettrePause, piscine, ETAPES, sauter: () => { if (S.phase === "jeu") S.fin = t(); else if (S.phase === "entre") S.entre = t(); }, rythme, accueil };
+  window.LV = { etat: () => ({ S, D, M, MI }), repondre, coup: (q) => coup(q == null ? t() : q, "banc"), t, bonne, ecart: (n) => S.ex && S.ex.ecart && S.ex.ecart(n), commencer: commencerSeance, pause: mettrePause, piscine, midi: (data) => midi({ data }), synchro, fusionRecue, basculer, ETAPES, sauter: () => { if (S.phase === "jeu") S.fin = t(); else if (S.phase === "entre") S.entre = t(); }, rythme, accueil };
   if (TEST) setInterval(rapport, 200);
 
-  accueil(); pilule();
+  // zéro bouton : la séance démarre toute seule (?accueil = l'ancien écran d'accueil, pour les bancs)
+  pilule();
+  if (params.has("accueil")) accueil(); else commencerSeance();
+  synchro();
   if (document.fonts && document.fonts.load) {
     Promise.race([document.fonts.load("100px \"Noto Music\"", "\u{1D11E}\u{1D122}"), new Promise((ok) => setTimeout(ok, 2500))])
       .then(() => { mesures = {}; peindre(); }).catch(() => null);
