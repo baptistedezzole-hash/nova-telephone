@@ -129,7 +129,7 @@ header{position:relative;z-index:6}
 #fini{align-self:center;padding:8px 16px;border-radius:12px;background:#1b1340;color:var(--doux);font-size:14px;flex:none}
 #test-sortie{display:none}
 /* 2026-12-05 : menu des exercices (une carte = un exercice lancé tout de suite) */
-#accueil{overflow-y:auto}
+#accueil{overflow-y:auto;justify-content:safe center}
 #exos{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:clamp(5px,1vh,8px);flex:none;width:min(100%,900px);align-self:center}
 #exos h3{grid-column:1/-1;margin:0;font-size:12px;font-weight:600;color:var(--doux);letter-spacing:.08em;text-transform:uppercase;text-align:center}
 .exo{display:flex;align-items:center;gap:10px;text-align:left;background:var(--fond2);border:1px solid var(--ligne);border-radius:14px;padding:clamp(6px,1.1vh,10px) 12px;color:var(--texte);text-decoration:none;min-height:clamp(44px,6.4vh,58px);font:inherit}
@@ -138,13 +138,13 @@ header{position:relative;z-index:6}
 .exo.neuf .ic{background:var(--accent);color:#fff}
 .exo b{display:block;font-size:14px;line-height:1.2}
 .exo small{display:block;font-size:12px;color:var(--doux);line-height:1.25}
-#bilan.court{display:flex!important;justify-content:center;align-items:stretch;max-width:640px;width:100%;align-self:center}
+#bilan.court{display:flex;justify-content:center;align-items:stretch;max-width:640px;width:100%;align-self:center}
 .b-boutons{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .b-boutons button{padding:14px 26px;border-radius:16px;background:var(--accent);color:#fff;font-size:18px;font-weight:700}
 .b-boutons .sec{background:#231a4d}
 /* intervalles à jouer : pas de portée, une chaîne de mots */
-.chaine{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(6px,1.4vh,14px);padding:6px;font-size:clamp(17px,3.2vh,32px);color:var(--encre)}
-.maillon{border:2px solid #d8cfbb;border-radius:16px;padding:clamp(6px,1.3vh,14px) clamp(10px,1.8vw,20px);text-align:center;background:#fffdf7;min-width:6.5em}
+.chaine{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(6px,1.4vh,14px);padding:6px;font-size:clamp(15px,min(3.2vh,4.6vw),32px);color:var(--encre)}
+.maillon{border:2px solid #d8cfbb;border-radius:16px;padding:clamp(6px,1.3vh,14px) clamp(10px,1.8vw,20px);text-align:center;background:#fffdf7;min-width:5em}
 .maillon small{display:block;font-size:.5em;color:#8d8676;text-transform:uppercase;letter-spacing:.08em}
 .maillon b{display:block;font-weight:700}
 .maillon .rep{display:block;font-size:.62em;margin-top:3px;min-height:1.3em;color:#a19a8a;font-weight:600}
@@ -152,6 +152,12 @@ header{position:relative;z-index:6}
 .maillon.ok{border-color:var(--juste)} .maillon.ok .rep{color:var(--juste)}
 .maillon.faux{border-color:var(--faux)} .maillon.faux .rep{color:var(--faux)}
 .fleche{color:#a19a8a;font-size:.8em}
+/* rythme : les 4 temps qu'on voit battre */
+.metro{display:flex;justify-content:center;gap:clamp(10px,3vw,26px);flex:none;padding:4px 0 2px}
+.metro i{width:clamp(22px,4.2vh,40px);height:clamp(22px,4.2vh,40px);border-radius:50%;border:3px solid #d8cfbb;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;color:#a19a8a;font-size:clamp(12px,2vh,18px)}
+.metro i.on{background:var(--encours);border-color:var(--encours);color:#fff}
+.metro i.on.un{background:#7b3fe4;border-color:#7b3fe4}
+#tape.bat{border-color:#b6a8ff}
 /* paysage (Surface couchée, PC, téléphone couché) : le bilan en deux colonnes */
 @media (min-aspect-ratio:5/4){
   #bilan{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr auto;gap:10px}
@@ -275,6 +281,9 @@ header{position:relative;z-index:6}
   const TEMPO = [60, 60, 66, 72, 72, 80];
   const MS_AVANCE = [3000, 2600, 2200, 1900, 1700, 1500, 1300, 1100];
   const SAUT = [1, 2, 3, 4, 5, 7];
+  const ACC = { I: "CEG", IV: "FAC", V: "GBD", vi: "ACE" };
+  const NOM_ACC = { I: "Do", IV: "Fa", V: "Sol", vi: "La m" };
+  const GRILLES = [["I", "V", "vi", "IV"], ["I", "vi", "IV", "V"], ["vi", "IV", "I", "V"], ["I", "IV", "V", "vi"]];
   const ZONE_EXTRAIT = { sol: [["C4", "G4"], ["C4", "C5"], ["B3", "E5"], ["A3", "G5"], ["A3", "A5"], ["G3", "C6"]], fa: [["E3", "C4"], ["C3", "C4"], ["A2", "E4"], ["F2", "E4"], ["E2", "E4"], ["C2", "E4"]] };
 
   // ---------- ce qui est gardé (dans ce navigateur ; en mémoire si la page n'a pas le droit) ----------
@@ -445,7 +454,8 @@ header{position:relative;z-index:6}
   const t = () => performance.now() - decal;
 
   function noter(domNiv, domStat, k, ok, ms) {
-    const sc = S.score[ETAPES[S.i].id] || (S.score[ETAPES[S.i].id] = { justes: 0, total: 0, ms: 0 });
+    const id = S.etape ? S.etape.id : ETAPES[S.i].id;
+    const sc = S.score[id] || (S.score[id] = { justes: 0, total: 0, ms: 0 });
     sc.total++; if (ok) { sc.justes++; sc.ms += ms || 0; }
     if (domStat && k) retenir(domStat, k, ok, ms);
     if (domNiv) {
@@ -467,7 +477,8 @@ header{position:relative;z-index:6}
   function commencerSeance() {
     const deja = D.seances.filter((x) => x.date === AUJ).length;
     semer(AUJ + "#" + deja);
-    Object.assign(S, { phase: "entre", i: 0, score: {}, fen: {}, nivDebut: Object.assign({}, D.niv), nivTest: D.niv.notes, journalNiv: [], pausee: false });
+    Object.assign(S, { phase: "entre", i: 0, libre: false, score: {}, fen: {}, nivDebut: Object.assign({}, D.niv), nivTest: D.niv.notes, journalNiv: [], pausee: false });
+    audio();
     if (R.micro && M.etat !== "on" && M.etat !== "ko") allumerMicro();
     if (R.midi) allumerMidi();
     if (R.voix) allumerVoix();
@@ -480,7 +491,7 @@ header{position:relative;z-index:6}
   }
   function entrer(i) {
     S.i = i; S.phase = "entre"; S.ex = null;
-    const e = ETAPES[i];
+    const e = ETAPES[i]; S.etape = e;
     $("#e-num").textContent = "Étape " + (i + 1) + " sur " + ETAPES.length + " · " + Math.round(e.duree / 60 * 10) / 10 + " min";
     $("#e-titre").textContent = e.titre; $("#e-pourquoi").textContent = e.pourquoi;
     S.entre = t() + (TEST ? 300 : i === 0 ? 6000 : 3500);
@@ -488,16 +499,18 @@ header{position:relative;z-index:6}
     montrerEcran();
   }
   function lancerEtape() {
-    const e = ETAPES[S.i];
+    const e = S.etape;
     if (S.i === 0) { S.nivDebut = Object.assign({}, D.niv); S.nivTest = D.niv.notes; }   // après la 1re synchro du jour
     S.phase = "jeu"; S.t0 = t(); S.fin = S.t0 + e.duree * 1000;
     retour("");
-    $("#num").textContent = "Étape " + (S.i + 1) + " / " + ETAPES.length; $("#titre").textContent = e.titre; $("#pourquoi").textContent = e.pourquoi;
+    $("#arreter").textContent = S.libre ? "Retour au menu" : "Arrêter la séance";
+    $("#num").textContent = S.libre ? "Exercice libre" : "Étape " + (S.i + 1) + " / " + ETAPES.length; $("#titre").textContent = e.titre; $("#pourquoi").textContent = e.pourquoi;
     S.ex = EX[e.id === "test1" ? "test0" : e.id](); S.ex.id = e.id;
     S.score[e.id] = S.score[e.id] || { justes: 0, total: 0, ms: 0 };
     montrerEcran(); peindre();
   }
   function finEtape() {
+    if (S.libre) return finExo();
     if (S.ex && S.ex.arret) S.ex.arret();
     if (S.i + 1 < ETAPES.length) entrer(S.i + 1); else finSeance();
   }
@@ -506,7 +519,7 @@ header{position:relative;z-index:6}
     const n = t();
     if (S.phase === "entre") { const r = Math.max(0, Math.ceil((S.entre - n) / 1000)); $("#e-dans").textContent = r ? String(r) : "C'est parti"; if (n >= S.entre) lancerEtape(); return; }
     if (S.phase !== "jeu") return;
-    const reste = Math.max(0, S.fin - n), e = ETAPES[S.i];
+    const reste = Math.max(0, S.fin - n), e = S.etape;
     const s = Math.ceil(reste / 1000);
     $("#temps").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     $("#jauge i").style.width = (100 * (1 - reste / (e.duree * 1000))).toFixed(1) + "%";
@@ -515,10 +528,13 @@ header{position:relative;z-index:6}
   }
   function mettrePause(oui, manuelle) {          // manuelle : bouton, barre d'espace (sinon page cachée : reprise seule au retour)
     if (S.phase !== "jeu" && S.phase !== "entre") return boutonPause();
+    const avant = !!S.pausee;
     if (oui && !S.pausee) { S.pausee = true; S.pauseDebut = performance.now(); S.pauseManuelle = !!manuelle; }
     else if (oui && manuelle) S.pauseManuelle = true;
     else if (!oui && S.pausee) { decal += performance.now() - S.pauseDebut; S.pausee = false; S.pauseManuelle = false; }
     $("#pause-voile").hidden = !S.pausee;
+    $("#arreter").textContent = S.libre ? "Retour au menu" : "Arrêter la séance";
+    if (S.phase === "jeu" && S.ex && S.ex.pause && avant !== !!S.pausee) S.ex.pause(S.pausee);   // le métronome se tait en pause et repart avec un décompte
     boutonPause();
   }
   function boutonPause() {
@@ -529,6 +545,34 @@ header{position:relative;z-index:6}
     b.querySelector(".txt").textContent = S.pausee ? "Reprendre" : "Pause";
     b.setAttribute("aria-label", S.pausee ? "Reprendre" : "Pause");
   }
+
+  // ---------- 2026-12-05 : le métronome (son prévu sur l'horloge audio, converti en temps de la page) ----------
+  let ac = null;
+  function audio() {
+    if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); } catch (e) { ac = null; } }
+    if (ac && ac.state === "suspended") ac.resume().catch(() => {});
+    return ac;
+  }
+  function clic(tA, fort) {
+    const c = ac; if (!c) return null;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "square"; o.frequency.value = fort ? 1760 : 1175;
+    g.gain.setValueAtTime(0.0001, tA); g.gain.exponentialRampToValueAtTime(fort ? 0.22 : 0.13, tA + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, tA + 0.05);
+    o.connect(g); g.connect(c.destination); o.start(tA); o.stop(tA + 0.06);
+    return o;
+  }
+  function versPerf(tA) {          // heure audio → performance.now() (ce qu'on ENTEND, latence de sortie comprise)
+    const c = ac; if (!c) return performance.now();
+    try { const ts = c.getOutputTimestamp && c.getOutputTimestamp(); if (ts && ts.performanceTime > 0 && ts.contextTime > 0) return ts.performanceTime + (tA - ts.contextTime) * 1000; } catch (e) {}
+    return performance.now() + (tA - c.currentTime) * 1000 + ((c.outputLatency || c.baseLatency || 0) * 1000);
+  }
+  // tolérance : large au début, plus serrée en montant (ms) ; « juste » au centre, « tôt / tard » jusqu'à la limite
+  const TOL = (L) => ({ juste: Math.max(90, 130 - 8 * L), limite: Math.max(180, 240 - 10 * L) });
+  // délai propre à chaque façon de taper (écran, piano, micro) : appris tout seul, gardé à part
+  const CLE_DELAI = CLE_STOCK + "-delai";
+  let DELAI = { toucher: 0, midi: 0, micro: 0, clavier: 0 };
+  if (PERSO) { try { const d = JSON.parse(localStorage.getItem(CLE_DELAI) || "{}"); for (const k of Object.keys(DELAI)) DELAI[k] = borne(+d[k] || 0, -80, 80); } catch (e) {} }
+  function garderDelai() { if (PERSO) { try { localStorage.setItem(CLE_DELAI, JSON.stringify(DELAI)); } catch (e) {} } }
 
   // ---------- les exercices ----------
   // Chaque exercice : peindre(), note(nom, src) pour une réponse de note, et selon le cas ecart(n), coup(t), tic(t).
@@ -542,8 +586,13 @@ header{position:relative;z-index:6}
   const EX = {};
   // Mini test (début et fin) : lecture continue, notes du niveau du début de séance, tirées au hasard (pas ciblées : comparable)
   EX.test0 = () => {
-    const pool = piscine(S.nivTest), X = { cle: "sol", ligne: [], cur: 0, nl: 0, dernier: t() };
-    X.nouvelle = () => { const cles = ["sol", "fa"].filter((c) => pool.some((k) => clePart(k) === c)); X.cle = cles[X.nl++ % cles.length]; X.ligne = ligneDeNotes(X.cle, 10, pool, () => 1); X.cur = 0; };
+    // 2026-12-05 : chaque ligne va plus loin des repères (niveau du jour + 2 par ligne), en alternant les clés
+    const X = { cle: "sol", ligne: [], cur: 0, nl: 0, dernier: t(), L: 1 };
+    X.nouvelle = () => {
+      X.L = Math.min(10, Math.max(3, S.nivTest) + 2 * X.nl);
+      const pool = piscine(X.L), cles = ["sol", "fa"].filter((c) => pool.some((k) => clePart(k) === c));
+      X.cle = cles[X.nl++ % cles.length]; X.ligne = ligneDeNotes(X.cle, 10, pool, () => 1); X.cur = 0;
+    };
     X.nouvelle();
     X.note = (nom) => {
       const x = X.ligne[X.cur], ok = note(notePart(x.k)).nom === nom, n = t();
@@ -555,7 +604,8 @@ header{position:relative;z-index:6}
     X.peindre = () => {
       pad("notes"); aide("Lis sans t'arrêter : une faute, tu continues.");
       $("#portee").innerHTML = lignes(X.cle, X.ligne.map((x, i) => ({ k: x.k, couleur: x.etat === "faux" ? "#d23b3b" : i < X.cur ? "#a19a8a" : "#1d1b17", halo: x.etat === "faux" })), { s: 15, pas: 52, marque: X.cur });
-      const sc = S.score[X.id]; $("#ou").textContent = "clé de " + X.cle; $("#info2").innerHTML = sc && sc.total ? "<b>" + sc.justes + "</b> notes justes" : "";
+      const sc = S.score[X.id]; $("#ou").textContent = "clé de " + X.cle + " · ligne " + X.nl;
+      $("#info2").innerHTML = sc && sc.justes ? "<b>" + sc.justes + "</b> justes · " + virgule(Math.round(sc.ms / sc.justes / 100) / 10) + " s par note" : "";
     };
     return X;
   };
@@ -610,82 +660,167 @@ header{position:relative;z-index:6}
       X.question(); peindre();
     };
     X.ecart = (n) => { if (n !== X.q.n) marquer("#ecarts", String(n)); X.finir(n === X.q.n, BOUTON_ECART[n]); };
-    X.note = (nom) => X.finir(nom === note(notePart(X.q.b)).nom, nom);
+    X.note = (nom) => {
+      const a = note(notePart(X.q.a)).nom, b = note(notePart(X.q.b)).nom;
+      if (nom === a && nom !== b) return;            // il joue d'abord la 1re note pour se repérer : jamais une faute
+      X.finir(nom === b, nom);
+    };
     X.peindre = () => {
       const max = ECARTS_MAX[D.niv.inter - 1], h = [];
       for (let n = 2; n <= max; n++) h.push('<button type="button" data-n="' + n + '">' + BOUTON_ECART[n] + "</button>");
       if ($("#ecarts").dataset.max !== String(max)) { $("#ecarts").innerHTML = h.join(""); $("#ecarts").dataset.max = String(max); }
-      pad("ecarts"); aide("Touche l'écart, ou joue la deuxième note au piano.");
+      pad("ecarts"); aide("Touche l'écart (2de, 3ce…), ou joue au piano la 2e note : jouer la 1re ne compte pas.");
       $("#portee").innerHTML = portee(X.q.cle, [{ k: X.q.a, nom: X.q.nommer ? note(notePart(X.q.a)).nom : "", couleur: X.q.nommer ? "#6b6457" : "#1d1b17" }, { k: X.q.b }], { s: 20, pas: 80, noms: true, large: 20 * 4.6 + 80 * 2 });
       $("#ou").textContent = "clé de " + X.q.cle; $("#info2").textContent = "niveau " + D.niv.inter;
     };
     return X;
   };
 
-  // 3. Rythme : 1 mesure pour compter, 2 mesures à taper (ou à jouer : le micro entend les attaques)
+  // 3. Rythme (réécrit le 05/12) : 4 clics de décompte, puis 2 mesures avec le métronome qui sonne et qui se voit.
+  // La figure à taper s'allume en bleu ; chaque tape est jugée tout de suite (juste / tôt / tard). La PREMIÈRE tape compte,
+  // une tape à moins de 120 ms de la précédente est un rebond (ignorée). Une note du piano = une tape, jamais une faute de note.
   EX.rythme = () => {
-    const X = { motif: [], t0: 0, coups: [], attendus: [], bilan: null, prochain: 0 };
-    X.nouveau = () => {
+    const X = { motif: [], attendus: [], trop: [], t0: 0, fin: 0, bilan: null, prochain: 0, sons: [], derniere: -1e9, muet: false };
+    X.stop = () => { X.sons.forEach((o) => { try { o.stop(); } catch (e) {} }); X.sons = []; };
+    X.tirer = () => {
       const L = D.niv.rythme, figs = figsDe(L), p = poidsDe("rythme"), motif = [];
       for (let m = 0; m < 2; m++) {
         let reste = 4;
         while (reste > 0) {
           const ok = figs.filter((f) => FIG[f].dur <= reste && !(f === "pointee" && reste % 1));
           const f = tirerPoids(ok, (x) => p(x) * (x === "ronde" ? 0.4 : 1));
-          motif.push({ f, debut: 8 - (4 - reste) - 4 * (1 - m) - 4 + (4 - reste) * 0, etat: "" });
-          motif[motif.length - 1].debut = m * 4 + (4 - reste);
+          motif.push({ f, debut: m * 4 + (4 - reste), etat: "" });
           reste -= FIG[f].dur;
         }
       }
       if (motif.every((x) => !FIG[x.f].coups.length)) motif[0].f = "noire";
-      X.motif = motif; X.tempo = TEMPO[L - 1]; X.temps = 60000 / X.tempo; X.tol = Math.max(110, 200 - 15 * L);
-      X.t0 = t() + 4 * X.temps; X.coups = []; X.bilan = null;
-      X.attendus = [];
-      motif.forEach((x, j) => FIG[x.f].coups.forEach((c) => X.attendus.push({ j, t: X.t0 + (x.debut + c) * X.temps, ok: false })));
+      X.motif = motif;
+    };
+    X.nouveau = (garder) => {
+      X.stop();
+      if (!garder) X.tirer();
+      const L = D.niv.rythme;
+      X.tempo = TEMPO[L - 1]; X.temps = 60000 / X.tempo; X.tol = TOL(L);
+      X.muet = M.etat === "on" && MI.etat !== "on";       // le micro écoute : le métronome ne sonne que pendant le décompte
+      const c = audio();
+      if (c && c.state === "running") {
+        const sec = X.temps / 1000, tA = c.currentTime + 0.15;
+        for (let b = 0; b < 12; b++) if (b < 4 || !X.muet) { const o = clic(tA + b * sec, b % 4 === 0); if (o) X.sons.push(o); }
+        X.t0 = versPerf(tA + 4 * sec) - decal;
+      } else X.t0 = t() + 300 + 4 * X.temps;
+      X.fin = X.t0 + 8 * X.temps;
+      X.motif.forEach((m) => { m.etat = ""; });
+      X.attendus = []; X.trop = []; X.bilan = null; X.derniere = -1e9;
+      X.motif.forEach((x, j) => FIG[x.f].coups.forEach((c) => X.attendus.push({ j, t: X.t0 + (x.debut + c) * X.temps, b: x.debut + c, etat: "", d: 0 })));
     };
     X.nouveau();
-    X.coup = (q) => { if (X.bilan) return; if (q < X.t0 - X.tol) return; X.coups.push(q); $("#tape").classList.add("coup"); setTimeout(() => $("#tape").classList.remove("coup"), 90); };
+    X.coup = (q, src) => {
+      if (X.bilan) return;
+      const d0 = DELAI[src] || 0, qq = q - d0;
+      if (qq < X.t0 - X.tol.limite) return;               // pendant le décompte : rien ne compte
+      if (qq - X.derniere < 120) return;                   // rebond
+      X.derniere = qq;
+      const tp = $("#tape"); tp.classList.add("coup"); setTimeout(() => tp.classList.remove("coup"), 90);
+      let best = null, bd = 1e9;
+      for (const a of X.attendus) if (!a.etat && Math.abs(qq - a.t) < Math.abs(bd)) { bd = qq - a.t; best = a; }
+      if (best && Math.abs(bd) <= X.tol.limite) {
+        best.etat = Math.abs(bd) <= X.tol.juste ? "juste" : bd < 0 ? "tot" : "tard"; best.d = bd;
+        if (DELAI[src] !== undefined) { DELAI[src] = borne(Math.round((d0 * 0.9 + (q - best.t) * 0.1) * 10) / 10, -80, 80); garderDelai(); }
+      } else if (qq <= X.fin + X.tol.limite) { X.trop.push((qq - X.t0) / X.temps); retour("Une tape en trop"); }
+      X.dessiner(t());
+    };
     X.juger = () => {
-      const libres = X.coups.slice();
-      for (const a of X.attendus) {
-        let best = -1, bd = 1e9;
-        libres.forEach((c, i) => { const d = Math.abs(c - a.t); if (d < bd) { bd = d; best = i; } });
-        if (best >= 0 && bd <= X.tol) { a.ok = true; libres.splice(best, 1); }
-      }
-      let fautes = libres.length;
+      let fautes = 0;
       X.motif.forEach((x, j) => {
         const ses = X.attendus.filter((a) => a.j === j);
-        const ok = ses.every((a) => a.ok) && !libres.some((c) => c >= X.t0 + x.debut * X.temps - X.tol && c < X.t0 + (x.debut + FIG[x.f].dur) * X.temps - X.tol);
-        x.etat = ok ? "ok" : "faux";
-        if (!ok) fautes++;
+        const debut = x.debut, fin = x.debut + FIG[x.f].dur;
+        const ok = ses.every((a) => a.etat && a.etat !== "oubli") && !X.trop.some((b) => b >= debut - 0.25 && b < fin - 0.25);
+        x.etat = ok ? "ok" : "faux"; if (!ok) fautes++;
         noter("rythme", "rythme", x.f, ok, 0);
       });
       X.bilan = { fautes };
-      if (fautes) retour("Rythme : " + X.motif.filter((x) => x.etat === "faux").length + " figure(s) à revoir, en rouge");
-      X.prochain = t() + 1400;
-      peindre();
+      if (fautes) retour(fautes + (fautes > 1 ? " figures à revoir, en rouge" : " figure à revoir, en rouge"));
+      X.prochain = t() + 1600;
+      X.dessiner(t());
     };
     X.tic = (n) => {
-      if (!X.bilan && n > X.t0 + 8 * X.temps + X.tol) X.juger();
-      else if (X.bilan && n >= X.prochain) { retour(""); X.nouveau(); }
+      if (!X.bilan) {
+        let oubli = 0;
+        for (const a of X.attendus) if (!a.etat && n > a.t + X.tol.limite) { a.etat = "oubli"; oubli++; }
+        if (oubli) retour("Note oubliée");
+        if (n > X.fin + X.tol.limite) X.juger();
+      } else if (n >= X.prochain) { X.nouveau(); }
       const av = n < X.t0 ? Math.ceil((X.t0 - n) / X.temps) : 0;
       const c = $("#compte"), txt = !X.bilan && av > 0 && av <= 4 ? String(5 - av) : "";
       if (c.textContent !== txt) c.textContent = txt;
-      if (!X.bilan) X.dessiner(n);
+      X.dessiner(n);
     };
+    X.pause = (oui) => { if (oui) X.stop(); else { X.nouveau(true); peindre(); } };
     X.note = () => {};
     X.dessiner = (n) => {
-      const pos = n >= X.t0 ? (n - X.t0) / X.temps : -1;
-      $("#portee").innerHTML = rythme(X.motif, pos);
-      const temps = n >= X.t0 ? Math.floor(pos) % 4 + 1 : 5 - Math.ceil((X.t0 - n) / X.temps);
-      $("#info2").innerHTML = "<b>" + "●".repeat(borne(temps, 0, 4)) + "</b>" + "○".repeat(4 - borne(temps, 0, 4));
+      const pos = !X.bilan && n >= X.t0 ? (n - X.t0) / X.temps : -1;
+      const temps = n < X.t0 ? 5 - Math.ceil((X.t0 - n) / X.temps) : pos >= 0 && pos < 8 ? Math.floor(pos) % 4 + 1 : 0;
+      const prochaine = X.bilan ? -1 : (X.attendus.find((a) => !a.etat) || { j: -1 }).j;
+      let m = '<div class="metro" aria-hidden="true">';
+      for (let b = 1; b <= 4; b++) m += "<i" + (b === temps ? ' class="on' + (b === 1 ? " un" : "") + '"' : "") + ">" + b + "</i>";
+      $("#portee").innerHTML = m + "</div>" + rythme(X.motif, pos, { attendus: X.attendus, trop: X.trop, prochaine, temps: pos >= 0 ? Math.floor(pos) : -1 });
+      $("#tape").classList.toggle("bat", temps > 0 && (n < X.t0 ? (X.t0 - n) % X.temps : (n - X.t0) % X.temps) < 110);
+      $("#info2").textContent = n < X.t0 && !X.bilan ? "on compte 4 temps" : "";
     };
     X.peindre = () => {
-      pad("tape"); aide(M.etat === "on" || MI.etat === "on" ? "Tape ici ou joue une note du piano à chaque attaque." : "Tape ici à chaque attaque ; on compte 4 temps avant.");
+      pad("tape");
+      aide(X.muet ? "Le métronome se tait pendant les mesures pour que le micro t'entende : suis les ronds." :
+        MI.etat === "on" ? "Joue une note du piano (ou tape ici) sur chaque note en bleu." : "Tape ici sur chaque note en bleu, avec les clics.");
       $("#ou").textContent = X.tempo + " à la noire · niveau " + D.niv.rythme;
       X.dessiner(t());
     };
-    X.arret = () => { $("#compte").textContent = ""; };
+    X.arret = () => { X.stop(); $("#compte").textContent = ""; };
+    return X;
+  };
+
+  // 6a (menu) : Intervalles à jouer — pas de portée. Une note de départ nommée, puis des écarts en mots ; on les trouve au piano.
+  EX.joue = () => {
+    const X = { chaine: [], cur: 0, depart: 0, depuis: 0, pause: 0 };
+    const nomG = (g) => note(nomDe(g)).nom, LO = deg("C3"), HI = deg("C5");
+    X.nouveau = () => {
+      const L = D.niv.inter, max = ECARTS_MAX[L - 1], tailles = [];
+      for (let n = 2; n <= max; n++) tailles.push(n);
+      let g = deg("C4") - 1 + entier(6);
+      X.depart = g; X.chaine = [];
+      const long = L >= 3 ? 5 : 4;
+      for (let i = 0; i < long; i++) {
+        const n = tirerPoids(tailles, (x) => poidsDe("inter")("i" + x));
+        let monte = L < 2 ? i % 2 === 0 : alea() < 0.5;
+        if (g + (n - 1) > HI) monte = false; else if (g - (n - 1) < LO) monte = true;
+        g += (monte ? 1 : -1) * (n - 1);
+        X.chaine.push({ n, monte, g, etat: "" });
+      }
+      X.cur = 0; X.depuis = t(); X.pause = 0;
+    };
+    X.nouveau();
+    X.note = (nom) => {
+      if (X.pause) return;
+      const m = X.chaine[X.cur], bon = nomG(m.g), prec = nomG(X.cur ? X.chaine[X.cur - 1].g : X.depart);
+      if (nom === prec && nom !== bon) return;        // il rejoue la note d'où il part : ce n'est pas une faute
+      const ok = nom === bon;
+      m.etat = ok ? "ok" : "faux";
+      noter("inter", "inter", "i" + m.n, ok, t() - X.depuis); X.depuis = t();
+      if (!ok) { retour(nom + " : c'était " + bon + " (on repart de " + bon + ")"); touche(nom); }
+      X.cur++; if (X.cur >= X.chaine.length) X.pause = t() + 1300;
+      peindre();
+    };
+    X.tic = (n) => { if (X.pause && n >= X.pause) { retour(""); X.nouveau(); peindre(); } };
+    X.peindre = () => {
+      pad("notes"); aide("Pars de la note donnée, puis joue chaque écart au piano (ou touche son nom). ↑ = vers l'aigu, ↓ = vers le grave.");
+      let h = '<div class="chaine"><div class="maillon ok"><small>pars du</small><b>' + nomG(X.depart) + "</b></div>";
+      X.chaine.forEach((m, i) => {
+        const cls = m.etat || (i === X.cur && !X.pause ? "encours" : "");
+        h += '<span class="fleche">→</span><div class="maillon ' + cls + '"><small>' + (m.monte ? "↑ monte" : "↓ descend") + "</small><b>" +
+          NOM_ECART[m.n].replace(/s$/, "") + '</b><span class="rep">' + (m.etat ? nomG(m.g) : i === X.cur ? "?" : "") + "</span></div>";
+      });
+      $("#portee").innerHTML = h + "</div>";
+      $("#ou").textContent = "pas de portée : à l'oreille et aux doigts"; $("#info2").textContent = "niveau " + D.niv.inter;
+    };
     return X;
   };
 
@@ -742,14 +877,45 @@ header{position:relative;z-index:6}
       }
       return out;
     }
+    // 2026-12-05 : une vraie petite mélodie sur une grille d'accords (Do · Sol · La m · Fa et cousines), qui finit sur do ;
+    // à deux mains, la main gauche joue la fondamentale de chaque accord.
+    const dans = (g, acc) => ACC[acc].includes(nomDe(g)[0]);
+    function chant(cle, L, grille, per) {
+      const z = ZONE_EXTRAIT[cle][L - 1], lo = deg(z[0]), hi = deg(z[1]), saut = Math.max(2, SAUT[L - 1]), p = poidsDe("notes"), mil = (lo + hi) / 2;
+      const out = []; let g = null;
+      grille.forEach((acc) => {
+        for (let k = 0; k < per; k++) {
+          let c = [];
+          for (let x = lo; x <= hi; x++) if ((g === null || Math.abs(x - g) <= saut) && (k > 0 || dans(x, acc))) c.push(x);
+          if (!c.length) for (let x = lo; x <= hi; x++) if (dans(x, acc)) c.push(x);
+          const prec = g;
+          g = tirerPoids(c, (x) => p(cle + ":" + nomDe(x)) * (prec === null ? 1 / (1 + Math.abs(x - mil)) : (Math.abs(x - prec) <= 1 ? 2.6 : Math.abs(x - prec) === 2 ? 1.7 : 1) * (x === prec ? 0.25 : 1)) * (dans(x, acc) ? 1.6 : 1));
+          out.push(cle + ":" + nomDe(g));
+        }
+      });
+      const fin = []; for (let x = lo; x <= hi; x++) if (nomDe(x)[0] === "C") fin.push(x);
+      if (fin.length) out.push(cle + ":" + nomDe(fin.reduce((a, b) => (Math.abs(b - g) < Math.abs(a - g) ? b : a))));
+      return out;
+    }
+    function basse(L, grille) {
+      const z = ZONE_EXTRAIT.fa[Math.max(0, L - 2)], lo = deg(z[0]), hi = deg(z[1]);
+      let g = deg("C3"); const out = [];
+      for (const acc of grille.concat(["I"])) {
+        const c = []; for (let x = lo; x <= hi; x++) if (nomDe(x)[0] === ACC[acc][0]) c.push(x);
+        if (c.length) g = c.reduce((a, b) => (Math.abs(b - g) < Math.abs(a - g) ? b : a));
+        out.push("fa:" + nomDe(g));
+      }
+      return out;
+    }
     X.nouveau = () => {
-      const L = D.niv.extrait, long = Math.min(12, 6 + L);
+      const L = D.niv.extrait, per = L <= 2 ? 2 : 3;
       X.sorte = ["sol", "fa", "deux"][X.n++ % 3];
+      X.grille = GRILLES[entier(GRILLES.length)];
+      X.rh = chant(X.sorte === "deux" ? "sol" : X.sorte, L, X.grille, per).map((k) => ({ k, etat: "" }));
       if (X.sorte === "deux") {
-        X.rh = melodie("sol", L, long).map((k) => ({ k, etat: "" }));
-        const pas = L >= 4 ? 2 : 4, basse = melodie("fa", Math.max(1, L - 1), Math.ceil(long / pas));
-        X.lh = X.rh.map((_, i) => (i % pas ? null : { k: basse[i / pas], etat: "" }));
-      } else { X.rh = melodie(X.sorte, L, long).map((k) => ({ k, etat: "" })); X.lh = []; }
+        const bs = basse(L, X.grille);
+        X.lh = X.rh.map((_, i) => (i % per ? null : { k: bs[i / per], etat: "" }));
+      } else X.lh = [];
       X.cur = 0; X.groupe(); X.pause = 0;
     };
     X.groupe = () => { X.reste = [X.rh[X.cur]].concat(X.lh[X.cur] ? [X.lh[X.cur]] : []).filter(Boolean); X.depuis = t(); };
@@ -774,16 +940,18 @@ header{position:relative;z-index:6}
         const lh = X.lh.map((x, i) => (x ? { k: x.k, couleur: coul(x, i), halo: x.etat === "faux" } : { k: "fa:C3", cache: true }));
         $("#portee").innerHTML = deuxMains(rh, lh, { s: 13, pas: 46, marque: X.cur });
       } else $("#portee").innerHTML = lignes(X.sorte, rh, { s: 15, pas: 52, marque: X.cur });
-      $("#ou").textContent = X.sorte === "deux" ? "les deux mains" : "clé de " + X.sorte; $("#info2").textContent = "niveau " + D.niv.extrait;
+      $("#ou").textContent = (X.sorte === "deux" ? "deux mains" : "clé de " + X.sorte) + " · " + X.grille.map((a) => NOM_ACC[a]).join(" · ") + " · Do";
+      $("#info2").textContent = "niveau " + D.niv.extrait;
     };
     return X;
   };
 
   // ---------- fin de séance : avant / après / hier ----------
-  const mesure = (sc, duree) => (sc && sc.total ? { justes: sc.justes, total: sc.total, npm: Math.round(sc.justes * 60 / duree * 10) / 10, pct: Math.round(100 * sc.justes / sc.total) } : { justes: 0, total: 0, npm: 0, pct: 0 });
+  const mesure = (sc, duree) => (sc && sc.total ? { justes: sc.justes, total: sc.total, npm: Math.round(sc.justes * 60 / duree * 10) / 10, pct: Math.round(100 * sc.justes / sc.total), ms: sc.justes ? Math.round(sc.ms / sc.justes) : 0 } : { justes: 0, total: 0, npm: 0, pct: 0, ms: 0 });
+  const sec = (ms) => (ms ? virgule(Math.round(ms / 100) / 10) + " s" : "–");
   const virgule = (x) => String(x).replace(".", ",");
   function finSeance() {
-    S.phase = "bilan"; S.ex = null;
+    S.phase = "bilan"; S.ex = null; $("#bilan").classList.remove("court");
     const a = mesure(S.score.test0, ETAPES[0].duree), b = mesure(S.score.test1, ETAPES[6].duree);
     const blocs = {};
     for (const e of ETAPES.slice(1, 6)) { const sc = S.score[e.id] || { justes: 0, total: 0, ms: 0 }; blocs[e.id] = { justes: sc.justes, total: sc.total, ms: sc.justes ? Math.round(sc.ms / sc.justes) : 0 }; }
@@ -797,6 +965,7 @@ header{position:relative;z-index:6}
     h += '<div class="carte avap"><span class="t"></span><span class="t">Début</span><span class="t">Fin</span>' +
       "<span>Notes justes par minute</span><b>" + virgule(a.npm) + "</b><b>" + virgule(b.npm) + "</b>" +
       "<span>Justesse</span><b>" + a.pct + " %</b><b>" + b.pct + " %</b>" +
+      "<span>Temps par note</span><b>" + sec(a.ms) + "</b><b>" + sec(b.ms) + "</b>" +
       (hier ? '<span>Hier (fin de séance)</span><b></b><b>' + virgule(hier.test1.npm) + "</b>" : "") + "</div>";
     const montees = Object.keys(D.niv).filter((k) => D.niv[k] > S.nivDebut[k]);
     const NOMDOM = { notes: "Notes", inter: "Intervalles", rythme: "Rythme", avance: "Lire en avance", extrait: "Extraits" };
@@ -811,6 +980,51 @@ header{position:relative;z-index:6}
     montrerEcran();
     synchro();
   }
+
+  // ---------- 2026-12-05 : exercices à la carte (menu de l'accueil, ou ?exo=<id>) ----------
+  const EXTRA = { joue: { titre: "Intervalles à jouer", pourquoi: "Pas de portée : une note de départ, puis des écarts en mots. Tu les trouves au piano, et les intervalles passent dans les doigts." } };
+  const EXOS = [
+    { id: "test0", ic: "⏱", titre: "Mini test", sous: "1 min, ta vitesse" },
+    { id: "reperes", ic: "◎", titre: "Notes repères", sous: "do, sol, fa" },
+    { id: "inter", ic: "↕", titre: "Intervalles", sous: "lire l'écart" },
+    { id: "joue", ic: "♪", titre: "Intervalles à jouer", sous: "sans portée", neuf: true },
+    { id: "rythme", ic: "♩", titre: "Rythme", sous: "avec métronome", neuf: true },
+    { id: "avance", ic: "→", titre: "Lire en avance", sous: "sans s'arrêter" },
+    { id: "extraits", ic: "♫", titre: "Extraits, 2 mains", sous: "Do · Sol · La m · Fa", neuf: true },
+    { lien: "sans-piano.html", ic: "✋", titre: "Sans piano", sous: "tout au doigt" },
+  ];
+  function lancerExo(id) {
+    const base = ETAPES.find((e) => e.id === id) || EXTRA[id];
+    if (!base || !EX[id]) return;
+    semer(AUJ + "#exo#" + id + "#" + Date.now());
+    Object.assign(S, { libre: true, i: -1, etape: { id, titre: base.titre, duree: DT || (id === "test0" ? 60 : TEST ? 60 : 180), pourquoi: base.pourquoi },
+      score: {}, fen: {}, nivDebut: Object.assign({}, D.niv), nivTest: D.niv.notes, journalNiv: [], pausee: false });
+    audio();
+    if (R.micro && M.etat !== "on" && M.etat !== "ko") allumerMicro();
+    if (R.midi) allumerMidi();
+    if (R.voix) allumerVoix();
+    lancerEtape();
+  }
+  function finExo() {
+    if (S.ex && S.ex.arret) S.ex.arret();
+    const e = S.etape, sc = S.score[e.id] || { justes: 0, total: 0, ms: 0 };
+    S.phase = "bilan"; S.ex = null;
+    const montees = Object.keys(D.niv).filter((k) => D.niv[k] > S.nivDebut[k]);
+    let h = '<div class="carte b-gain"><div class="gain' + (sc.total && sc.justes / sc.total >= 0.85 ? " mieux" : "") + '">' + sc.justes + " / " + sc.total + "</div>";
+    h += '<p class="gain-sous">' + e.titre + (sc.total ? " · " + Math.round(100 * sc.justes / sc.total) + " % juste" : "") + (sc.justes && sc.ms ? " · " + sec(sc.ms / sc.justes) + " par réponse" : "") + "</p>";
+    if (montees.length) h += '<p class="gain-sous">Niveau en hausse : ' + montees.map((k) => k + " " + S.nivDebut[k] + " → " + D.niv[k]).join(", ") + "</p>";
+    h += '</div><div class="b-boutons"><button id="encore" type="button">Encore</button><button id="vers-menu" class="sec" type="button">Menu</button></div>';
+    $("#bilan").innerHTML = h; $("#bilan").classList.add("court");
+    $("#encore").onclick = () => lancerExo(e.id);
+    $("#vers-menu").onclick = accueil;
+    montrerEcran();
+    synchro();
+  }
+  function peindreExos() {
+    $("#exos").innerHTML = "<h3>Ou un exercice tout de suite</h3>" + EXOS.map((x) => (x.lien ? '<a class="exo" href="' + x.lien + '">' : '<button class="exo' + (x.neuf ? " neuf" : "") + '" type="button" data-exo="' + x.id + '">') +
+      '<span class="ic">' + x.ic + "</span><span><b>" + x.titre + "</b><small>" + x.sous + "</small></span>" + (x.lien ? "</a>" : "</button>")).join("");
+  }
+  $("#exos").addEventListener("click", (e) => { const b = e.target.closest("button[data-exo]"); if (b) { e.preventDefault(); lancerExo(b.dataset.exo); } });
 
   // ---------- accueil ----------
   function ciblesTexte() {
@@ -834,7 +1048,7 @@ header{position:relative;z-index:6}
       '<div class="sous">Trait plein : fin de séance · pointillés : début</div>';
   }
   function accueil() {
-    S.phase = "accueil"; S.ex = null; S.pausee = false; S.pauseManuelle = false; $("#pause-voile").hidden = true; boutonPause();
+    S.phase = "accueil"; S.ex = null; S.libre = false; S.pausee = false; $("#bilan").classList.remove("court"); peindreExos(); S.pauseManuelle = false; $("#pause-voile").hidden = true; boutonPause();
     const d = new Date(AUJ + "T12:00:00");
     $("#date").textContent = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) + " · 15 minutes" + (D.seances.some((x) => x.date === AUJ) ? " · déjà faite, en voici une autre" : "");
     $("#liste-etapes").innerHTML = ETAPES.map((e, i) => "<span>" + (i + 1) + ". " + e.court + "</span>").join("");
@@ -936,7 +1150,8 @@ header{position:relative;z-index:6}
     }
     return h;
   }
-  function rythme(motif, pos) {      // une ligne de rythme (8 temps), curseur bleu au temps « pos »
+  function rythme(motif, pos, o) {   // une ligne de rythme (8 temps), curseur bleu au temps « pos » ; o : jugement en direct
+    o = o || {};
     const s = 14, x0 = s * 1.4, u = s * 4.2, W = x0 + 8 * u + s, yl = s * 5, H = s * 8.4;
     let h = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="rythme">';
     h += '<line x1="' + s * 0.4 + '" x2="' + (W - s * 0.4) + '" y1="' + yl + '" y2="' + yl + '" stroke="#4a463e" stroke-width="1.4"/>';
@@ -946,8 +1161,9 @@ header{position:relative;z-index:6}
     const hampe = (x, c) => '<line x1="' + (x + s * 0.56) + '" x2="' + (x + s * 0.56) + '" y1="' + (yl - s * 0.1) + '" y2="' + (yl - s * 3.2) + '" stroke="' + c + '" stroke-width="' + s * 0.11 + '"/>';
     const crochet = (x, c) => '<path d="M' + (x + s * 0.56) + " " + (yl - s * 3.2) + "q" + s * 0.2 + " " + s * 1.1 + " " + s * 1.1 + " " + s * 1.6 + "q" + s * 0.4 + " " + s * 0.5 + " " + s * 0.1 + " " + s * 1.2 + '" fill="none" stroke="' + c + '" stroke-width="' + s * 0.16 + '"/>';
     const point = (x, c) => '<circle cx="' + (x + s * 1.05) + '" cy="' + (yl - s * 0.2) + '" r="' + s * 0.17 + '" fill="' + c + '"/>';
-    for (const m of motif) {
-      const c = m.etat === "faux" ? "#d23b3b" : "#1d1b17", x = x0 + m.debut * u + u * 0.35;
+    motif.forEach((m, j) => {
+      const c = m.etat === "faux" ? "#d23b3b" : m.etat === "ok" ? "#1f9d55" : j === o.prochaine ? "#1c6fd6" : "#1d1b17", x = x0 + m.debut * u + u * 0.35;
+      if (j === o.prochaine) h += '<rect x="' + (x0 + m.debut * u + 2) + '" y="' + (yl - s * 3.8) + '" width="' + (FIG[m.f].dur * u - 6) + '" height="' + s * 5.6 + '" rx="6" fill="#1c6fd6" fill-opacity=".1"/>';
       if (m.etat === "faux") h += '<rect x="' + (x0 + m.debut * u + 2) + '" y="' + (yl - s * 3.8) + '" width="' + (FIG[m.f].dur * u - 6) + '" height="' + s * 5.6 + '" rx="6" fill="#d23b3b" fill-opacity=".1"/>';
       if (m.f === "noire") h += tete(x, c, true) + hampe(x, c);
       else if (m.f === "blanche") h += tete(x, c, false) + hampe(x, c);
@@ -957,9 +1173,19 @@ header{position:relative;z-index:6}
       else if (m.f === "pointee") { const x2 = x + u * 1.5; h += tete(x, c, true) + hampe(x, c) + point(x, c) + tete(x2, c, true) + hampe(x2, c) + crochet(x2, c); }
       else if (m.f === "soupir") h += '<path d="M' + (x - s * 0.3) + " " + (yl - s * 1.7) + "l" + s * 0.7 + " " + s * 0.9 + "l" + (-s * 0.7) + " " + s * 0.7 + "l" + s * 0.7 + " " + s * 0.9 + "q" + (-s * 1.0) + " " + (-s * 0.3) + " " + (-s * 0.3) + " " + s * 1.0 + '" fill="none" stroke="' + c + '" stroke-width="' + s * 0.22 + '" stroke-linejoin="round"/>';
       else if (m.f === "demi") { const x2 = x + u / 2; h += '<circle cx="' + (x - s * 0.1) + '" cy="' + (yl - s * 0.6) + '" r="' + s * 0.25 + '" fill="' + c + '"/><path d="M' + (x - s * 0.1) + " " + (yl - s * 0.45) + "q" + s * 0.5 + " " + s * 0.2 + " " + s * 0.8 + " " + (-s * 0.3) + "l" + (-s * 0.6) + " " + s * 1.9 + '" fill="none" stroke="' + c + '" stroke-width="' + s * 0.16 + '"/>' + tete(x2, c, true) + hampe(x2, c) + crochet(x2, c); }
+    });
+    for (const a of o.attendus || []) {            // sous chaque attaque : vert juste, orange tôt / tard (écrit), rouge oubliée
+      if (!a.etat) continue;
+      const x = x0 + a.b * u + u * 0.35, col = a.etat === "juste" ? "#1f9d55" : a.etat === "oubli" ? "#d23b3b" : "#e07b00";
+      h += '<circle cx="' + x + '" cy="' + (yl + s * 1.45) + '" r="' + s * 0.36 + '" fill="' + col + '"/>';
+      if (a.etat !== "juste") h += '<text x="' + x + '" y="' + s * 1.05 + '" text-anchor="middle" font-size="' + s * 0.95 + '" font-weight="700" fill="' + col + '">' + (a.etat === "tot" ? "tôt" : a.etat === "tard" ? "tard" : "oubliée") + "</text>";
+    }
+    for (const b of o.trop || []) {                // une tape en trop : une croix rouge là où elle est tombée
+      const x = x0 + b * u + u * 0.35, y = yl + s * 1.45, r = s * 0.4;
+      h += '<path d="M' + (x - r) + " " + (y - r) + "l" + 2 * r + " " + 2 * r + "M" + (x + r) + " " + (y - r) + "l" + (-2 * r) + " " + 2 * r + '" stroke="#d23b3b" stroke-width="' + s * 0.2 + '" stroke-linecap="round"/>';
     }
     if (pos >= 0 && pos <= 8) { const x = x0 + pos * u; h += '<line x1="' + x + '" x2="' + x + '" y1="' + (yl - s * 4) + '" y2="' + (yl + s * 2.6) + '" stroke="#1c6fd6" stroke-width="3" stroke-linecap="round"/>'; }
-    for (let b = 0; b < 8; b++) h += '<text x="' + (x0 + b * u + u * 0.35) + '" y="' + (yl + s * 2.9) + '" text-anchor="middle" font-size="' + s * 0.95 + '" fill="#8d8676">' + (b % 4 + 1) + "</text>";
+    for (let b = 0; b < 8; b++) { const ici = b === o.temps; h += '<text x="' + (x0 + b * u + u * 0.35) + '" y="' + (yl + s * 3.1) + '" text-anchor="middle" font-size="' + s * (ici ? 1.25 : 0.95) + '" font-weight="' + (ici ? 800 : 400) + '" fill="' + (ici ? "#1c6fd6" : "#8d8676") + '">' + (b % 4 + 1) + "</text>"; }
     return h + "</svg>";
   }
 
@@ -1124,7 +1350,8 @@ header{position:relative;z-index:6}
   // ---------- les réponses ----------
   function repondre(nom, source) {
     if (S.phase !== "jeu" || S.pausee || !S.ex || !NOMS.includes(nom)) return false;
-    if (S.ex.id === "rythme") return false;
+    if (S.ex.id === "rythme") return false;                 // une note jouée en rythme = une tape, jamais une faute de note
+    if (S.ex.sansPiano && (source === "midi" || source === "micro")) return false;   // exercice sans piano : le piano ne compte jamais
     const n = performance.now(); if (source === "bouton" && n - (S.dernierBouton || 0) < 120) return false; S.dernierBouton = n;
     S.ex.note(nom, source); return true;
   }
@@ -1132,12 +1359,13 @@ header{position:relative;z-index:6}
   $("#touches").innerHTML = NOMS.map((n) => '<button type="button" data-nom="' + n + '">' + n + "</button>").join("");
   $("#touches").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b) { e.preventDefault(); repondre(b.dataset.nom, "bouton"); } });
   $("#ecarts").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b && S.phase === "jeu" && !S.pausee && S.ex && S.ex.ecart) { e.preventDefault(); S.ex.ecart(+b.dataset.n); } });
-  $("#tape").addEventListener("pointerdown", (e) => { e.preventDefault(); coup(t(), "toucher"); });
+  $("#tape").addEventListener("pointerdown", (e) => { e.preventDefault(); audio(); const q = e.timeStamp > 0 && Math.abs(e.timeStamp - performance.now()) < 1000 ? e.timeStamp - decal : t(); coup(q, "toucher"); });
   $("#commencer").addEventListener("click", commencerSeance);
+  document.addEventListener("pointerdown", () => { if (ac && ac.state === "suspended") ac.resume().catch(() => {}); }, true);
   $("#pause").addEventListener("click", () => mettrePause(true, true));
   $("#r-pause").addEventListener("click", (e) => { e.currentTarget.blur(); mettrePause(!S.pausee, true); });
   $("#reprendre").addEventListener("click", () => mettrePause(false));
-  $("#arreter").addEventListener("click", () => { mettrePause(false); if (S.ex && S.ex.arret) S.ex.arret(); accueil(); });
+  $("#arreter").addEventListener("click", () => { if (S.ex && S.ex.arret) S.ex.arret(); S.ex = null; mettrePause(false); accueil(); });
   for (const k of Object.keys(R)) $("#r-" + k).addEventListener("click", (e) => { basculer(k); e.currentTarget.blur(); });
   // le son du navigateur ne démarre qu'après un premier geste : le premier toucher ou la première touche le réveille
   const reveiller = () => { if (M.ctx && M.ctx.state === "suspended") M.ctx.resume().then(() => aide("")).catch(() => null); };
@@ -1221,7 +1449,7 @@ header{position:relative;z-index:6}
   function rapport() {
     if (!TEST) return;
     const X = S.ex;
-    $("#test-sortie").textContent = JSON.stringify({ phase: S.phase, etape: S.i >= 0 ? ETAPES[S.i].id : null, pause: S.pausee, perso: PERSO, micro: M.etat, midi: MI.etat, voix: V.etat, regl: R, app: APP, sync: SY, niv: D.niv,
+    $("#test-sortie").textContent = JSON.stringify({ phase: S.phase, etape: S.libre && S.etape ? S.etape.id : S.i >= 0 ? ETAPES[S.i].id : null, libre: !!S.libre, pause: S.pausee, perso: PERSO, micro: M.etat, midi: MI.etat, voix: V.etat, regl: R, app: APP, sync: SY, niv: D.niv,
       score: S.score, seances: D.seances.length, derniere: S.derniere || null, cibles: ciblesTexte(),
       ex: X ? { id: X.id, q: X.q || null, cur: X.cur, ligne: X.ligne ? X.ligne.map((x) => x.k) : X.rh ? X.rh.map((x) => x.k) : null, motif: X.motif ? X.motif.map((m) => m.f) : null } : null });
   }
@@ -1230,18 +1458,21 @@ header{position:relative;z-index:6}
     const X = S.ex; if (!X) return null;
     if (X.id === "reperes") return note(notePart(X.q.k)).nom;
     if (X.id === "inter") return note(notePart(X.q.b)).nom;
+    if (X.id === "joue") return X.chaine[X.cur] ? note(nomDe(X.chaine[X.cur].g)).nom : null;
     if (X.id === "avance") { const j = X.ligne[X.cur] && X.ligne[X.cur].etat ? X.cur + 1 : X.cur; return X.ligne[j] ? note(notePart(X.ligne[j].k)).nom : null; }
     if (X.id === "extraits") return X.reste[0] ? note(notePart(X.reste[0].k)).nom : null;
     if (X.ligne) return note(notePart(X.ligne[X.cur].k)).nom;
     return null;
   }
-  window.LV = { etat: () => ({ S, D, M, MI }), repondre, coup: (q) => coup(q == null ? t() : q, "banc"), t, bonne, ecart: (n) => S.ex && S.ex.ecart && S.ex.ecart(n), commencer: commencerSeance, pause: mettrePause, piscine, midi: (data) => midi({ data }), synchro, fusionRecue, basculer, ETAPES, sauter: () => { if (S.phase === "jeu") S.fin = t(); else if (S.phase === "entre") S.entre = t(); }, rythme, accueil };
+  window.LV = { etat: () => ({ S, D, M, MI }), repondre, coup: (q) => coup(q == null ? t() : q, "banc"), t, bonne, ecart: (n) => S.ex && S.ex.ecart && S.ex.ecart(n), commencer: commencerSeance, pause: mettrePause, piscine, midi: (data) => midi({ data }), synchro, fusionRecue, basculer, ETAPES, exo: lancerExo, delai: () => DELAI, sauter: () => { if (S.phase === "jeu") S.fin = t(); else if (S.phase === "entre") S.entre = t(); }, rythme, accueil };
   if (TEST) setInterval(rapport, 200);
 
   // (avant le 05/12 : démarrage tout seul ; ?accueil force toujours l'écran d'accueil)
   pilule();
   // 2026-12-05 : la séance attend « C'est parti » (ou une note MIDI). ?auto (et les anciens bancs ?test) : démarrage direct.
-  if (params.has("auto") || (TEST && !params.has("accueil"))) commencerSeance(); else { accueil(); if (R.midi) allumerMidi(); }
+  const EXO = params.get("exo");
+  if (EXO && (EX[EXO])) { accueil(); lancerExo(EXO); }
+  else if (params.has("auto") || (TEST && !params.has("accueil"))) commencerSeance(); else { accueil(); if (R.midi) allumerMidi(); }
   synchro();
   if (document.fonts && document.fonts.load) {
     Promise.race([document.fonts.load("100px \"Noto Music\"", "\u{1D11E}\u{1D122}"), new Promise((ok) => setTimeout(ok, 2500))])
