@@ -242,7 +242,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
   // ---------- les exercices ----------
   const SERIE = { sol: 20, fa: 20, ip: 12, io: 12, ac: 12, ry: 8 };
-  const NIV_MAX = { sol: 3, fa: 3, ip: 3, io: 4, ac: 2, ry: 5 };
+  const NIV_MAX = { sol: 3, fa: 3, ip: 3, io: 5, ac: 2, ry: 5 };
+  if (!M.vIo) { if ((M.niv.io | 0) > 0) M.niv.io = (M.niv.io | 0) + 1; M.vIo = 2; garder(); }   // 05/12 : ancien niveau ≥ 1 = même contenu, un cran plus haut
   const ZONES = {                                     // degrés possibles selon le niveau (du plus simple au plus large)
     sol: [[30, 38], [28, 40], [26, 42], [24, 44]],    // Mi4-Fa5, Do4-La5, La3-Do6, Fa3-Mi6
     fa: [[18, 26], [16, 28], [14, 30], [12, 32]],     // Sol2-La3, Mi2-Do4, Do2-Mi4, La1-Sol4
@@ -251,7 +252,10 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const INTER_COURT = ["", "", "2de", "3ce", "4te", "5te", "6te", "7e", "8ve"];
   const DEMITONS = { 1: "2de mineure", 2: "2de majeure", 3: "3ce mineure", 4: "3ce majeure", 5: "Quarte", 6: "Triton", 7: "Quinte",
     8: "6te mineure", 9: "6te majeure", 10: "7e mineure", 11: "7e majeure", 12: "Octave" };
-  const OREILLE_NIV = [[4, 7, 12], [3, 4, 5, 7, 12], [2, 3, 4, 5, 7, 9, 12], [1, 2, 3, 4, 5, 7, 8, 9, 12], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]];
+  const IP_NIV = [[2, 3, 4, 5], [2, 3, 4, 5, 6, 7, 8], [2, 3, 4, 5, 6, 7, 8], [2, 3, 4, 5, 6, 7, 8]];
+  // 05/12 (bug « que des octaves ») : 1er niveau à l'oreille = quinte ou octave, tirés équilibrés (voir tirer) ;
+  // les tierces arrivent au niveau suivant. Un niveau de plus qu'avant : la progression gardée est décalée d'un cran (migration plus bas).
+  const OREILLE_NIV = [[7, 12], [4, 7, 12], [3, 4, 5, 7, 12], [2, 3, 4, 5, 7, 9, 12], [1, 2, 3, 4, 5, 7, 8, 9, 12], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]];
   const EXOS = [
     { id: "sol", titre: "Notes · clé de sol", court: "Le nom de la note", ic: "\u{1D11E}", t: "#8fd8ff" },
     { id: "fa", titre: "Notes · clé de fa", court: "Le nom de la note", ic: "\u{1D122}", t: "#7fe0c4" },
@@ -264,6 +268,30 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   let J = null;   // la série en cours
 
   function niv(id) { return Math.max(0, Math.min(NIV_MAX[id], M.niv[id] | 0)); }
+  // tirage varié (05/12) : un « sac » mélangé de tous les choix du niveau, vidé avant d'être rempli à nouveau,
+  // jamais deux fois la même réponse d'affilée ; une cible du coach n'est prise que si elle ne répète pas la précédente.
+  function tirer(cle, choix, coachVeut) {
+    const s = J.sacs || (J.sacs = {}), der = J.der || (J.der = []), dernier = der[der.length - 1];
+    const deuxPareils = choix.length <= 2 && der.length >= 2 && der[der.length - 1] === der[der.length - 2];
+    let v;
+    if (coachVeut != null && choix.includes(coachVeut) && (choix.length <= 2 ? !(deuxPareils && coachVeut === dernier) : coachVeut !== dernier)) v = coachVeut;
+    else {
+      let sac = s[cle];
+      if (!sac || !sac.length || sac.some((x) => !choix.includes(x))) {
+        sac = [];
+        const tours = choix.length <= 2 ? 2 : 1;                       // majeur / mineur : sac de 4 (2 + 2)
+        for (let t = 0; t < tours; t++) sac.push(...choix);
+        for (let i = sac.length - 1; i > 0; i--) { const k = entier(i + 1); [sac[i], sac[k]] = [sac[k], sac[i]]; }
+        if (sac.length > 1 && sac[sac.length - 1] === dernier) { const k = entier(sac.length - 1); [sac[sac.length - 1], sac[k]] = [sac[k], sac[sac.length - 1]]; }
+        s[cle] = sac;
+      }
+      let i = sac.length - 1;
+      if (choix.length > 2 ? sac[i] === dernier : (deuxPareils && sac[i] === dernier)) { const j = sac.findIndex((x) => x !== dernier); if (j >= 0) i = j; }
+      v = sac.splice(i, 1)[0];
+    }
+    der.push(v); if (der.length > 6) der.shift();
+    return v;
+  }
   function suivreNiveau(ok) {     // > 85 % sur les 10 dernières = ça monte ; < 55 % = ça redescend
     J.fen.push(ok ? 1 : 0); if (J.fen.length > 10) J.fen.shift();
     if (J.fen.length < 8) return;
@@ -305,7 +333,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     colonnes: 7,
     question() {
       const n0 = niv("ip"), cle = n0 >= 2 && Math.random() < 0.5 ? "fa" : "sol";
-      const max = [5, 8, 8, 8][n0], nf = +cible("ip", "i"), n = nf >= 2 && nf <= max ? nf : 2 + entier(max - 1), monte = n0 === 0 || Math.random() < 0.6;
+      const cf = cible("ip", "i"), n = tirer("ip", IP_NIV[n0], cf == null ? null : +cf), monte = n0 === 0 || Math.random() < 0.6;
       const [a, b] = ZONES[cle][Math.min(n0, 2)];
       let d1 = a + entier(b - a + 1), d2 = d1 + (monte ? 1 : -1) * (n - 1);
       if (d2 > b + 2 || d2 < a - 2) { d2 = d1 - (monte ? 1 : -1) * (n - 1); if (d2 > b + 2 || d2 < a - 2) { d1 = Math.round((a + b) / 2) - (n - 1) / 2 | 0; d2 = d1 + n - 1; } }
@@ -335,8 +363,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     colonnes: 3,
     sombre: true,
     question() {
-      const n0 = niv("io"), choix = OREILLE_NIV[n0], nf = +cible("io", "o"), n = choix.includes(nf) ? nf : choisir(choix);
-      const mode = n0 >= 3 && Math.random() < 0.3 ? "ensemble" : (n0 >= 2 && Math.random() < 0.35 ? "descend" : "monte");
+      const n0 = niv("io"), cf = cible("io", "o"), n = tirer("io", OREILLE_NIV[n0], cf == null ? null : +cf);
+      const mode = n0 >= 4 && Math.random() < 0.3 ? "ensemble" : (n0 >= 3 && Math.random() < 0.35 ? "descend" : "monte");
       const bas = 52 + entier(14);
       J.q = { n, bas, mode, juste: n };
       $("#dessin").innerHTML = rond("Toucher le rond = réécouter", { monte: "montant", descend: "descendant", ensemble: "ensemble" }[mode]);
@@ -359,7 +387,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     colonnes: 2,
     sombre: true,
     question() {
-      const n0 = niv("ac"), cf = cible("ac", ""), tierce = cf === "maj" ? 4 : cf === "min" ? 3 : (Math.random() < 0.5 ? 4 : 3), fond = 48 + entier(12);
+      const n0 = niv("ac"), cf = cible("ac", ""), tierce = tirer("ac", [4, 3], cf === "maj" ? 4 : cf === "min" ? 3 : null), fond = 48 + entier(12);
       let notes = [fond, fond + tierce, fond + 7];
       if (n0 >= 2) { const r = entier(3); if (r === 1) notes = [fond + tierce, fond + 7, fond + 12]; if (r === 2) notes = [fond + 7, fond + 12, fond + 12 + tierce]; }
       J.q = { notes, juste: tierce, arpege: n0 === 0 };
@@ -851,7 +879,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   // ---------- pour les essais (aucun effet en usage normal) ----------
   window.SP = {
     etat: () => ({ J, R: { phase: R.phase, tapes: R.tapes, res: R.res }, M }),
-    lancer, repondre, coach: () => C, coachDemarrer, coachChoisir, coachBilan, juger, attaquesDe, TOL, motifRythme, montrer, taper, lancerMesure, debut: () => R.debutPerf,
+    lancer, repondre, question, coach: () => C, coachDemarrer, coachChoisir, coachBilan, juger, attaquesDe, TOL, motifRythme, montrer, taper, lancerMesure, debut: () => R.debutPerf,
     bonne: () => J && J.q ? J.q.juste : null,
     rapport: () => { $("#test-sortie").textContent = JSON.stringify({ J, M }); return $("#test-sortie").textContent; },
   };
