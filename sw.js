@@ -76,7 +76,7 @@ self.addEventListener("fetch", e => {
 });
 
 // 2026-12-05 : notifications (Web Push). Le PC envoie {titre, corps, cible, tag} chiffré ; rien n'est affiché si
-// l'appli est déjà sous les yeux (anti-doublon). Toucher la notification ouvre le fil (#fil) ou la page à voir (#avoir=vN).
+// l'appli est déjà sous les yeux (anti-doublon). Toucher la notification ouvre le fil (#notif=fil) ou la page à voir (#notif=vN).
 function novaCible(c) { return (typeof c === "string" && /^avoir:v\d{1,6}$/.test(c)) ? c : "fil"; }
 self.addEventListener("push", e => {
   let d = {};
@@ -93,9 +93,10 @@ self.addEventListener("push", e => {
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const cible = novaCible(e.notification.data && e.notification.data.cible);
-  const hash = cible === "fil" ? "#fil" : "#avoir=" + cible.slice(6);
+  const hash = "#notif=" + (cible === "fil" ? "fil" : cible.slice(6));
+  const racine = new URL("./", self.location.href).pathname;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
-    const c = cs[0];
+    const c = cs.find(x => { try { const p = new URL(x.url).pathname; return p === racine || p === racine + "index.html"; } catch (y) { return false; } });
     if (c) { try { c.postMessage({ nova: "notif", cible: cible }); } catch (x) {} return c.focus ? c.focus().catch(() => null) : null; }
     return self.clients.openWindow(self.registration.scope + hash);
   }));

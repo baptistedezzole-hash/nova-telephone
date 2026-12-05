@@ -232,8 +232,9 @@
     let p = Promise.resolve(false);
     try {
       const o = screen.orientation;
-      if (paysage && o && o.lock) p = o.lock("landscape").then(() => { verrouPose = true; return true; }, () => false);
-      else if (!paysage) { verrouPose = false; if (o && o.unlock) o.unlock(); }
+      // 2026-12-05 : window.NovaPaysage = cette page a le droit de tourner (appli.js ne remet pas le portrait par-dessus)
+      if (paysage && o && o.lock) { window.NovaPaysage = true; p = o.lock("landscape").then(() => { verrouPose = true; return true; }, () => false); }
+      else if (!paysage) { verrouPose = false; window.NovaPaysage = false; if (o && o.unlock) o.unlock(); if (window.NovaAppli && NovaAppli.portrait) NovaAppli.portrait(); }
     } catch (x) {}
     p.then(ok => { if (n && vue && vue.contentWindow) { try { vue.contentWindow.postMessage({ nova: "montre-orientation", n, ok }, "*"); } catch (x) {} } });
   }

@@ -657,4 +657,115 @@
     } catch (x) {}
   }
   if (!PAGES) addEventListener("load", () => setTimeout(() => NA.pret.then(proposerAdresseFixe), 7000));
+
+  // ---------- 2026-12-05 : l'appli reste en PORTRAIT (même si le téléphone penche) ----------
+  // Le manifest dit "orientation": "portrait" ; ici on le pose aussi tout de suite (appli installée ou plein écran), sans
+  // erreur si le navigateur refuse (iPhone, onglet). Exceptions : une page montrée en paysage (montrer.js pose
+  // window.NovaPaysage) et tout plein écran (montrer « agrandir », bureau du PC) gardent le droit de tourner.
+  NA.portrait = function () {
+    try {
+      if (!NA.autonome && !document.fullscreenElement) return;
+      if (document.fullscreenElement || window.NovaPaysage || document.visibilityState !== "visible") return;
+      const o = screen.orientation;
+      if (o && o.lock) o.lock("portrait").catch(() => {});
+    } catch (x) {}
+  };
+  NA.portrait();
+  document.addEventListener("visibilitychange", () => setTimeout(NA.portrait, 50));
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setTimeout(NA.portrait, 300); });
+
+  // ---------- 2026-12-05 : NOTIFICATIONS (Web Push) ----------
+  // Le PC garde ses clés VAPID et les abonnements (outils\telephone_notifs.py) ; ici, seulement la clé PUBLIQUE, demandée
+  // au PC avec le jeton d'appareil (GET /api/notifs/cle), puis l'abonnement envoyé au PC (POST /api/notifs/abonner).
+  // Bouton « Activer les notifications » montré UNE seule fois (refus ou croix = plus jamais ; NovaAppli.activerNotifs() reste).
+  // Toucher une notification : #notif=fil (le fil) ou #notif=vN (la page à voir), ou un message du service worker.
+  const pushOk = () => "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+  function cleOctets(t) {
+    const s = atob(String(t).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(t).length + 3) % 4));
+    return Uint8Array.from(s, c => c.charCodeAt(0));
+  }
+  async function infoNotifs() {
+    try { const r = await window.fetch("/api/notifs/cle", { cache: "no-store" }); return r.ok ? await r.json() : null; } catch (x) { return null; }
+  }
+  async function abonner(info) {
+    info = info || await infoNotifs();
+    if (!info || !info.ok || typeof info.cle !== "string") throw new Error("pc");
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    const cle = cleOctets(info.cle);
+    if (sub && sub.options && sub.options.applicationServerKey) {   // clé du PC changée : nouvel abonnement
+      const a = new Uint8Array(sub.options.applicationServerKey);
+      if (a.length !== cle.length || a.some((v, i) => v !== cle[i])) { await sub.unsubscribe().catch(() => {}); sub = null; }
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle });
+    const r = await window.fetch("/api/notifs/abonner", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
+    if (!r.ok) throw new Error("abonner " + r.status);
+    return true;
+  }
+  NA.activerNotifs = async function () {
+    if (!pushOk()) return "impossible";
+    const p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (p !== "granted") { stock.ecrire("nova-notifs-non", "1"); return p; }
+    try { await abonner(); return "ok"; } catch (x) { return "erreur"; }
+  };
+  function bandeauNotifs() {
+    const z = document.createElement("div");
+    const o = z.attachShadow({ mode: "open" });
+    o.innerHTML = `<style>:host { all: initial; position: fixed; z-index: 2147483000; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top));
+      font-family: system-ui, -apple-system, sans-serif; } .b { display: flex; gap: 10px; align-items: center; padding: 12px 12px 12px 14px; border-radius: 18px;
+      color: #f4efff; background: linear-gradient(135deg, rgba(42,19,86,.97), rgba(20,10,51,.97)); border: 1px solid rgba(190,150,255,.35); }
+      .t { flex: 1; font-size: 14px; line-height: 1.35; } .t b { display: block; font-size: 15px; } button { font: inherit; border: 0; }
+      .i { padding: 10px 14px; border-radius: 999px; color: #fff; font-weight: 600; background: linear-gradient(135deg, rgba(150,80,255,.95), rgba(255,90,170,.85)); }
+      .x { background: none; color: rgba(233,220,255,.6); font-size: 20px; }</style>
+      <div class="b"><div class="t"><b>Notifications</b>Je te préviens quand je t'ai répondu ou qu'un travail est fini.</div><button class="i">Activer les notifications</button><button class="x" aria-label="Plus tard">×</button></div>`;
+    o.querySelector(".x").onclick = () => { stock.ecrire("nova-notifs-non", "1"); z.remove(); };
+    o.querySelector(".i").onclick = async () => {
+      stock.ecrire("nova-notifs-non", "1");   // demandé une seule fois
+      const r = await NA.activerNotifs();
+      o.querySelector(".t").innerHTML = r === "ok" ? "<b>C'est activé</b>Tu recevras mes réponses quand l'appli est fermée."
+        : r === "denied" ? "<b>Refusé</b>Tu pourras les activer dans les réglages du téléphone." : "<b>Pas pour l'instant</b>Le PC ne répond pas, réessaie plus tard.";
+      o.querySelector(".i").remove();
+      setTimeout(() => z.remove(), 4000);
+    };
+    (document.body || document.documentElement).appendChild(z);
+  }
+  async function preparerNotifs() {
+    try {
+      if (!pushOk()) return;
+      const p = Notification.permission;
+      if (p === "denied") return;
+      const info = await infoNotifs();
+      if (!info || !info.ok) return;   // appareil pas reconnu (ou PC sans notifications) : rien à proposer
+      if (p === "granted") { if (!info.abonne) await abonner(info).catch(() => {}); return; }   // déjà permis : réabonnement discret
+      if (stock.lire("nova-notifs-non") || !document.body) return;
+      bandeauNotifs();
+    } catch (x) {}
+  }
+  addEventListener("load", () => setTimeout(() => NA.pret.then(ok => { if (ok) preparerNotifs(); }), 9000));
+
+  function allerVers(cible) {
+    let n = 0;
+    const essai = () => {
+      try {
+        if (cible === "fil") {
+          if (typeof window.ouvrirConvs === "function") { window.ouvrirConvs("fil"); return; }
+        } else if (/^v\d{1,6}$/.test(cible)) {
+          if (window.NovaAVoir && NovaAVoir.ouvrirId) { NovaAVoir.ouvrirId(cible); return; }
+        } else return;
+      } catch (x) { return; }
+      if (++n < 40) setTimeout(essai, 250);   // la page (ou avoir.js) n'est pas encore là
+    };
+    essai();
+  }
+  {
+    const n = h.get("notif");
+    if (n !== null) {
+      try { const r = new URLSearchParams(location.hash.slice(1)); r.delete("notif"); history.replaceState(null, "", location.pathname + location.search + (r.toString() ? "#" + r : "")); } catch (x) {}
+      addEventListener("load", () => setTimeout(() => allerVers(n === "fil" ? "fil" : n), 600));
+    }
+  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
+    const d = e.data;
+    if (d && d.nova === "notif" && typeof d.cible === "string") allerVers(d.cible === "fil" ? "fil" : d.cible.replace(/^avoir:/, ""));
+  });
 })();
