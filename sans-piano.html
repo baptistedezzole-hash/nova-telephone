@@ -46,7 +46,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 #coach:active{transform:scale(.985)}
 #coach-ligne{flex:none;font-size:13px;color:#cfc4ff;margin-top:-4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #f-coach{color:#cfc4ff;font-size:clamp(15px,2.2vh,19px);font-weight:600;min-height:1.4em}
-.carte .ic{width:40px;height:40px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--t) 22%,transparent);color:var(--t);font-family:"NovaMusique",serif;font-size:34px;line-height:1}
+.carte .ic{width:40px;height:40px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--t) 22%,transparent);color:var(--t);font-family:"NovaMusique",serif;font-size:22px;line-height:1;overflow:hidden}
 .carte .ic svg{width:26px;height:26px}
 .carte b{font-size:clamp(15px,2.1vh,18px);margin-top:auto}
 .carte small{color:var(--doux);font-size:13px}
@@ -56,6 +56,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 .carte.reprendre .ic{width:40px;height:40px;font-size:22px}
 .carte.reprendre b{margin-top:0;flex:1;min-width:0}
 .carte.reprendre small{flex:none;font-variant-numeric:tabular-nums}
+#vers-piano{align-self:flex-start;color:var(--doux);font-size:14px;text-decoration:none;padding:4px 2px}
 #delai-lien{align-self:center;background:transparent;color:var(--doux);font-size:13px;text-decoration:underline;padding:6px}
 /* ----- jeu ----- */
 .barre{display:flex;align-items:center;gap:10px;flex:none}
@@ -109,6 +110,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 </header>
 
 <section id="menu">
+  <a id="vers-piano" href="lecture-vue.html">‹ Menu Piano</a>
   <div><div class="titre">Sans piano</div><div class="sous">Au doigt, même sans réseau.</div></div>
   <button id="coach"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l12 8-12 8z"/></svg></span><span><b>Coach : on y va</b><small>Je choisis quoi travailler, tu n'as qu'à suivre</small></span></button>
   <div id="cartes"></div>
@@ -859,6 +861,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       montrer("menu");
       const exo = params.get("exo");
       if (exo && EX[exo]) lancer(exo);
+      else if (params.has("coach")) coachDemarrer();   // 05/12 : « Coach sans piano » du menu Piano
     });
 })();
 </script>

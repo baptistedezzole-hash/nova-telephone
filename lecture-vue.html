@@ -76,6 +76,12 @@ header{position:relative;z-index:6}
 #progres svg,#progres2 svg,#e-progres svg{width:100%;flex:1 1 0;min-height:30px;display:block;margin-top:6px}
 #ailleurs{font-size:14px;color:var(--doux);text-align:center;flex:none}
 #ailleurs button{display:block;margin:6px auto 0;padding:10px 16px;border-radius:14px;background:#231a4d;color:var(--texte)}
+/* 05/12 : Coach sans piano, juste sous « C'est parti » */
+#coach-sp{display:flex;align-items:center;gap:14px;width:min(100%,560px);align-self:center;flex:none;padding:clamp(10px,1.8vh,16px) 18px;border-radius:22px;
+  background:linear-gradient(135deg,#ffb06b,#e0703a);color:#fff;text-decoration:none;box-shadow:0 6px 24px #ffb06b44}
+#coach-sp .ic{font-size:28px;line-height:1}
+#coach-sp b{display:block;font-size:clamp(17px,2.4vh,21px)}
+#coach-sp small{display:block;font-size:13px;opacity:.9;margin-top:2px}
 #autre{color:var(--doux);font-size:13px;text-align:center;text-decoration:none;flex:none}
 #barre{display:flex;align-items:center;gap:10px;flex:none}
 #barre .quoi{flex:1;min-width:0}
@@ -190,6 +196,7 @@ header{position:relative;z-index:6}
     <p id="cible"></p>
   </div>
   <button id="commencer" type="button">C'est parti<small>ou joue une note au clavier MIDI</small></button>
+  <a id="coach-sp" href="sans-piano.html?coach"><span class="ic">✋</span><span><b>Coach sans piano</b><small>au doigt, même dans le train : je choisis pour toi</small></span></a>
   <div id="exos"></div>
   <div class="carte" id="progres"></div>
   <div id="ailleurs" hidden></div>
@@ -991,7 +998,7 @@ header{position:relative;z-index:6}
     { id: "rythme", ic: "♩", titre: "Rythme", sous: "avec métronome", neuf: true },
     { id: "avance", ic: "→", titre: "Lire en avance", sous: "sans s'arrêter" },
     { id: "extraits", ic: "♫", titre: "Extraits, 2 mains", sous: "Do · Sol · La m · Fa", neuf: true },
-    { lien: "sans-piano.html", ic: "✋", titre: "Sans piano", sous: "tout au doigt" },
+    { lien: "sans-piano.html", ic: "✋", titre: "Sans piano", sous: "les 6 exercices au doigt" },
   ];
   function lancerExo(id) {
     const base = ETAPES.find((e) => e.id === id) || EXTRA[id];

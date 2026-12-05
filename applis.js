@@ -37,9 +37,9 @@
   // Applis gardées DANS l'appli (GitHub Pages + service worker) : marchent sans réseau.
   const LOCALES = [
     { cle: "cartable", titre: "Cartable", ic: "cartable", teinte: "#e7a35c", url: "cartable/interface/index.html", hl: true },
-    { cle: "lecture", titre: "Lecture de notes", ic: "lecture", teinte: "#8fd8ff", url: "lecture.html", hl: true, micro: true },
-    { cle: "lecture-vue", titre: "Lecture à vue", ic: "lecture", teinte: "#ffd27a", url: "lecture-vue.html", hl: true, micro: true },   // 05/12 : séance de 15 min
-    { cle: "sans-piano", titre: "Sans piano", ic: "doigt", teinte: "#ffb06b", url: "sans-piano.html", hl: true, son: true },   // 05/12 : exercices au doigt, hors ligne (train)
+    // 05/12 : UNE entrée « Piano » = menu commun (lecture-vue.html) : séance au piano, Coach sans piano, exercices au doigt,
+    // lecture de notes libre ; les trois pages se relient entre elles (lecture.html, sans-piano.html), toutes hors ligne.
+    { cle: "lecture-vue", titre: "Piano", ic: "lecture", teinte: "#ffd27a", url: "lecture-vue.html", hl: true, micro: true },
     { cle: "labo", titre: "Labo Netrunner", ic: "labo", teinte: "#3df2e0", url: "labo.html", hl: true },   // 26/11 : mesures servies par le PC
   ];
   // 26/11 : Labo Netrunner autonome = appli Android (le téléphone scanne lui-même, sans le PC), publiée en Release GitHub
