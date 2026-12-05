@@ -262,7 +262,7 @@
     if (f) f.remove();
     f = document.createElement("iframe");
     f.title = o.titre;
-    if (o.micro) f.allow = "microphone; autoplay; midi";
+    f.allow = o.micro ? "microphone; autoplay; midi; fullscreen" : "fullscreen";   // 05/12 : plein écran possible (et quittable) dans l'appli
     f.src = new URL(o.url, RACINE).href;
     V.appendChild(f);
     V.querySelector(".titre").textContent = o.titre;
@@ -285,6 +285,10 @@
     ouvrir();   // retour = la grille des applis
   }
   V.querySelector(".retour").onclick = () => fermerAppli(false);
+  addEventListener("message", e => {   // 05/12 : bouton « fermer » d'une appli (Lecture à vue) = retour à la grille
+    const f = V.querySelector("iframe");
+    if (ouverte && f && e.source === f.contentWindow && e.data && e.data.nova === "fermer-appli") fermerAppli(false);
+  });
 
   // ---------- parler à Nova depuis l'appli (26/11) ----------
   // Le micro, l'envoi, la voix et les sous-titres restent ceux de la page principale (window.NovaParole, index.html) :

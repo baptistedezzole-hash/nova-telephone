@@ -44,6 +44,12 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
 .inter.on i{background:#1f5c3a}
 .inter.on i::after{left:12px;background:#3ee07f}
 .inter.ko i::after{background:var(--faux)}
+/* 2026-12-05 : plein écran (bascule, Échap) et fermer : deux petits ronds discrets à côté des interrupteurs */
+.rond{display:flex;align-items:center;justify-content:center;width:32px;height:32px;flex:none;background:transparent;border:1px solid var(--ligne);border-radius:50%;color:#8d84b3;padding:0}
+.rond:hover,.rond:focus-visible{color:var(--texte);border-color:#43378a}
+.rond svg{width:16px;height:16px;display:block}
+#r-plein .sortir{display:none} #r-plein.on .entrer{display:none} #r-plein.on .sortir{display:block} #r-plein.on{color:var(--texte);border-color:#43378a}
+#fs-aide{color:var(--doux);font-size:12px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .carte{background:var(--fond2);border:1px solid var(--ligne);border-radius:16px;padding:clamp(8px,1.6vh,16px)}
 #accueil,#seance,#bilan{display:flex;flex-direction:column;gap:clamp(4px,1vh,10px);flex:1;min-height:0}
 #accueil h2{margin:0;font-size:clamp(20px,3.4vh,28px);font-weight:700}
@@ -127,10 +133,12 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
 </style>
 </head>
 <body>
-<header><h1>Lecture à vue</h1><span id="sync-err"></span><div id="regl">
+<header><h1>Lecture à vue</h1><span id="sync-err"></span><span id="fs-aide" hidden></span><div id="regl">
   <button id="r-voix" class="inter" type="button" aria-pressed="false" title="Reconnaissance vocale des noms de notes (do, ré, mi dits à la voix)"><i></i><span>Noms à la voix</span></button>
   <button id="r-micro" class="inter" type="button" aria-pressed="false" title="Micro qui écoute la hauteur des notes jouées"><i></i><span>Micro</span></button>
   <button id="r-midi" class="inter" type="button" aria-pressed="false" title="Clavier MIDI"><i></i><span>MIDI</span></button>
+  <button id="r-plein" class="rond" type="button" aria-pressed="false" title="Plein écran (Échap pour sortir)" aria-label="Plein écran"><svg class="entrer" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg><svg class="sortir" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
+  <button id="r-fermer" class="rond" type="button" title="Fermer (sort du plein écran)" aria-label="Fermer"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
 </div></header>
 
 <section id="accueil">
@@ -1093,6 +1101,59 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     else if (S.phase === "jeu" && S.ex && S.ex.ecart && /^[2-8]$/.test(k)) S.ex.ecart(+k);
     else if (T[k]) repondre(T[k], "clavier");
   });
+  // ---------- 2026-12-05 : plein écran (bouton + Échap) et fermer ----------
+  // Plein écran de la page (Fullscreen API) ; si le NAVIGATEUR est en plein écran (F11, kiosque), la page ne peut pas en sortir
+  // elle-même : on le dit en une ligne discrète (pas de bulle).
+  const FS = {
+    el: () => document.fullscreenElement || document.webkitFullscreenElement || null,
+    navig: () => { try { return !FS.el() && matchMedia("(display-mode: fullscreen)").matches; } catch (e) { return false; } },
+    entrer: () => { const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (!f) return Promise.reject(new Error("non")); try { return Promise.resolve(f.call(d, { navigationUI: "hide" })); } catch (e) { return Promise.reject(e); } },
+    sortir: () => { const f = document.exitFullscreen || document.webkitExitFullscreen; if (!FS.el() || !f) return Promise.resolve(); try { return Promise.resolve(f.call(document)).catch(() => null); } catch (e) { return Promise.resolve(); } },
+  };
+  let fsMinuterie = 0;
+  function fsAide(txt) {
+    const a = $("#fs-aide"); clearTimeout(fsMinuterie);
+    a.textContent = txt || ""; a.hidden = !txt;
+    if (txt) fsMinuterie = setTimeout(() => { a.hidden = true; }, 7000);
+  }
+  const AIDE_F11 = "Plein écran du navigateur : touche F11, ou glisse depuis le haut puis touche ✕";
+  function fsEtat() {
+    const on = !!FS.el() || FS.navig(), b = $("#r-plein");
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.title = on ? "Quitter le plein écran (Échap)" : "Plein écran (Échap pour sortir)";
+    b.setAttribute("aria-label", on ? "Quitter le plein écran" : "Plein écran");
+    if (TEST) rapport();
+  }
+  function basculerPlein() {
+    if (FS.el()) return FS.sortir().then(fsEtat);
+    if (FS.navig()) { fsAide(AIDE_F11); return Promise.resolve(); }
+    return FS.entrer().then(fsEtat, () => fsAide("Plein écran refusé par le navigateur"));
+  }
+  function fermerPage() {
+    mettrePause(true);
+    FS.sortir().then(() => {
+      fsEtat();
+      if (window.parent !== window) { try { window.parent.postMessage({ nova: "fermer-appli", cle: "lecture-vue" }, "*"); } catch (e) { /* pas de parent joignable */ } return; }
+      try { window.close(); } catch (e) { /* fermeture refusée */ }
+      setTimeout(() => {                                  // toujours là : le navigateur refuse de fermer cet onglet
+        if (window.closed) return;
+        if (FS.navig()) fsAide(AIDE_F11 + ", puis ferme l'onglet");
+        else fsAide("Ferme l'onglet : Ctrl+W ou la ✕ de l'onglet");
+      }, 350);
+    });
+  }
+  $("#r-plein").addEventListener("click", (e) => { e.currentTarget.blur(); basculerPlein(); });
+  $("#r-fermer").addEventListener("click", (e) => { e.currentTarget.blur(); fermerPage(); });
+  document.addEventListener("fullscreenchange", fsEtat);
+  document.addEventListener("webkitfullscreenchange", fsEtat);
+  window.addEventListener("resize", fsEtat);
+  document.addEventListener("keydown", (e) => {          // Échap : sort du plein écran (la page ou, à défaut, explique F11)
+    if (e.key !== "Escape" && e.key !== "Esc") return;
+    if (FS.el()) { e.preventDefault(); FS.sortir().then(fsEtat); }
+    else if (FS.navig()) fsAide(AIDE_F11);
+  });
+  fsEtat();
+
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { mettrePause(true); return; }
     if (M.ctx && M.ctx.state === "suspended") M.ctx.resume().catch(() => null);
