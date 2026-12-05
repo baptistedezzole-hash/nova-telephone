@@ -59,6 +59,16 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
 #cible{margin:10px 0 0}
 #cible b,#e-cible b{color:#d9d0ff}
 #commencer{width:100%;padding:clamp(12px,2.4vh,22px);border-radius:18px;background:var(--accent);color:#fff;font-size:clamp(18px,3vh,24px);font-weight:700;flex:none}
+/* 2026-12-05 : la séance ne démarre plus seule : un seul gros bouton « C'est parti » au centre (ou une note au clavier MIDI) */
+#accueil{justify-content:center}
+#accueil #commencer{width:min(100%,560px);align-self:center;margin:auto 0;padding:clamp(22px,6vh,64px) 24px;border-radius:32px;font-size:clamp(28px,5.4vh,52px);box-shadow:0 10px 40px #8f7bff55}
+#accueil #commencer small{display:block;font-size:clamp(13px,1.7vh,17px);font-weight:500;opacity:.85;margin-top:6px}
+#accueil #progres{flex:0 1 auto;max-height:34vh}
+/* Pause / Reprendre : toujours au-dessus (même du voile de pause et de l'écran d'étape), facile à toucher */
+header{position:relative;z-index:6}
+#r-pause{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;background:#1b1340;border:1px solid #43378a;color:var(--texte);font-size:14px;font-weight:600;flex:none}
+#r-pause .ic{font-size:12px}
+#r-pause.reprendre{background:var(--accent);border-color:var(--accent)}
 #progres{flex:1;min-height:0;display:flex;flex-direction:column}
 #progres h3,#progres2 h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--doux);letter-spacing:.08em;text-transform:uppercase}
 .chiffre{font-size:clamp(20px,3.4vh,30px);font-weight:700;font-variant-numeric:tabular-nums}
@@ -130,10 +140,11 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
   #entre p{font-size:14px}
 }
 @media (max-width:520px){ h1{display:none} .inter span{font-size:11px} .inter{padding:4px 7px} }
+@media (max-width:520px){ #r-pause .txt{display:none} #r-pause{padding:0;width:40px;justify-content:center} #regl{flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end} }
 </style>
 </head>
 <body>
-<header><h1>Lecture à vue</h1><span id="sync-err"></span><span id="fs-aide" hidden></span><div id="regl">
+<header><h1>Lecture à vue</h1><span id="sync-err"></span><span id="fs-aide" hidden></span><button id="r-pause" type="button" hidden aria-label="Pause" title="Pause (barre d'espace)"><span class="ic">❚❚</span><span class="txt">Pause</span></button><div id="regl">
   <button id="r-voix" class="inter" type="button" aria-pressed="false" title="Reconnaissance vocale des noms de notes (do, ré, mi dits à la voix)"><i></i><span>Noms à la voix</span></button>
   <button id="r-micro" class="inter" type="button" aria-pressed="false" title="Micro qui écoute la hauteur des notes jouées"><i></i><span>Micro</span></button>
   <button id="r-midi" class="inter" type="button" aria-pressed="false" title="Clavier MIDI"><i></i><span>MIDI</span></button>
@@ -148,14 +159,14 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     <div class="etapes" id="liste-etapes"></div>
     <p id="cible"></p>
   </div>
-  <button id="commencer" type="button">Commencer</button>
+  <button id="commencer" type="button">C'est parti<small>ou joue une note au clavier MIDI</small></button>
   <div class="carte" id="progres"></div>
   <div id="ailleurs" hidden></div>
   <a id="autre" href="lecture.html">Lecture de notes (exercice libre)</a>
 </section>
 
 <section id="seance" hidden>
-  <div id="barre"><div class="quoi"><div class="num" id="num"></div><div class="titre" id="titre"></div></div><div id="temps"></div><button id="pause" type="button" aria-label="Pause">❚❚</button></div>
+  <div id="barre"><div class="quoi"><div class="num" id="num"></div><div class="titre" id="titre"></div></div><div id="temps"></div><button id="pause" type="button" aria-label="Pause" hidden>❚❚</button></div>
   <div id="jauge"><i></i></div>
   <p id="pourquoi"></p>
   <div id="papier"><div id="portee"></div><div id="infos"><span id="ou"></span><span id="info2"></span></div><div id="compte"></div></div>
@@ -477,11 +488,21 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     if (S.ex && S.ex.tic) S.ex.tic(n);
     if (reste <= 0) finEtape();
   }
-  function mettrePause(oui) {
-    if (S.phase !== "jeu" && S.phase !== "entre") return;
-    if (oui && !S.pausee) { S.pausee = true; S.pauseDebut = performance.now(); }
-    else if (!oui && S.pausee) { decal += performance.now() - S.pauseDebut; S.pausee = false; }
+  function mettrePause(oui, manuelle) {          // manuelle : bouton, barre d'espace (sinon page cachée : reprise seule au retour)
+    if (S.phase !== "jeu" && S.phase !== "entre") return boutonPause();
+    if (oui && !S.pausee) { S.pausee = true; S.pauseDebut = performance.now(); S.pauseManuelle = !!manuelle; }
+    else if (oui && manuelle) S.pauseManuelle = true;
+    else if (!oui && S.pausee) { decal += performance.now() - S.pauseDebut; S.pausee = false; S.pauseManuelle = false; }
     $("#pause-voile").hidden = !S.pausee;
+    boutonPause();
+  }
+  function boutonPause() {
+    const b = $("#r-pause"), actif = S.phase === "jeu" || S.phase === "entre";
+    b.hidden = !actif; if (!actif) return;
+    b.classList.toggle("reprendre", !!S.pausee);
+    b.querySelector(".ic").textContent = S.pausee ? "▶" : "❚❚";
+    b.querySelector(".txt").textContent = S.pausee ? "Reprendre" : "Pause";
+    b.setAttribute("aria-label", S.pausee ? "Reprendre" : "Pause");
   }
 
   // ---------- les exercices ----------
@@ -788,7 +809,7 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
       '<div class="sous">Trait plein : fin de séance · pointillés : début</div>';
   }
   function accueil() {
-    S.phase = "accueil"; S.ex = null; S.pausee = false; $("#pause-voile").hidden = true;
+    S.phase = "accueil"; S.ex = null; S.pausee = false; S.pauseManuelle = false; $("#pause-voile").hidden = true; boutonPause();
     const d = new Date(AUJ + "T12:00:00");
     $("#date").textContent = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) + " · 15 minutes" + (D.seances.some((x) => x.date === AUJ) ? " · déjà faite, en voici une autre" : "");
     $("#liste-etapes").innerHTML = ETAPES.map((e, i) => "<span>" + (i + 1) + ". " + e.court + "</span>").join("");
@@ -807,6 +828,7 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     $("#seance").hidden = S.phase !== "jeu";
     $("#entre").hidden = S.phase !== "entre";
     $("#bilan").hidden = S.phase !== "bilan";
+    boutonPause();
     rapport();
   }
   function peindre() { if (S.phase === "jeu" && S.ex) S.ex.peindre(); rapport(); }
@@ -1037,6 +1059,7 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     if (tenue !== undefined && q - tenue < 1500) return;              // déjà enfoncée : pas de deuxième réponse
     if (q - (MI.derniere.has(n) ? MI.derniere.get(n) : -1e9) < 70) return;   // rebond
     MI.tenues.set(n, q); MI.derniere.set(n, q);
+    if (S.phase === "accueil") { commencerSeance(); return; }   // une note au clavier MIDI = « C'est parti » (elle ne compte pas)
     coup(t(), "midi");
     const j = DEMI.indexOf(n % 12); if (j >= 0) repondre(NOMS[j], "midi");
   }
@@ -1086,7 +1109,8 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
   $("#ecarts").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b && S.phase === "jeu" && !S.pausee && S.ex && S.ex.ecart) { e.preventDefault(); S.ex.ecart(+b.dataset.n); } });
   $("#tape").addEventListener("pointerdown", (e) => { e.preventDefault(); coup(t(), "toucher"); });
   $("#commencer").addEventListener("click", commencerSeance);
-  $("#pause").addEventListener("click", () => mettrePause(true));
+  $("#pause").addEventListener("click", () => mettrePause(true, true));
+  $("#r-pause").addEventListener("click", (e) => { e.currentTarget.blur(); mettrePause(!S.pausee, true); });
   $("#reprendre").addEventListener("click", () => mettrePause(false));
   $("#arreter").addEventListener("click", () => { mettrePause(false); if (S.ex && S.ex.arret) S.ex.arret(); accueil(); });
   for (const k of Object.keys(R)) $("#r-" + k).addEventListener("click", (e) => { basculer(k); e.currentTarget.blur(); });
@@ -1097,7 +1121,11 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
   document.addEventListener("keydown", (e) => {
     if (e.repeat) return;                                  // touche tenue : une seule réponse
     const T = { d: "do", r: "ré", m: "mi", f: "fa", s: "sol", l: "la", i: "si" }, k = e.key.toLowerCase();
-    if (S.phase === "jeu" && S.ex && S.ex.id === "rythme" && k === " ") { e.preventDefault(); coup(t(), "clavier"); }
+    if (k === " " || e.code === "Space") {                 // barre d'espace = pause / reprise (à tout moment de la séance)
+      if (S.phase === "jeu" || S.phase === "entre") { e.preventDefault(); mettrePause(!S.pausee, true); }
+      return;
+    }
+    if (S.phase === "jeu" && S.ex && S.ex.id === "rythme" && k === "enter") { e.preventDefault(); coup(t(), "clavier"); }   // rythme au clavier : Entrée
     else if (S.phase === "jeu" && S.ex && S.ex.ecart && /^[2-8]$/.test(k)) S.ex.ecart(+k);
     else if (T[k]) repondre(T[k], "clavier");
   });
@@ -1130,7 +1158,7 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
     return FS.entrer().then(fsEtat, () => fsAide("Plein écran refusé par le navigateur"));
   }
   function fermerPage() {
-    mettrePause(true);
+    mettrePause(true, true);
     FS.sortir().then(() => {
       fsEtat();
       if (window.parent !== window) { try { window.parent.postMessage({ nova: "fermer-appli", cle: "lecture-vue" }, "*"); } catch (e) { /* pas de parent joignable */ } return; }
@@ -1157,7 +1185,7 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { mettrePause(true); return; }
     if (M.ctx && M.ctx.state === "suspended") M.ctx.resume().catch(() => null);
-    mettrePause(false);                                    // zéro bouton : on reprend tout seul en revenant
+    if (!S.pauseManuelle) mettrePause(false);              // pause automatique (page cachée) : on reprend tout seul en revenant
     if (S.phase !== "jeu") synchro();
   });
   window.addEventListener("online", () => { synchro(); });
@@ -1185,9 +1213,10 @@ h1{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
   window.LV = { etat: () => ({ S, D, M, MI }), repondre, coup: (q) => coup(q == null ? t() : q, "banc"), t, bonne, ecart: (n) => S.ex && S.ex.ecart && S.ex.ecart(n), commencer: commencerSeance, pause: mettrePause, piscine, midi: (data) => midi({ data }), synchro, fusionRecue, basculer, ETAPES, sauter: () => { if (S.phase === "jeu") S.fin = t(); else if (S.phase === "entre") S.entre = t(); }, rythme, accueil };
   if (TEST) setInterval(rapport, 200);
 
-  // zéro bouton : la séance démarre toute seule (?accueil = l'ancien écran d'accueil, pour les bancs)
+  // (avant le 05/12 : démarrage tout seul ; ?accueil force toujours l'écran d'accueil)
   pilule();
-  if (params.has("accueil")) accueil(); else commencerSeance();
+  // 2026-12-05 : la séance attend « C'est parti » (ou une note MIDI). ?auto (et les anciens bancs ?test) : démarrage direct.
+  if (params.has("auto") || (TEST && !params.has("accueil"))) commencerSeance(); else { accueil(); if (R.midi) allumerMidi(); }
   synchro();
   if (document.fonts && document.fonts.load) {
     Promise.race([document.fonts.load("100px \"Noto Music\"", "\u{1D11E}\u{1D122}"), new Promise((ok) => setTimeout(ok, 2500))])
