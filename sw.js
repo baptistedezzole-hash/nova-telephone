@@ -4,7 +4,7 @@
 //  - ne touche JAMAIS une autre adresse (le PC, la boîte aux lettres, les images) : appli.js s'en occupe.
 // Publié par outils/telephone_pages.py sous le nom « sw.js » (portée = le dossier de l'appli).
 const VERSION = "nova-pages-1";
-const REVISION = "2026-12-02-pdf";   // changer cette ligne = les téléphones reprennent la coquille (le cache garde son nom)
+const REVISION = "2026-12-05-notifs";   // changer cette ligne = les téléphones reprennent la coquille (le cache garde son nom)
 const RACINE = new URL("./", self.location.href).pathname;
 const COQUILLE = ["", "index.html", "appli.js", "reveil.html", "video.js", "bureau.js", "montrer.js", "manifest.webmanifest",
   "icone-180.png", "icone-192.png", "icone-512.png", "icone-masquable-192.png", "icone-masquable-512.png",
@@ -73,4 +73,30 @@ self.addEventListener("fetch", e => {
   }
   if (COQUILLE.includes(u.pathname) || /\/demarrage-\d+x\d+\.png$/.test(u.pathname) || u.pathname.startsWith(CARTABLE))
     e.respondWith(servir(e, u.pathname));
+});
+
+// 2026-12-05 : notifications (Web Push). Le PC envoie {titre, corps, cible, tag} chiffré ; rien n'est affiché si
+// l'appli est déjà sous les yeux (anti-doublon). Toucher la notification ouvre le fil (#fil) ou la page à voir (#avoir=vN).
+function novaCible(c) { return (typeof c === "string" && /^avoir:v\d{1,6}$/.test(c)) ? c : "fil"; }
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
+  const titre = String(d.titre || "Nova").slice(0, 120), corps = String(d.corps || "").slice(0, 300);
+  const cible = novaCible(d.cible), tag = String(d.tag || "nova").slice(0, 64);
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
+    if (cs.some(c => c.visibilityState === "visible" || c.focused)) return null;   // déjà au premier plan : pas de doublon
+    return self.registration.showNotification(titre, { body: corps, tag: tag, renotify: true,
+      icon: new URL("./icone-192.png", self.location.href).href, badge: new URL("./icone-192.png", self.location.href).href,
+      data: { cible: cible } });
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const cible = novaCible(e.notification.data && e.notification.data.cible);
+  const hash = cible === "fil" ? "#fil" : "#avoir=" + cible.slice(6);
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
+    const c = cs[0];
+    if (c) { try { c.postMessage({ nova: "notif", cible: cible }); } catch (x) {} return c.focus ? c.focus().catch(() => null) : null; }
+    return self.clients.openWindow(self.registration.scope + hash);
+  }));
 });
