@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="f07c55e3b4cb96b6">
+<meta name="nova-version" content="7ac07ddc8caac915">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -2686,6 +2686,9 @@ const ECOUTE_DEFAUT = {
   fondMonteMax: 6,       // pendant qu'il parle, le fond ne peut monter que de ça (+1 dB/s)
   voixMinMs: 350,        // moins de voix que ça = simple bruit, rien n'est envoyé
   maxParoleMs: 45000,    // mains libres : garde-fou, envoi au bout de ça
+  relDb: 6,              // 2026-12-06 « silence relatif » : le son moyen (1 s) retombé d'au moins ça sous le niveau de SA voix…
+  finRelMs: 3500,        // … pendant ça = fin forcée, même si un fond qui bouge (télé, radio, musique, gain auto) reste au-dessus du seuil
+  muetMs: 1500,          // 2026-12-06 micro qui ne rend plus rien (zéros, piste coupée, son figé) : fin de phrase au bout de ça
   filtresMicro: false,   // echoCancellation + noiseSuppression + autoGainControl (Android : son « appel » étouffé tant que le micro est ouvert)
   motsFin: true,         // « …, c'est tout » / « …. Envoie. » à la fin = envoi tout de suite, le mot est retiré
 };
@@ -2722,14 +2725,34 @@ function creerDetecteurVoix(reglages, fondConnu) {
   const hist = [];   // { t, e } des dernières secondes
   let fond = typeof fondConnu === "number" && isFinite(fondConnu) ? fondConnu : null, t0 = null, pPrec = null;
   let parle = false, fortDepuis = 0, fortMs = 0, dernierFort = 0, dernierVoix = 0, debutParole = 0, fondDebut = 0, voixHaut = -200, voixMs = 0, suiteVoix = 0, dernierT = 0;
+  let voixP = 0, voixN = 0, dernierNet = 0, muetDepuis = 0, empreinte = null;   // 2026-12-06 : niveau moyen de SA voix ; micro muet ou figé
   function centile() {
     const v = hist.map(h => h.e).sort((a, b) => a - b);
     return v[Math.min(v.length - 1, Math.floor(v.length * R.fondCentile))];
   }
+  function finir(raison, plus) {   // fin de phrase : remise à zéro pour la phrase suivante
+    const res = Object.assign({ e: null, fond, parle: true, fin: true, raison, niveau: 0, voixMs, seuil: null, debut: debutParole, derniereVoix: dernierVoix }, plus || {});
+    parle = false; fortMs = 0; dernierFort = 0; voixP = 0; voixN = 0; return res;
+  }
+  // 2026-12-06 MAINS LIBRES QUI NE FINISSAIT JAMAIS : une trame « vide » (que des zéros : piste coupée, AudioContext suspendu, son pris
+  // par une autre appli ; ou son FIGÉ : l'analyseur rend sans cesse le même tableau) sortait tout de suite SANS évaluer la fin ni la
+  // durée max : l'écoute restait ouverte pour toujours. Maintenant ces trames comptent comme du silence et la fin est toujours évaluée.
+  function vide(now) {
+    if (!muetDepuis) muetDepuis = now;
+    if (!parle) { if (now - dernierFort > 300) fortMs = 0; return { e: null, fond, parle: false, fin: false, niveau: 0, voixMs, muet: true }; }
+    const attente = R.finMs + Math.min(R.finLongMs, voixMs * .03);
+    if (now - dernierVoix > attente) return finir("silence", { muet: true });
+    if (now - muetDepuis >= R.muetMs && now - dernierVoix >= R.muetMs) return finir("muet", { muet: true });
+    if (R.maxParoleMs && now - debutParole > R.maxParoleMs) return finir("max", { muet: true });
+    return { e: null, fond, parle: true, fin: false, niveau: 0, voixMs, debut: debutParole, derniereVoix: dernierVoix, muet: true };
+  }
   function trame(x, sr, now) {
-    const brut = energieBande(x, sr, R.bandeBas, R.bandeHaut);
     const dt = dernierT ? Math.min(200, now - dernierT) : 60; dernierT = now;
-    if (brut === null) return { e: null, fond, parle, fin: false, niveau: 0, voixMs };
+    let h1 = 0; for (let i = 0; i < x.length; i += 61) h1 = (h1 * 31 + Math.round(x[i] * 1e6)) | 0;   // empreinte : même tableau qu'avant = son figé
+    const fige = empreinte !== null && h1 === empreinte; empreinte = h1;
+    const brut = fige ? null : energieBande(x, sr, R.bandeBas, R.bandeHaut);
+    if (brut === null) return vide(now);
+    muetDepuis = 0;
     if (t0 === null) t0 = now;
     const p = Math.pow(10, brut / 10), e = 10 * Math.log10((pPrec === null ? p : (p + pPrec) / 2) + 1e-14); pPrec = p;   // lissé sur 2 trames
     hist.push({ t: now, e }); while (hist.length && now - hist[0].t > R.fondFenetreMs) hist.shift();
@@ -2743,18 +2766,25 @@ function creerDetecteurVoix(reglages, fondConnu) {
     const snr = e - fond, niveau = Math.max(0, Math.min(1, snr / 30));
     if (!parle) {
       if (snr > R.margeDebut) { if (now - dernierFort > 300) { fortDepuis = now; fortMs = 0; } dernierFort = now; fortMs += dt;
-        if (fortMs >= R.debutMs) { parle = true; debutParole = fortDepuis; fondDebut = fond; voixHaut = e; dernierVoix = now; voixMs = fortMs; suiteVoix = 2; } }
+        if (fortMs >= R.debutMs) { parle = true; debutParole = fortDepuis; fondDebut = fond; voixHaut = e; dernierVoix = now; dernierNet = now; voixMs = fortMs; suiteVoix = 2; voixP = 0; voixN = 0; } }
       return { e, fond, parle, fin: false, niveau, voixMs };
     }
     if (e > voixHaut) voixHaut = voixHaut + (e - voixHaut) * .5; else voixHaut -= .04 * dt / 60;
     const seuil = fond + Math.max(R.margeFin, Math.min(R.margeFinMax, R.ratioFin * (voixHaut - fond)));
-    if (e > seuil) { suiteVoix++; if (suiteVoix >= 2 || snr > R.margeDebut + 3) { dernierVoix = now; voixMs += dt; } } else suiteVoix = 0;
+    if (e > seuil) { suiteVoix++; if (suiteVoix >= 2 || snr > R.margeDebut + 3) { dernierVoix = now; voixMs += dt; if (snr > R.margeDebut) { voixP += Math.pow(10, e / 10); voixN++; } } } else suiteVoix = 0;
+    // 2026-12-06 SILENCE RELATIF : le son moyen de la dernière seconde comparé au niveau moyen de SA voix. Un fond qui bouge (télé,
+    // radio, musique, gain auto du micro) peut rester au-dessus du seuil indéfiniment ; mais quand il s'est tu, ce fond reste nettement
+    // sous sa voix : fin forcée après finRelMs (jamais pendant qu'il parle : une seconde qui contient sa voix remet le compteur).
+    let p1 = 0, n1 = 0; for (let i = hist.length - 1; i >= 0 && now - hist[i].t <= 1000; i--) { p1 += Math.pow(10, hist[i].e / 10); n1++; }
+    const moy1s = n1 ? 10 * Math.log10(p1 / n1 + 1e-14) : -200, niveauVoix = voixN ? 10 * Math.log10(voixP / voixN + 1e-14) : voixHaut;
+    if (!dernierNet || moy1s > niveauVoix - R.relDb) dernierNet = now;
     const attente = R.finMs + Math.min(R.finLongMs, voixMs * .03);
     let fin = false, raison = "";
     if (now - dernierVoix > attente) { fin = true; raison = "silence"; }
+    else if (R.finRelMs && voixN >= 3 && now - dernierNet > Math.max(R.finRelMs, attente + 700)) { fin = true; raison = "relatif"; }
     else if (R.maxParoleMs && now - debutParole > R.maxParoleMs) { fin = true; raison = "max"; }
     const res = { e, fond, parle: true, fin, raison, niveau, voixMs, seuil, debut: debutParole, derniereVoix: dernierVoix };
-    if (fin) { parle = false; fortMs = 0; dernierFort = 0; }
+    if (fin) { parle = false; fortMs = 0; dernierFort = 0; voixP = 0; voixN = 0; }
     return res;
   }
   return { trame, get fond() { return fond; }, get parle() { return parle; }, reglages: R };
@@ -3009,13 +3039,24 @@ async function ecouterPC(id, utt = null, calme = false) {
   const det = creerDetecteurVoix(R_ECOUTE, Date.now() - dernierFondT < 120000 ? dernierFond : null);   // 2026-11-27 détecteur de fin dans le bruit (DETECTEUR-VOIX)
   let parle = !!utt, fortTotal = utt ? 9999 : 0, relance = false, fortDepuis = 0, dernierFort = utt ? Date.now() : 0, debut = Date.now(), annule = false, rotation = false, garde = false, forcer = false, dureeFin = 0;
   const fermer = () => { clearInterval(minut); niveauMicro = 0; if (!rotation) chronoFin(); };
+  // 2026-12-06 : arrêt SÛR de l'enregistrement. rec.stop() peut lever une erreur (déjà inactif) ou ne jamais rendre « onstop » (piste
+  // coupée par Android, focus audio pris) : l'appli restait bloquée en « j'écoute » sans rien envoyer. Chien de garde : onstop forcé à 2,5 s.
+  let stopFait = false, stopDemande = false;
+  const stopRec = () => {
+    if (stopDemande) return; stopDemande = true;
+    let ok = false; try { if (rec.state !== "inactive") { rec.stop(); ok = true; } } catch (x) {}
+    setTimeout(() => { if (!stopFait) finStop(); }, ok ? 2500 : 0);
+  };
   if (!utt && (manuel || !mainsLibres)) chronoDebut(); else if (utt) chronoFin(true);   // mains libres : « j'enregistre » seulement quand il parle (plus de clignotement toutes les 20 s)   // le micro, lui, reste ouvert en mains libres
   enreg = { actif: () => forcer || manuel || parle || !!utt || Date.now() - dernierFort < 800,
-    annuler: (jeter) => { if (jeter) annule = true; else if (parle || utt || (manuel && Date.now() - debut > 700)) garde = true; else annule = true; fermer(); try { rec.stop(); } catch (x) {} if (!mainsLibres) fermerMicro(); } };
+    annuler: (jeter) => { if (jeter) annule = true; else if (parle || utt || (manuel && Date.now() - debut > 700)) garde = true; else annule = true; fermer(); stopRec(); if (!mainsLibres) fermerMicro(); } };
   ecouteFinir = (envoi) => { if (envoi && rotation) { finirDesPret = true; return; } ecouteFinir = null; if (!envoi) { enreg && enreg.annuler(); enreg = null; local = ""; ptt = false; maj(); return; }
-    forcer = true; dureeFin = Date.now() - debut; fermer(); try { rec.stop(); } catch (x) {} };   // 2026-11-23 : le bouton envoie toujours, même voix faible
+    forcer = true; dureeFin = Date.now() - debut; fermer(); stopRec(); };   // 2026-11-23 : le bouton envoie toujours, même voix faible
   rec.ondataavailable = ev => { if (ev.data && ev.data.size) bouts.push(ev.data); };
-  rec.onstop = async () => {
+  rec.onerror = () => { fermer(); stopRec(); };   // 2026-12-06 : enregistreur en erreur = on finit (et on réécoute), jamais bloqué
+  rec.onstop = () => { if (!stopFait) finStop(); };
+  const finStop = async () => {
+    if (stopFait) return; stopFait = true; fermer();
     if (rotation) {   // coupe propre d'un très long discours : ce morceau est gardé, l'enregistrement suivant a déjà démarré
       if (utt.annule) return;
       if (bouts.length) utt.blobs.push({ blob: new Blob(bouts, { type: rec.mimeType || type || "audio/webm" }), texte: null });
@@ -3034,6 +3075,7 @@ async function ecouterPC(id, utt = null, calme = false) {
     enreg = null; ecouteFinir = null; ptt = false;
     if (!mainsLibres) fermerMicro();
     if (relance && !forcer) { enreg = null; ecouteFinir = null; if (id === ecouteId) ecouterPC(id, null, true); return; }   // rien dit depuis 20 s : on repart en silence, sans toucher à l'affichage
+    if (!bouts.length && !utt) { local = ""; toi(""); if (forcer) toast("Je n'ai rien entendu."); maj(); if (mainsLibres) { reecouter = true; setTimeout(suite, 250); } return; }   // 2026-12-06 enregistreur muet (aucun son reçu) : on réécoute
     if (forcer && !utt && (!bouts.length || dureeFin < 300)) { local = ""; toi(""); toast("Je n'ai rien entendu."); maj(); if (mainsLibres) { reecouter = true; setTimeout(suite, 250); } return; }   // touché avant d'avoir pu parler
     if (!forcer && (!parle || (!manuel && !utt && fortTotal < R_ECOUTE.voixMinMs))) { local = ""; toi(""); maj(); if (mainsLibres) { reecouter = true; setTimeout(suite, 250); } return; }   // rien dit ou simple bruit bref : rien n'est envoyé
     local = "envoi"; toi("…"); maj();
@@ -3047,10 +3089,16 @@ async function ecouterPC(id, utt = null, calme = false) {
     if (rotation || annule) return; rotation = true; fermer();
     if (!utt) utt = await Sortie.ajouter({ kind: "voix", blobs: [], fini: false, manuel, conv });
     await ecouterPC(id, utt);
-    try { rec.stop(); } catch (x) {}
+    stopRec();
   };
+  const piste = flux.getAudioTracks()[0];
+  let dernierReveil = 0;
   const minut = setInterval(() => {
-    an.getFloatTimeDomainData(buf); const now = Date.now();
+    const now = Date.now();
+    // 2026-12-06 : contexte audio suspendu (écran, appel, autre appli) = l'analyseur rend un son figé : on le relance, au plus 1 fois/s ;
+    // piste coupée, finie ou muette = silence (le détecteur compte alors la fin de phrase au lieu de rester bloqué)
+    try { if (micCtx && micCtx.state !== "running" && now - dernierReveil > 1000) { dernierReveil = now; micCtx.resume().catch(() => {}); } } catch (x) {}
+    if (!piste || piste.readyState === "ended" || !piste.enabled || piste.muted) buf.fill(0); else an.getFloatTimeDomainData(buf);
     const r = det.trame(buf, sr, now);
     if (typeof r.fond === "number" && r.e !== null) { dernierFond = r.fond; dernierFondT = now; }
     niveauMicro = r.niveau;
@@ -3061,9 +3109,14 @@ async function ecouterPC(id, utt = null, calme = false) {
     if (ptt || manuel) { if (long) tourner(); return; }   // 2026-11-07 : il décide seul de la fin (2e toucher / relâché) ; jamais d'arrêt aux pauses
     // 2026-11-27 mains libres : fin de phrase = détecteur (bande de la voix, fond suivi en continu : marche moteur et radio allumés) ;
     // garde-fou maxParoleMs = envoi (plus de coupe en morceaux en mains libres). Avant : « 12 dB au-dessus du minimum », jamais fini dans le bruit.
-    if (r.fin && (parle || utt)) { fortTotal = Math.max(fortTotal, r.voixMs); fermer(); rec.stop(); }
-    else if (utt && !det.parle && now - dernierFort > R_ECOUTE.finMs + 300) { fermer(); rec.stop(); }   // suite d'un long discours : plus rien depuis la coupe
-    else if (!parle && !utt && now - debut > PATIENCE) { if (mainsLibres && !manuel) relance = true; fermer(); rec.stop(); }
+    if (r.fin && (parle || utt)) { fortTotal = Math.max(fortTotal, r.voixMs); fermer(); stopRec(); }
+    else if (utt && !det.parle && now - dernierFort > R_ECOUTE.finMs + 300) { fermer(); stopRec(); }   // suite d'un long discours : plus rien depuis la coupe
+    else if (!parle && !utt && now - debut > PATIENCE) { if (mainsLibres && !manuel) relance = true; fermer(); stopRec(); }
+    // 2026-12-06 garde-fous à l'horloge, indépendants du détecteur : plus de voix depuis finMs + finLongMs + 3 s, durée max dépassée de 2 s,
+    // ou plafond absolu : la phrase part (avant : si le détecteur ne disait jamais « fin », l'écoute restait ouverte pour toujours)
+    else if (parle && now - dernierFort > R_ECOUTE.finMs + R_ECOUTE.finLongMs + 3000) { fortTotal = Math.max(fortTotal, r.voixMs || 0); fermer(); stopRec(); }
+    else if (parle && now - (fortDepuis || debut) > (R_ECOUTE.maxParoleMs || 45000) + 2000) { fermer(); stopRec(); }
+    else if (now - debut > (R_ECOUTE.maxParoleMs || 45000) + PATIENCE + 5000) { if (!parle && !utt && mainsLibres) relance = true; fermer(); stopRec(); }
   }, 60);
   if (finirDesPret) { finirDesPret = false; setTimeout(() => { if (id === ecouteId && ecouteFinir) ecouteFinir(true); }, utt ? 150 : 0); }   // touché pendant l'ouverture du micro ou la coupe
 }
