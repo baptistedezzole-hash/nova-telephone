@@ -1375,6 +1375,25 @@
           if (ev.partition) ev.partition = poserTemps(ev.partition);
           else if (avantV.partition) ev.partition = poserTemps(avantV.partition);
           else if (cmd.temps) throw new Error("des repères, mais pas de partition");
+          // 07/12 lecture avec les images : une entrée par mesure [début (s), page (0…), x, y, l, h (cadre, en fractions de la page)] ; fin = fin de la dernière mesure
+          const poserMesures = (M, nbPages) => {
+            const L = M && M.l, fin = M && +M.fin;
+            if (!Array.isArray(L) || !L.length || L.length > 600) throw new Error("mesures : de 1 à 600");
+            const l = L.map((m, i) => {
+              if (!Array.isArray(m) || m.length !== 6 || m.some((x) => typeof x !== "number" || !isFinite(x))) throw new Error("mesures : [début, page, x, y, l, h] pour chacune");
+              const [t, p, x, y, w, h] = m;
+              if (t < 0 || t > 36000 || (i > 0 && t <= L[i - 1][0]) || p !== Math.floor(p) || p < 0 || p >= nbPages || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.01 || y + h > 1.01)
+                throw new Error("mesures : la mesure " + (i + 1) + " est hors de la page ou pas dans l'ordre");
+              return [Math.round(t * 1000) / 1000, p, ...[x, y, w, h].map((v) => Math.round(v * 10000) / 10000)];
+            });
+            if (!(fin > l[l.length - 1][0]) || fin > 36000) throw new Error("mesures : la fin doit venir après la dernière mesure");
+            return { fin: Math.round(fin * 1000) / 1000, l };
+          };
+          if (cmd.mesures !== undefined && cmd.mesures !== null) {
+            if (!ev.partition) throw new Error("des mesures, mais pas de partition");
+            ev.mesures = poserMesures(cmd.mesures, ev.partition.length);
+          } else if (!(Array.isArray(cmd.partitionsImg) && cmd.partitionsImg.length) && ev.partition && avantV.mesures) ev.mesures = avantV.mesures;   // la partition d'avant garde ses mesures
+          if (tailleJSON(ev) > 30 * 1024) throw new Error("page vidéo : trop de repères");
           if (!o) {
             if (!cmd.octets || !cmd.octets.length) throw new Error("il manque l'image de la page vidéo");
             r.id = await c.ajouterImage(cmd.octets, { mime: cmd.mime, l: cmd.l, h: cmd.h, titre: titreV, dans: k.id });

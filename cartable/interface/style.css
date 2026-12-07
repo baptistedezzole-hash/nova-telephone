@@ -620,6 +620,25 @@ body.etroit .msg { font-size: 13.5px; }
 #videop.son-fini .ecran::after { opacity: 1; }
 #videop .scene { touch-action: pan-y; }
 
+/* 07/12 : lecture avec les images. Sans mesures, rien ne change (défilé et feuillet transparents). Avec mesures, la partition prend
+   toute la largeur, défile verticalement, et un cadre ambre + une barre suivent la mesure jouée ; toucher une mesure y fait sauter la vidéo. */
+#videop .partition .defile, #videop .partition .feuillet { display: contents; }
+#videop .partition .cadre, #videop .partition .barre { display: none; }
+#videop .partition.suivie { display: block; padding-bottom: 0; }
+#videop .partition.suivie .defile { display: block; position: absolute; inset: 0 0 28px 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+#videop .partition.suivie .feuillet { display: block; position: relative; cursor: pointer; }
+#videop .partition.suivie img { display: block; width: 100%; max-width: none; max-height: none; height: auto; mix-blend-mode: multiply; }
+#videop .partition.suivie .cadre:not([hidden]) { display: block; position: absolute; pointer-events: none; border-radius: 4px;
+  background: rgba(240, 182, 90, 0.20); box-shadow: inset 0 0 0 2px rgba(217, 115, 31, 0.55); }
+#videop .partition.suivie .barre:not([hidden]) { display: block; position: absolute; width: 3px; margin-left: -1.5px; pointer-events: none; border-radius: 2px; background: #d9731f; }
+#videop .partition.suivie .tourne { top: auto; bottom: 34px; margin-top: 0; width: 38px; height: 46px; font-size: 28px; background: rgba(240, 182, 90, 0.55); }
+#videop .partition.suivie .num { bottom: 6px; left: 12px; right: 12px; text-align: center; font-weight: 600; }
+#videop.mesures .partition { flex: 0 0 50%; }
+@media (max-width: 760px), (orientation: portrait) {
+  #videop.mesures .ecran { flex: 0 0 auto; aspect-ratio: 16 / 9; max-height: 34vh; }
+  #videop.mesures .partition { flex: 1 1 auto; }
+}
+
 /* 30/11 : les livres (document entier, PDF en images) et leur coffret. Un livre est un classeur marqué ; il reste « seulement à lire » (on y écrit au stylet, mais aucune page ne sort ni ne se range). */
 .objet.dans-coffret { display: none; }
 .objet.est-livre .couv { background-color: var(--liv, #6b2d2d); }

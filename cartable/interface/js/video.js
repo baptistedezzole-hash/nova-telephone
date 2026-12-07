@@ -5,6 +5,9 @@
 //                  sans repères, on la tourne avec ‹ › (rien n'est inventé) ;
 //   + Musique    = la vidéo muette, la bande son (mp3) jouée en même temps, calée sur l'image.
 // Un bouton n'existe que si sa version existe (page.video = { sha, mime, duree, son?: { sha, type }, partition?: [{ sha, l, h, mime }] }).
+// 07/12 lecture avec les images : si la page porte ses mesures (page.video.mesures = { fin, l: [[début s, page, x, y, l, h]…] }, cadre en
+// fractions de la page), la partition s'affiche en pleine largeur et défile ; un cadre et une barre suivent la mesure et le temps exacts,
+// les pages tournent seules ; toucher une mesure (doigt, stylet, souris) fait sauter la vidéo, et la vidéo qu'on déplace déplace le curseur.
 // Commentaires (comme l'atelier du téléphone) : texte ou 🎤 ; le timecode est celui du moment où il a COMMENCÉ à écrire ou à dicter.
 // Ils partent à Nova par le noyau (commenterVideo) ; hors ligne, ils restent ici « en attente » et repartent tout seuls au retour.
 "use strict";
@@ -28,6 +31,7 @@
 
   // ------------------------------------------------------------ construit une fois
   let el = null, video = null, audio = null, page = null, idN = null, mode = "video", urls = {}, chargee = "", pPage = 0, pLibre = false;
+  let mCour = -2, mSys = "", rafId = 0;
   let t0 = null, enregistreur = null, micDemande = false, dicteT0 = 0, desabonner = null, sensTourne = 0;
   const $ = (s) => el.querySelector(s);
   function construire() {
@@ -37,7 +41,7 @@
       '<div class="haut"><div class="pastille" role="group" aria-label="Lire la vidéo"><i class="glisse"></i></div>' +
       '<button class="fermer" title="Reposer la page (Échap)" aria-label="Reposer la page"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="scene"><div class="ecran"><video playsinline preload="auto"></video><div class="attente">Chargement de la vidéo…</div></div>' +
-      '<div class="partition" hidden><img alt="Partition"><button class="tourne avant" title="Page précédente">‹</button><button class="tourne apres" title="Page suivante">›</button><span class="num"></span></div></div>' +
+      '<div class="partition" hidden><div class="defile"><div class="feuillet"><img alt="Partition"><i class="cadre" hidden></i><i class="barre" hidden></i></div></div><button class="tourne avant" title="Page précédente">‹</button><button class="tourne apres" title="Page suivante">›</button><span class="num"></span></div></div>' +
       '<div class="commandes"><button class="jouer" title="Lire (Espace)">' + svg(LIRE) + '</button>' +
       '<div class="piste"><div class="plein"></div><div class="reperes"></div><i class="tete"></i></div><span class="temps">0:00</span>' +
       '<button class="voir-notes" title="Les commentaires"><b>0</b> <span>commentaire</span></button></div>' +
@@ -57,9 +61,9 @@
     $(".jouer").addEventListener("click", basculer);
     video.addEventListener("click", basculer);
     for (const ev of ["timeupdate", "loadedmetadata", "play", "pause", "seeked"]) video.addEventListener(ev, majLecteur);
-    video.addEventListener("play", () => { pLibre = false; caler(true); suivrePartition(); });
+    video.addEventListener("play", () => { pLibre = false; caler(true); suivrePartition(true); boucler(); });
     video.addEventListener("pause", () => { if (!audio.paused) audio.pause(); });
-    video.addEventListener("seeked", () => { caler(true); suivrePartition(); });
+    video.addEventListener("seeked", () => { caler(true); suivrePartition(true); });
     video.addEventListener("ended", () => { audio.pause(); majLecteur(); });
     video.addEventListener("timeupdate", () => { caler(false); suivrePartition(); });
     const piste = $(".piste");
@@ -68,6 +72,8 @@
     piste.addEventListener("pointerup", () => { piste.onpointermove = null; });
     $(".tourne.avant").addEventListener("click", () => tournerPartition(-1));
     $(".tourne.apres").addEventListener("click", () => tournerPartition(1));
+    $(".partition img").addEventListener("load", () => majCurseur(true));
+    $(".feuillet").addEventListener("click", toucherPartition);
     $(".voir-notes").addEventListener("click", () => { const n = $(".notes"); n.hidden = !n.hidden; el.classList.toggle("avec-notes", !n.hidden); });
     $(".notes ol").addEventListener("click", (e) => {
       const li = e.target.closest("li[data-t]"); if (!li) return;
@@ -182,21 +188,87 @@
   // ------------------------------------------------------------ partition à côté
   async function montrerPartition(i) {
     const l = page.video.partition || []; if (!l.length) return;
+    const avant = pPage;
     pPage = U.borne(i, 0, l.length - 1);
     const img = $(".partition img"), x = l[pPage];
-    $(".partition .num").textContent = l.length > 1 ? (pPage + 1) + " / " + l.length + (reperes(l) ? "" : " · à tourner avec ‹ ›") : "";
+    if (pPage !== avant || img.getAttribute("src") === null) { $(".defile").scrollTop = 0; mSys = ""; }
+    majNum();
     $(".tourne.avant").hidden = $(".tourne.apres").hidden = l.length < 2;
     const u = await blobUrl(x.sha, x.mime || "image/png");
     if (u && page && (page.video.partition || [])[pPage] === x && img.getAttribute("src") !== u) img.src = u;
   }
   const reperes = (l) => l.length > 0 && l.every((x) => typeof x.t === "number" && isFinite(x.t));
-  function suivrePartition() {
+  function majNum() {
+    const l = (page && page.video.partition) || [], m = mesures(), i = m ? mCour : -1;
+    $(".partition .num").textContent = (i >= 0 ? "Mesure " + (i + 1) + (l.length > 1 ? " · " : "") : "") +
+      (l.length > 1 ? (pPage + 1) + " / " + l.length + (reperes(l) || m ? "" : " · à tourner avec ‹ ›") : "");
+  }
+  function suivrePartition(forcer) {
+    if (mesures()) { majCurseur(!!forcer); return; }
     if (!page || mode !== "partition" || pLibre) return;
     const l = page.video.partition || []; if (l.length < 2 || !reperes(l)) return;
     let i = 0; while (i + 1 < l.length && l[i + 1].t <= (video.currentTime || 0) + 0.01) i++;
     if (i !== pPage) montrerPartition(i);
   }
-  function tournerPartition(sens) { pLibre = true; montrerPartition(pPage + sens); }
+  function tournerPartition(sens) { pLibre = true; montrerPartition(pPage + sens); majCurseur(false); }
+
+  // ------------------------------------------------------------ 07/12 lecture avec les images : le curseur suit la mesure
+  const mesures = () => { const m = page && mode === "partition" && page.video.mesures; return m && Array.isArray(m.l) && m.l.length ? m : null; };
+  function mesureA(m, t) {                                             // la mesure qui joue à t (-1 avant la première ou après la fin)
+    const l = m.l; if (t < l[0][0] || t >= m.fin) return -1;
+    let a = 0, b = l.length - 1;
+    while (a < b) { const c = (a + b + 1) >> 1; if (l[c][0] <= t) a = c; else b = c - 1; }
+    return a;
+  }
+  function majCurseur(forcer) {
+    if (!el) return;
+    const m = mesures(), cadre = $(".cadre"), barre = $(".barre");
+    if (!m) { cadre.hidden = barre.hidden = true; return; }
+    const t = video.currentTime || 0, i = mesureA(m, t);
+    if (i >= 0 && !pLibre && m.l[i][1] !== pPage) montrerPartition(m.l[i][1]);
+    const x = i >= 0 ? m.l[i] : null, ici = !!x && x[1] === pPage && !!$(".partition img").naturalWidth;
+    cadre.hidden = barre.hidden = !ici;
+    if (ici) {
+      const [d, , mx, my, mw, mh] = x, f = i + 1 < m.l.length ? m.l[i + 1][0] : m.fin;
+      const k = U.borne((t - d) / Math.max(0.05, f - d), 0, 1), pc = (v) => (100 * v).toFixed(3) + "%";
+      cadre.style.left = pc(mx); cadre.style.top = pc(my); cadre.style.width = pc(mw); cadre.style.height = pc(mh);
+      barre.style.left = pc(mx + mw * k); barre.style.top = pc(my); barre.style.height = pc(mh);
+      const sys = pPage + ":" + my;
+      if (forcer || sys !== mSys) { const neuf = sys !== mSys; mSys = sys; defiler(my, mh, forcer && neuf ? "auto" : "smooth"); }
+    }
+    if (i !== mCour) { mCour = i; majNum(); }
+  }
+  function defiler(y, h, comment) {                                    // la ligne en cours en haut, la suivante visible dessous
+    const d = $(".defile"), H = $(".feuillet").offsetHeight;
+    if (!H || d.scrollHeight <= d.clientHeight + 2) return;
+    const cible = U.borne(y * H - 8, 0, d.scrollHeight - d.clientHeight);
+    if (Math.abs(d.scrollTop - cible) > 3) d.scrollTo({ top: cible, behavior: comment });
+  }
+  function boucler() {                                                 // pendant la lecture : la barre avance à chaque image
+    if (rafId) return;
+    const pas = () => { if (!page || video.paused || !mesures()) { rafId = 0; return; } majCurseur(false); rafId = requestAnimationFrame(pas); };
+    rafId = requestAnimationFrame(pas);
+  }
+  // toucher une mesure : la vidéo y saute (la mesure la plus proche du doigt, sur la page affichée)
+  function toucherPartition(e) {
+    const m = mesures(); if (!m) return;
+    const r = $(".feuillet").getBoundingClientRect(); if (!r.width || !r.height) return;
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    let best = -1, dist = Infinity;
+    m.l.forEach((x, i) => {
+      if (x[1] !== pPage) return;
+      const dx = fx < x[2] ? x[2] - fx : fx > x[2] + x[4] ? fx - x[2] - x[4] : 0;
+      const dy = fy < x[3] ? x[3] - fy : fy > x[3] + x[5] ? fy - x[3] - x[5] : 0;
+      const d = 4 * dy + dx; if (d < dist) { dist = d; best = i; }
+    });
+    if (best < 0) return;
+    e.preventDefault(); e.stopPropagation();
+    pLibre = false;
+    const t = m.l[best][0] + 0.005;
+    const sauter = () => { video.currentTime = t; majLecteur(); majCurseur(true); };
+    if (video.readyState) sauter();
+    else chargerVideo().then((ok) => { if (!ok) return; if (video.readyState) sauter(); else video.addEventListener("loadedmetadata", sauter, { once: true }); });
+  }
 
   // ------------------------------------------------------------ modes
   function aller(k) {
@@ -206,10 +278,12 @@
     placerGlisse();
     el.dataset.mode = k;
     $(".partition").hidden = k !== "partition";
+    const avecM = !!mesures();
+    $(".partition").classList.toggle("suivie", avecM); el.classList.toggle("mesures", avecM); mCour = -2; mSys = "";
     if (k !== "musique") { audio.pause(); el.classList.remove("son-fini"); }
     video.muted = k === "musique";                                     // le mp4 contient déjà la musique : jamais les deux
     if (k === "musique") chargerSon().then((pret) => { if (pret) caler(true); });
-    if (k === "partition") { pLibre = false; montrerPartition(pPage); suivrePartition(); }
+    if (k === "partition") { pLibre = false; montrerPartition(pPage); suivrePartition(true); if (!video.paused) boucler(); }
     return true;
   }
 
@@ -366,7 +440,8 @@
     ouverte: !!page, mode, boutons: el ? [...el.querySelectorAll(".pastille button")].filter((b) => !b.hidden).map((b) => b.dataset.k) : [],
     video: video ? { prete: !!chargee, joue: !video.paused, muette: video.muted, t: video.currentTime, duree: duree() } : null,
     son: audio ? { pret: !!audio.getAttribute("src"), duree: audio.duration, fini: el.classList.contains("son-fini"), joue: !audio.paused, t: audio.currentTime } : null,
-    partition: page && page.video.partition ? { page: pPage, n: page.video.partition.length } : null,
+    partition: page && page.video.partition ? { page: pPage, n: page.video.partition.length, suivie: !!mesures(), mesure: mesures() ? mCour + 1 : null,
+      cadre: el && !$(".cadre").hidden ? (() => { const a = $(".cadre").getBoundingClientRect(), d = $(".defile").getBoundingClientRect(); return { x: a.left, y: a.top, l: a.width, h: a.height, visible: a.top >= d.top - 1 && a.bottom <= d.bottom + 1 }; })() : null } : null,
     notes: page && noyau() && idN ? noyau().notesVideo(idN).map((x) => ({ t: x.t, texte: x.texte, envoye: !!x.envoye, source: x.source })) : [],
   });
 })(window.Cartable);
