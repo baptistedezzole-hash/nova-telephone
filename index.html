@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="75b7310d86999888">
+<meta name="nova-version" content="d8302851f4a84a3d">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -292,7 +292,7 @@ header #btnLibre, header #btnVideo { white-space: nowrap; } header #btnReglages 
 .feuille::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--lisere); opacity: .7; border-radius: 22px 22px 0 0; }
 .feuille.vu { transform: none; }
 .feuille.glisse { transition: none; }
-.feuille .tete { flex: none; padding: 10px 20px 4px; touch-action: none; }
+.feuille .tete { flex: none; padding: 10px 20px 4px; touch-action: none; margin-bottom: var(--pileSous, 0px); }
 .feuille .tete .barre { width: 38px; height: 4px; margin: 0 auto 12px; border-radius: 2px; background: rgba(214, 224, 255, .2); }
 #convsF { height: 80%; }
 .onglets { display: flex; gap: 4px; padding: 3px; border-radius: 11px; background: rgba(255, 255, 255, .04); border: 1px solid var(--bord); }
@@ -366,8 +366,8 @@ button.plus:active { transform: scale(.96); }
 #reglagesF a { color: var(--or); }
 
 /* ---------- écrire ---------- */
-#saisie { position: fixed; z-index: 11; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center;
-  padding: 10px calc(12px + var(--sr)) calc(10px + var(--sb)) calc(12px + var(--sl)); background: #05070f; border-top: 1px solid var(--bord); box-shadow: 0 -18px 40px rgba(0, 0, 0, .55);
+#saisie { position: fixed; z-index: 11; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: flex-end;
+  padding: 10px calc(12px + var(--sr)) calc(10px + var(--sb) + var(--clavierMarge, 0px)) calc(12px + var(--sl)); background: #05070f; border-top: 1px solid var(--bord); box-shadow: 0 -18px 40px rgba(0, 0, 0, .55);
   transform: translateY(110%); transition: transform .45s var(--ressort); }
 #saisie.vu { transform: none; }
 #brouillon { position: fixed; z-index: 12; left: 0; right: 0; bottom: var(--bas, 130px); display: none; gap: 8px; align-items: center; overflow-x: auto; padding: 10px calc(12px + var(--sr)) 8px calc(12px + var(--sl)); background: rgba(5, 7, 15, .92); border-top: 1px solid var(--bord); }
@@ -392,7 +392,7 @@ button.plus:active { transform: scale(.96); }
 #envoiVideo i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, rgba(90,150,255,.45), rgba(176,108,255,.55)); transition: width .4s; z-index: -1; }
 #brouillon .vig button { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: #222a44; color: #fff; border: 1px solid rgba(255,255,255,.4); font: 700 13px/1 system-ui; display: grid; place-items: center; }
 #brouillon .ajout { flex: none; width: 64px; height: 64px; border-radius: 10px; border: 1px dashed rgba(255,255,255,.35); color: #ddd; font: 600 26px system-ui; display: grid; place-items: center; }
-#champ { flex: 1; min-width: 0; height: 46px; padding: 0 16px; font: inherit; font-size: 16px; color: var(--txt); caret-color: var(--or);
+#champ { flex: 1; min-width: 0; height: 46px; padding: 12px 16px; font: inherit; font-size: 16px; line-height: 20px; resize: none; overflow-y: hidden; scrollbar-width: none; display: block; box-sizing: border-box; max-height: 112px; color: var(--txt); caret-color: var(--or);
   background: rgba(255, 255, 255, .05); border: 1px solid var(--bord); border-radius: 23px; outline: none; -webkit-user-select: text; user-select: text; }
 #champ:focus { border-color: rgba(233, 214, 168, .35); }
 #champ::placeholder { color: var(--txt3); }
@@ -629,9 +629,21 @@ a.lien .lienFl { flex: none; font-size: 22px; line-height: 1; color: var(--or); 
     let t = 0;
     if (sc && sc.offsetParent !== null) t = sc.getBoundingClientRect().top + 66;   // sous « N agents en cours » (scène + 46 px)
     if (h) t = Math.max(t, h.getBoundingClientRect().bottom + 6);
+    // 2026-12-07 : une feuille ouverte (le fil, réglages…) : la pile ne chevauche plus son en-tête (« Le fil | Constellation »).
+    // Elle se met au-dessus de la feuille s'il y a la place, sinon juste sous l'en-tête (la feuille lui laisse un espace).
+    const f = [...document.querySelectorAll(".feuille.vu")].pop(), hp = P.offsetHeight;
+    document.querySelectorAll(".feuille").forEach(x => { if (x !== f) x.style.removeProperty("--pileSous"); });
+    if (f && hp > 0) {
+      const fr = f.getBoundingClientRect(), te = f.querySelector(".tete"), haut = h ? h.getBoundingClientRect().bottom + 4 : 4;
+      if (fr.top - 6 - hp >= haut) { t = fr.top - 6 - hp; f.style.removeProperty("--pileSous"); }
+      else { f.style.setProperty("--pileSous", (hp + 10) + "px"); t = (te ? te.getBoundingClientRect().bottom : fr.top) + 4; }
+    } else if (f) f.style.removeProperty("--pileSous");
     if (t > 0) P.style.top = Math.round(t) + "px";
     document.documentElement.style.setProperty("--pileBas", Math.round(P.getBoundingClientRect().bottom + 6) + "px");
   };
+  let relire = 0;
+  const plusTard = () => { placer(); clearTimeout(relire); relire = setTimeout(placer, 600); };   // la feuille glisse (.55 s) : on replace à l'arrivée
+  addEventListener("DOMContentLoaded", () => document.querySelectorAll(".feuille").forEach(x => new MutationObserver(plusTard).observe(x, { attributes: true, attributeFilter: ["class"] })));
   const ranger = () => { for (const id of IDS) { const e = document.getElementById(id); if (e && e.parentNode !== P) P.appendChild(e); } placer(); };
   new MutationObserver(ranger).observe(document.body, { childList: true });
   addEventListener("DOMContentLoaded", () => { const sc = document.getElementById("scene"); if (sc) new MutationObserver(ranger).observe(sc, { childList: true }); ranger(); });
@@ -646,7 +658,7 @@ a.lien .lienFl { flex: none; font-size: 22px; line-height: 1; color: var(--or); 
 <form id="saisie" autocomplete="off">
   <button type="button" id="fermerSaisie" aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
   <button type="button" id="joindre" aria-label="Envoyer une image"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17.5l4.5-4.5 3.5 3.5 2.5-2.5 3.5 3.5"/></svg><span class="nb"></span></button>
-  <input id="champ" type="text" maxlength="4000" placeholder="Écrire à Nova…" enterkeyhint="send">
+  <textarea id="champ" rows="1" maxlength="4000" placeholder="Écrire à Nova…" enterkeyhint="send"></textarea>
   <button type="button" id="dicterSaisie" aria-label="Dicter à Nova"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
   <button type="submit" id="envoyer" aria-label="Envoyer"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
 </form>
@@ -2620,7 +2632,7 @@ $("dicterSaisie").addEventListener("click", () => {
   fermerSaisie(); vib(8); ecouter();
 });
 // 2026-11-21 conversation en continu : on envoie, le champ se vide et RESTE prêt (barre et clavier ne se ferment plus) ; la croix (#fermerSaisie) ferme.
-$("saisie").addEventListener("submit", ev => { ev.preventDefault(); deverrouillerSon(); arreterEcoute(); stopLecture(); const t = $("champ").value; if (!t.trim() && !brouillon.length) return; envoyer(t); $("champ").value = ""; $("champ").focus(); });
+$("saisie").addEventListener("submit", ev => { ev.preventDefault(); deverrouillerSon(); arreterEcoute(); stopLecture(); const t = $("champ").value; if (!t.trim() && !brouillon.length) return; envoyer(t); $("champ").value = ""; $("champ").focus(); if (window.novaClavier) novaClavier.suivre(); });
 // 2026-11-12 le clavier du téléphone : la zone d'écriture (et la dernière réponse) restent juste au-dessus.
 // L'appli installée est en plein écran (display fullscreen) : Chrome Android n'y redimensionne pas toujours la page,
 // donc on mesure le clavier nous-mêmes : VirtualKeyboard (Chrome/Android), visualViewport (iPhone, navigateur), sinon
@@ -2629,17 +2641,34 @@ $("saisie").addEventListener("submit", ev => { ev.preventDefault(); deverrouille
   const html = document.documentElement, saisie = $("saisie"), champ = $("champ"), app = $("app");
   const vv = window.visualViewport, vk = navigator.virtualKeyboard;
   const android = /Android/i.test(navigator.userAgent);
-  let hVk = 0, minuteur = 0, dernierK = 0;
+  let hVk = 0, yVk = 0, minuteur = 0, dernierK = 0, dernierH = 0;
   try { if (vk) vk.overlaysContent = true; } catch (x) {}
   const ouverte = () => saisie.classList.contains("vu");
   const mesurer = () => {
     let k = 0;
-    if (vk && vk.overlaysContent) k = Math.max(k, hVk);
+    if (vk && vk.overlaysContent) { k = Math.max(k, hVk); if (hVk > 40 && yVk > innerHeight * .3) k = Math.max(k, innerHeight - yVk); }
     if (vv) k = Math.max(k, innerHeight - vv.height - vv.offsetTop);
     return k > 40 ? Math.round(k) : 0;
   };
+  // 2026-12-07 : dans l'appli installée (plein écran) sur Samsung, Chrome annonce un clavier trop petit d'environ la barre
+  // de navigation (~48 px) : la barre d'écriture finissait à moitié sous le clavier. Marge de sécurité SOUS le champ
+  // (fond de la barre) : si la mesure est juste, la barre est seulement un peu plus haute ; si elle est fausse, le champ reste visible.
+  // Réglable sans recoder : localStorage « nova-clavier-marge » (en px, 0 = aucune).
+  const pleinEcran = () => { try { return matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: standalone)").matches; } catch (x) { return false; } };
+  const marge = () => { const v = parseInt(lire("nova-clavier-marge", ""), 10); return isFinite(v) && v >= 0 ? Math.min(v, 200) : 48; };
+  // le champ grandit avec le texte (jusqu'à 5 lignes, puis il défile) : tout ce qui est écrit reste lisible
+  function taille() {
+    const avant = champ.offsetHeight;
+    champ.style.height = "auto";
+    const h = Math.min(112, Math.max(46, champ.scrollHeight + 2));
+    champ.style.height = h + "px";
+    champ.style.overflowY = champ.scrollHeight + 2 > 112 ? "auto" : "hidden";
+    return h !== avant;
+  }
   function suivre() {
+    taille();
     const k = mesurer(), o = ouverte();
+    html.style.setProperty("--clavierMarge", k && android && pleinEcran() ? marge() + "px" : "0px");
     if (k || document.activeElement !== champ) html.classList.remove("saisieHaut");
     saisie.style.bottom = k ? k + "px" : "";   // 0 : la règle CSS (env(keyboard-inset-height)) reste en secours
     html.style.setProperty("--clavier", k + "px");
@@ -2647,11 +2676,17 @@ $("saisie").addEventListener("submit", ev => { ev.preventDefault(); deverrouille
     html.style.setProperty("--appBas", o && !html.classList.contains("saisieHaut") ? (k + saisie.offsetHeight) + "px" : "0px");
     if (!o) html.classList.remove("saisieHaut");
     html.style.setProperty("--barreFil", (o && !html.classList.contains("saisieHaut") ? k + saisie.offsetHeight : 48) + "px");
-    if (k !== dernierK) { dernierK = k; if (k && o && !$("vueFil").hidden) requestAnimationFrame(() => { const c = $("vueFil"); c.scrollTop = c.scrollHeight; }); }
+    const hS = saisie.offsetHeight;
+    if (k !== dernierK || hS !== dernierH) { dernierK = k; dernierH = hS; if (k && o && !$("vueFil").hidden) requestAnimationFrame(() => { const c = $("vueFil"); c.scrollTop = c.scrollHeight; }); }
     posBrouillon();
   }
   window.novaClavier = { suivre, mesurer };
-  if (vk) vk.addEventListener("geometrychange", ev => { hVk = (ev.target.boundingRect || {}).height || 0; suivre(); });
+  if (vk) vk.addEventListener("geometrychange", ev => { const r = ev.target.boundingRect || {}; hVk = r.height || 0; yVk = r.height ? (r.y || r.top || 0) : 0; suivre(); });
+  // Entrée = envoyer (comme avant avec le champ d'une ligne) ; Maj+Entrée = retour à la ligne
+  let majEntree = false;
+  champ.addEventListener("keydown", ev => { majEntree = ev.key === "Enter" && ev.shiftKey; if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); saisie.requestSubmit ? saisie.requestSubmit() : saisie.dispatchEvent(new Event("submit", { cancelable: true })); } });
+  champ.addEventListener("beforeinput", ev => { if ((ev.inputType === "insertLineBreak" || ev.inputType === "insertParagraph") && !majEntree) { ev.preventDefault(); saisie.requestSubmit ? saisie.requestSubmit() : saisie.dispatchEvent(new Event("submit", { cancelable: true })); } });
+  champ.addEventListener("input", () => { if (taille()) suivre(); });
   if (vv) { vv.addEventListener("resize", suivre); vv.addEventListener("scroll", suivre); }
   addEventListener("resize", suivre);
   champ.addEventListener("focus", () => {
