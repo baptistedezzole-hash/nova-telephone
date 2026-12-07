@@ -63,7 +63,14 @@
     const d = docOuv;
     titre.hidden = !!d; nomDoc.hidden = !d; nomDoc.textContent = d ? (d.couv.doc && d.couv.doc.titre) || "Partition" : "";
     for (const b of el.querySelectorAll('[data-action="ajouter"]')) b.hidden = !!d;
-    el.classList.toggle("partition-ouverte", !!d);
+    el.classList.toggle("partition-ouverte", !!d); livre.classList.toggle("chemise", !!d);
+    // 06/12 l'en-tête du document : « ‹ le classeur », le titre, « 14 pages » ; et l'étiquette de la chemise
+    retourDoc.hidden = nbDoc.hidden = !d;
+    if (d) {
+      const n = RP.membres(k, d.cle).length;
+      retourDoc.querySelector("span").textContent = k.nom || "Classeur"; retourDoc.title = "Revenir au classeur « " + (k.nom || "Classeur") + " » (Échap)";
+      nbDoc.textContent = n + " pages"; etiqDoc.querySelector("b").textContent = nomDoc.textContent; etiqDoc.querySelector("span").textContent = n + " pages";
+    }
   }
   function quitterDoc() {
     if (!docOuv) return false;
@@ -79,14 +86,23 @@
     const tete = (j) => { const pg = j >= 0 ? pages()[j] : null; return pg && RP.bloc(k, pg).length > 1 ? pg : null; };
     const pg = i !== undefined ? tete(i) : tete(indexVu(choix)) || tete(indexVu(1 - choix));
     if (!pg) return false;
-    fermerMenus(); docOuv = { cle: RP.cle(k, pg), couv: pg, s }; touche(); ongl.__sig = ""; s = 0;
+    fermerMenus();
+    const avant = photoAvant(pagesVues().indexOf(pg), RP.bloc(k, pg));   // 06/12 : la liasse s'ouvre en éventail (calques pris avant le changement)
+    docOuv = { cle: RP.cle(k, pg), couv: pg, s }; touche(); ongl.__sig = ""; s = 0;
     majDoc(); majStatiques(); majSections(); precharger(); S.jouer("classeur");
+    passage(avant, true);
     return true;
   };
-  K.refermerPartition = function () {
+  // vite = sans animation (appelée par un autre geste qui enchaîne tout de suite : section, intercalaire…)
+  K.refermerPartition = function (vite) {
     if (!docOuv || anime || arr || ptr || pf) return false;
-    if (!fouille.hidden) fermerFouille();
-    fermerMenus(); quitterDoc(); majStatiques(); majSections(); precharger(); S.jouer("classeur"); return true;
+    if (!fouille.hidden) { fermerFouille(); vite = true; }
+    fermerMenus();
+    const vues = pagesVues(), g = RP.membres(k, docOuv.cle), cv = g.length ? RP.couverture(g) : docOuv.couv;
+    const avant = vite ? null : photoAvant(vues[1] ? 1 : 0, [cv].concat(vues.filter((p) => p && p !== cv), g.filter((p) => p !== cv && !vues.includes(p))), vues);
+    quitterDoc(); majStatiques(); majSections(); precharger(); S.jouer("classeur");
+    if (avant) passage(avant, false, pagesVues().indexOf(cv));
+    return true;
   };
   K.partitionOuverte = () => (docOuv ? { cle: docOuv.cle, titre: nomDoc.textContent } : null);
   K.blocDe = (pg) => (k && !docOuv ? RP.bloc(k, pg) : [pg]);
@@ -100,6 +116,11 @@
     r.splice(0, r.length, ...out); touche();
   }
   const nomDoc = U.el("div", "titre-doc"); nomDoc.hidden = true; titre.parentNode.insertBefore(nomDoc, titre.nextSibling);
+  const retourDoc = U.el("button", "retour-doc"); retourDoc.type = "button"; retourDoc.hidden = true; titre.parentNode.insertBefore(retourDoc, titre);
+  retourDoc.innerHTML = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span></span>';
+  retourDoc.addEventListener("click", (e) => { e.stopPropagation(); K.refermerPartition(); });
+  const nbDoc = U.el("span", "nb-doc"); nbDoc.hidden = true; titre.parentNode.insertBefore(nbDoc, nomDoc.nextSibling);
+  const etiqDoc = U.el("div", "etiq-doc", livre); U.el("b", "", etiqDoc); U.el("span", "", etiqDoc);   // l'étiquette collée sur le rabat de la chemise
   const secs = U.el("div", "sections"); barre.insertBefore(secs, compte.nextSibling);
   secs.setAttribute("role", "group"); secs.setAttribute("aria-label", "Section du classeur"); secs.hidden = true;
   secs.innerHTML = '<i class="glisse"></i><button type="button" data-section="classeur" title="Les pages du classeur"><span>Classeur</span><b></b></button>'
@@ -116,7 +137,7 @@
   K.section = function (m) {                                // "classeur" | "devoirs" ; sans argument : bascule
     if (!ouvert || anime || !aDevoirs() || arr || enVol || ptr || pf) return false;
     const veut = m === undefined ? (enDevoirs() ? "classeur" : "devoirs") : m === "devoirs" ? "devoirs" : "classeur";
-    if (docOuv && !K.refermerPartition()) return false;
+    if (docOuv && !K.refermerPartition(true)) return false;
     if ((veut === "devoirs") === enDevoirs()) return true;
     poserTout(); fermerMenus();
     if (!enDevoirs()) posC.set(k.id, s);
@@ -173,7 +194,7 @@
   }
   K.intercalaire = function (iid) {                         // saute à la 1re page d'une section (id ou titre)
     if (!ouvert || anime || !k) return false;
-    if (docOuv && !K.refermerPartition()) return false;
+    if (docOuv && !K.refermerPartition(true)) return false;
     const it = inters().find((i) => i.id === iid) || inters().find((i) => String(i.titre).toLowerCase() === String(iid).toLowerCase());
     if (!it) return false;
     const i = debutSection(it.id);
@@ -185,7 +206,7 @@
   };
   K.ajouterIntercalaire = function (titreI, sansRenommer, dePage) { // nouvel intercalaire : la page de droite et la suite de sa section y passent
     if (!ouvert || anime || !k) return null;
-    if (docOuv && !K.refermerPartition()) return null;
+    if (docOuv && !K.refermerPartition(true)) return null;
     poserTout();
     if (!Array.isArray(k.intercalaires)) k.intercalaires = [];
     const v = pages(), i0 = Math.min(v.length - 1, double ? 2 * s : s), pg = v.includes(dePage) ? dePage : v[i0];
@@ -220,7 +241,7 @@
   K.pageVue = (i) => (k ? pages()[i] || null : null);
   K.changerInter = function (fn) {
     if (!ouvert || anime || !k) return false;
-    if (docOuv && !K.refermerPartition()) return false;
+    if (docOuv && !K.refermerPartition(true)) return false;
     poserTout(); if (!Array.isArray(k.intercalaires)) k.intercalaires = [];
     const vue = pages(), cour = vue[Math.min(vue.length - 1, double ? 2 * s : s)];
     if (fn(k, k.intercalaires) === false) return false;
@@ -235,6 +256,74 @@
   ongl.addEventListener("pointerdown", (e) => e.stopPropagation());
   ongl.addEventListener("click", (e) => { const b = e.target.closest("button[data-inter]"); if (!b) return; e.stopPropagation(); if (b.dataset.inter === "+") K.ajouterIntercalaire(); else K.intercalaire(b.dataset.inter); });
   ongl.addEventListener("dblclick", (e) => { const b = e.target.closest("button[data-inter]"); if (b && b.dataset.inter !== "+") { e.stopPropagation(); renommerOnglet(b.dataset.inter); } });
+
+  // ---------- 06/12 : une partition repliée est une vraie liasse, et l'ouvrir se voit ----------
+  // La liasse : des feuilles qui dépassent sous la couverture, une pince, « 14 pages ». Décor seulement (pointer-events: none).
+  const liasses = [0, 1].map((i) => {
+    const e = U.el("div", "liasse " + (i ? "d" : "g"), livre); e.hidden = true;
+    e.innerHTML = '<i class="f f3"></i><i class="f f2"></i><i class="f f1"></i><i class="pince"></i><span class="nb"></span>';
+    return e;
+  });
+  function majLiasses() {
+    const vues = pagesVues();
+    liasses.forEach((e, i) => {
+      const pg = k && !docOuv && !vols.length && (i || double) ? vues[i] : null, g = pg ? RP.bloc(k, pg) : [];
+      const n = g.length > 1 ? g.length : 0;
+      e.hidden = !n; (i ? stD : stG).classList.toggle("paquet", !!n);
+      if (!n) return;
+      e.dataset.n = String(Math.min(3, n - 1)); e.querySelector(".nb").textContent = n + " pages";
+      for (const p of g.slice(0, 5)) if (!T.urlPrete(p)) T.urlPage(p);   // prêtes pour l'éventail
+    });
+  }
+  // Le passage : l'ancien lieu s'efface, le nouveau arrive ; les feuilles volent en éventail entre les deux.
+  const moinsDeMouvement = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const envol = U.el("div", "envol", el); envol.hidden = true;
+  function photoAvant(cote, liste) {                        // à prendre AVANT de changer de vue
+    const vues = pagesVues(); if (cote < 0) cote = vues[1] ? 1 : 0;
+    const pgs = liste.filter(Boolean).slice(0, 5), src = pgs.map((p) => { const j = vues.indexOf(p); return j >= 0 ? j : cote; });
+    const clone = livre.cloneNode(true); clone.classList.add("ancien");
+    for (const j of new Set(src)) {                         // dans l'ancien lieu, les pages qui s'envolent ne sont plus là
+      const c = j ? "d" : "g", p = clone.querySelector(".page.statique." + (j ? "droite" : "gauche")), l = clone.querySelector(".liasse." + c);
+      if (p) p.style.visibility = "hidden"; if (l) l.hidden = true;
+    }
+    return { clone, pgs, src, vus: pgs.map((p) => vues.includes(p)) };
+  }
+  function passage(av, ouvre, dest) {
+    if (!av || !ouvert) return;
+    const doux = moinsDeMouvement(), clone = av.clone;
+    if (dest === undefined || dest < 0) dest = pagesVues().indexOf(av.pgs[0]);
+    if (!double || dest < 0) dest = 1;
+    anime = true; bouge(true); majBascules();
+    scene.insertBefore(clone, livre);                      // l'ancien lieu reste dessous : jamais de trou sur le bureau
+    envol.textContent = ""; envol.hidden = doux;
+    const fs = doux ? [] : av.pgs.map((pg, i) => { const e = U.el("div", "fantome-page", envol); fond(e, pg); e.style.zIndex = String(10 - i); return e; });
+    const dir = dest === 1 ? -1 : 1, X = (j) => bx + j * pw;
+    const poser = (t) => {
+      const a = U.borne((t - 0.55) / 0.35, 0, 1), b = U.borne((t - 0.12) / 0.55, 0, 1), da = U.douce(a), db = U.douce(b);
+      clone.style.opacity = (1 - da).toFixed(3); livre.style.opacity = db.toFixed(3);
+      if (doux) return;
+      // entrer = on plonge dedans (l'ancien grandit et s'efface, le nouveau arrive d'un peu plus petit) ; sortir = l'inverse
+      clone.style.transform = `scale(${(ouvre ? 1 + 0.06 * da : 1 - 0.05 * da).toFixed(4)})`;
+      livre.style.transform = `scale(${(ouvre ? 0.94 + 0.06 * db : 1.06 - 0.06 * db).toFixed(4)})`;
+      const e = U.douce2(t), L = Math.sin(Math.PI * t), A = Math.sin(Math.PI * Math.min(1, t * 1.08));
+      fs.forEach((f, i) => {
+        const x = U.melange(X(av.src[i]), X(dest), e) + dir * A * i * pw * 0.075, r = dir * A * (i * 2.4 - 0.8);
+        f.style.transform = `translate3d(${x.toFixed(1)}px,${(by - 14 * L).toFixed(1)}px,0) rotate(${r.toFixed(2)}deg) scale(${(1 + 0.03 * L).toFixed(4)})`;
+        // en refermant, la couverture (pas forcément à l'écran) se pose sur le dessus en chemin
+        if (!av.vus[i]) f.style.opacity = i === 0 && !ouvre ? U.douce(U.borne((t - 0.15) / 0.4, 0, 1)).toFixed(3) : t > 0.02 ? "1" : "0";
+      });
+      envol.style.setProperty("--ombre", (0.35 + 0.25 * L).toFixed(3));
+    };
+    el.classList.add(ouvre ? "entre-doc" : "sort-doc");
+    poser(0);
+    U.anim(doux ? 220 : ouvre ? 520 : 460, poser, () => {
+      clone.remove(); envol.textContent = ""; envol.hidden = true;
+      livre.style.opacity = ""; livre.style.transform = "";
+      el.classList.remove("entre-doc", "sort-doc");
+      anime = false; bouge(false);
+      if (ouvert) majBascules();
+    });
+  }
 
   // ---------- les pages et les feuillets ----------
   const nb = () => pages().length;
@@ -337,6 +426,7 @@
       for (const bt of b.el.querySelectorAll("button")) bt.setAttribute("aria-pressed", String((bt.dataset.voir === "propre") === pr));
       b.el.style.left = Math.round(bx + (i ? 1.5 : 0.5) * pw) + "px"; b.el.style.top = Math.round(by + ph - 8) + "px";
     });
+    majLiasses();
     majPastilles();
   }
   async function basculerPage(pg, veut) {
