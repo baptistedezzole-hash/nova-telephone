@@ -59,6 +59,9 @@
 #montre .poignee { position:absolute; z-index:2; top:calc(3px + env(safe-area-inset-top,0px)); right:calc(8px + env(safe-area-inset-right,0px)); display:none;
   width:34px; height:34px; border-radius:50%; border:1px solid rgba(233,214,168,.35); background:rgba(10,14,30,.6); color:#e9d6a8; font-size:15px; }
 #montre.plein .poignee { display:grid; place-items:center; }
+#montre.plein-page { background:#000; }
+#montre.plein-page .poignee { display:none; }
+#montre.plein-page iframe { border-radius:0; box-shadow:none; }
 #montre .liste { position:absolute; z-index:3; top:calc(env(safe-area-inset-top,0px) + 50px); right:calc(10px + env(safe-area-inset-right,0px));
   width:min(84vw,320px); max-height:62vh; overflow:auto; padding:8px; border-radius:16px; background:rgba(10,13,26,.94); border:1px solid rgba(214,224,255,.12);
   box-shadow:0 12px 40px rgba(0,0,0,.55); display:none; }
@@ -194,7 +197,8 @@
     const aw = Math.max(50, r.width), ah = Math.max(50, r.height);
     const paysageEcran = aw >= ah;
     const veutPaysage = ouvert && (ouvert.paysage || (ouvert.taille && ouvert.taille[0] > ouvert.taille[1]));
-    const tourne = rot === null ? (!!veutPaysage && !paysageEcran) : rot;
+    // 2026-12-07 plein écran demandé par la page (⤢ de l'atelier) : vidéo en paysage, écran resté en portrait -> on tourne
+    const tourne = pleinPage ? (pleinPage.paysage && !paysageEcran) : rot === null ? (!!veutPaysage && !paysageEcran) : rot;
     if (vue.tagName === "IFRAME") {
       let w, h;
       if (ouvert.taille) { [w, h] = ouvert.taille; }
@@ -221,6 +225,7 @@
       vue.remove(); vue = null;
     }
     fic = null;
+    if (pleinPage) { pleinPage = null; P.classList.remove("plein", "plein-page"); Retour.fermer("montre-plein"); }
     P.classList.remove("clavier", "fichier", "actions-on");
     if (verrouPose) orienter(false, 0);
   }
@@ -228,6 +233,31 @@
   // 17/11 : la page montrée (cadre protégé) n'a pas le droit de verrouiller l'écran elle-même ; elle le demande ici.
   // Vrai paysage = le clavier du téléphone tourne aussi, et écrire ne remet plus en portrait.
   let verrouPose = false;
+  // 2026-12-07 ⤢ de l'atelier musique : la page (cadre protégé, plein écran refusé) se met en plein écran simulé et le
+  // demande ici : le panneau passe en vrai plein écran (le toucher dans le cadre compte comme geste), tourne en paysage
+  // (verrou, sinon rotation CSS par disposer), retour d'Android ou sortie du plein écran = la page revient à l'atelier.
+  let pleinPage = null;
+  function pleinDePage(on, paysage, direPage) {
+    if (on) {
+      if (pleinPage) return;
+      pleinPage = { paysage: paysage !== false };
+      P.classList.add("plein", "plein-page"); P.classList.remove("liste-on", "mot-on");
+      Retour.ouvrir("montre-plein", () => pleinDePage(false, false, true, true));
+      const tourner = () => { if (pleinPage && pleinPage.paysage) orienter(true, 0); setTimeout(disposer, 60); setTimeout(disposer, 400); };
+      let r = null;
+      try { const f = !document.fullscreenElement && (P.requestFullscreen || P.webkitRequestFullscreen); if (f) r = f.call(P); } catch (x) { r = null; }
+      if (r && r.then) r.then(tourner, tourner); else tourner();
+    } else {
+      if (!pleinPage) return;
+      pleinPage = null;
+      P.classList.remove("plein", "plein-page");
+      if (!arguments[3]) Retour.fermer("montre-plein");
+      if (document.fullscreenElement) { try { document.exitFullscreen().catch(() => {}); } catch (x) {} }
+      if (!(ouvert && ouvert.paysage)) orienter(false, 0);
+      if (direPage && vue && vue.contentWindow) { try { vue.contentWindow.postMessage({ nova: "montre-plein", on: false }, "*"); } catch (x) {} }
+    }
+    disposer(); setTimeout(disposer, 60); setTimeout(disposer, 400);
+  }
   function orienter(paysage, n) {
     let p = Promise.resolve(false);
     try {
@@ -542,10 +572,13 @@
     const d = e.data || {};
     if (d.nova === "montre" && typeof d.orientation === "string") return orienter(d.orientation === "paysage", typeof d.n === "number" ? d.n : 0);
     if (d.nova === "montre" && d.clavier === true) P.classList.add("clavier");
+    if (d.nova === "montre" && typeof d.plein === "boolean") return pleinDePage(d.plein, d.paysage, false);
     if (d.nova === "ouvrir-appli" && (d.cle === "lecture-vue" || d.cle === "lecture") && window.NovaApplis) { fermer(); NovaApplis.lancer(d.cle); }   // 05/12 : page montrée -> vraie appli (micro + sauvegarde)
   });
   addEventListener("resize", () => { disposer(); setTimeout(disposer, 250); });
-  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) P.classList.remove("plein"); setTimeout(disposer, 60); });
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) { if (pleinPage) pleinDePage(false, false, true); P.classList.remove("plein"); }
+    setTimeout(disposer, 60); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pause = 0; sonder(); } });
 
   // 2026-11-17 bouton ✎ « Écrire à Nova » (dans la barre, à côté de la croix) : un message GÉNÉRAL, sans quitter la page.
