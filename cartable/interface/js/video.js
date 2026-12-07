@@ -241,7 +241,7 @@
   function defiler(y, h, comment) {                                    // la ligne en cours en haut, la suivante visible dessous
     const d = $(".defile"), H = $(".feuillet").offsetHeight;
     if (!H || d.scrollHeight <= d.clientHeight + 2) return;
-    const cible = U.borne(y * H - 8, 0, d.scrollHeight - d.clientHeight);
+    const cible = U.borne(y * H - Math.max(14, 0.035 * H), 0, d.scrollHeight - d.clientHeight);
     if (Math.abs(d.scrollTop - cible) > 3) d.scrollTo({ top: cible, behavior: comment });
   }
   function boucler() {                                                 // pendant la lecture : la barre avance à chaque image
