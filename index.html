@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="d8302851f4a84a3d">
+<meta name="nova-version" content="8daf57f65cbde9b7">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -2663,6 +2663,7 @@ $("saisie").addEventListener("submit", ev => { ev.preventDefault(); deverrouille
     const h = Math.min(112, Math.max(46, champ.scrollHeight + 2));
     champ.style.height = h + "px";
     champ.style.overflowY = champ.scrollHeight + 2 > 112 ? "auto" : "hidden";
+    if (champ.style.overflowY === "auto" && champ.selectionEnd === champ.value.length) champ.scrollTop = champ.scrollHeight;   // la fin (où il tape) reste visible
     return h !== avant;
   }
   function suivre() {
