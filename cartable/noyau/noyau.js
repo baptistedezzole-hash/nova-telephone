@@ -28,6 +28,12 @@
   const RE_HLC = /^[0-9a-z]{9}\.[0-9a-z]{5}\.[a-z0-9]{3,16}$/;
   const RE_SHA = /^[0-9a-f]{64}$/;
   // 30/11 page d'un document de plusieurs pages : ext_doc = { id, n, titre } (posé par un import ou l'ordre « document », jamais deviné)
+  // 08/12 ce qu'il faut pour rendre écoutable une page venue d'un PDF : le PDF d'origine, sa place dans le document, ses zones
+  const infoSource = (o) => {
+    const og = o.ext_original, d = docDe(o), z = o.ext_zones;
+    return { original: og && og.sha ? { sha: og.sha, nom: og.nom || "", taille: og.taille || 0 } : null, doc: d ? { id: d.id, n: d.n } : null,
+      zones: z && Array.isArray(z.zones) && z.zones.length ? (z.auto ? "auto" : "exactes") : null };
+  };
   const docDe = (o) => { const d = o && o.ext_doc; return d && typeof d === "object" && typeof d.id === "string" && /^[a-zA-Z0-9_-]{1,60}$/.test(d.id) && Number.isFinite(d.n) ? d : null; };
   const RE_CHAMP_EXT = /^ext_[a-zA-Z0-9]{1,30}$/;
   const MAX_OP = 256 * 1024;                     // une opération (un trait d'encre très long tient dedans)
@@ -1668,6 +1674,7 @@
           const k = rangee(o);
           Object.assign(r, { id: o.id, titre: o.titre || "", papier: o.papier || "", partition: !!(o.propre && o.propre.partition), classeur: k ? (k.titre || "") : "",
             image: o.image && o.image.sha ? { sha: o.image.sha, mime: o.image.mime || "", l: o.image.l || 0, h: o.image.h || 0 } : null });
+          Object.assign(r, infoSource(o));                    // 08/12 de quoi rendre écoutable une page venue d'un PDF (source MusicXML)
           if (cmd.avecImage && r.image) {
             const b = await c.image(r.image.sha);
             if (b && b.octets && b.octets.length <= 20 * 1024 * 1024) r.imageB64 = enBase64(b.octets);
@@ -1684,7 +1691,8 @@
               const sha = await c.ajouterBlob(z.xmlOctets, "image/vnd.cartable.partition");
               lst.push({ id: z.id, titre: z.titre, debut: z.debut, fin: z.fin, sha, s: z.s, m: z.m, reprises: z.reprises || 0 });
             }
-            champs.push(lst.length ? { v: 1, auto: 1, zones: lst } : null);       // « auto » : posé par la lecture automatique (jamais par l'analyse exacte du dessin)
+            // « auto » : posé par la lecture automatique ; 08/12 « exactes » : dessin vectoriel du PDF + MusicXML source (cartable_source.py)
+            champs.push(lst.length ? (cmd.exactes ? { v: 1, zones: lst } : { v: 1, auto: 1, zones: lst }) : null);
           }
           let posees = 0, inchangees = 0, absentes = 0, exactes = 0;
           c.transaction(() => {
@@ -1696,7 +1704,7 @@
               } else if (cb && cb.quoi) pg = parId(cb.quoi) || trouverPage(cb.quoi);
               if (!pg || pg.supprime) { absentes++; return; }
               const ancien = pg.ext_zones || null, nouveau = champs[i];
-              if (ancien && !ancien.auto) { exactes++; return; }                    // zones EXACTES (dessin vectoriel + MusicXML fournis) : jamais écrasées
+              if (ancien && !ancien.auto && !cmd.exactes) { exactes++; return; }    // zones EXACTES : jamais écrasées par une lecture automatique
               if (JSON.stringify(nouveau) !== JSON.stringify(ancien)) { c.modifier(pg.id, { ext_zones: nouveau }); posees++; } else inchangees++;
             });
           });
@@ -1738,8 +1746,14 @@
           else { r.aReconnaitre = true; r.dit = "Je mets « " + (o.titre || "la feuille") + " » au propre."; }   // écriture au stylet : l'interface la reconnaît
           break;
         }
+        case "originaux": {                                   // 08/12 les pages venues d'un PDF (rattrapage : les rendre écoutables avec leur source MusicXML)
+          r.pages = c.tous("feuille").filter((o) => !o.supprime && o.ext_original && o.ext_original.sha).slice(0, 2000)
+            .map((o) => Object.assign({ id: o.id, titre: o.titre || "", papier: o.papier || "", partition: !!(o.propre && o.propre.partition) }, infoSource(o)));
+          r.dit = r.pages.length + " page" + (r.pages.length > 1 ? "s" : "") + " venue" + (r.pages.length > 1 ? "s" : "") + " d'un PDF.";
+          break;
+        }
         case "capacites": {                                   // 01/12 ce que cette version sait faire (cartable.py refuse de poser des données qu'une ancienne version ne saurait pas lire)
-          r.capacites = { livre_cles: 1, zones_ecoute: 1, deplacer_pages: 1, zones_auto: 1 };
+          r.capacites = { livre_cles: 1, zones_ecoute: 1, deplacer_pages: 1, zones_auto: 1, ecoute_source: 1 };
           r.dit = "Cette version sait poser des livres à partitions écoutables.";
           break;
         }
