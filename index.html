@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="8daf57f65cbde9b7">
+<meta name="nova-version" content="93ddfb4e5d3700d0">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -500,6 +500,10 @@ html.saisieHaut #app { bottom: 0; padding-top: calc(var(--st) + 70px); }
 .hb.joue { border-color: rgba(243, 166, 208, .55); color: #fff; }
 .hb.neuf { animation: hbEntre .45s var(--ressort); }
 /* 2026-11-25 liens cliquables : une carte (icône, texte, domaine en petit) */
+.nova-copie { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; cursor: pointer; border-radius: 4px;
+  -webkit-tap-highlight-color: transparent; transition: background-color .45s, color .45s; }
+.nova-copie.nc-flash { background-color: rgba(233, 214, 168, .28); transition: none; }
+.nova-copie.nc-erreur { color: #ff6b6b; text-decoration-color: #ff6b6b; }
 a.lien { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; padding: 9px 11px; border-radius: 13px; text-decoration: none;
   white-space: normal; color: var(--txt); background: linear-gradient(135deg, rgba(233, 214, 168, .1), rgba(243, 166, 208, .07));
   border: 1px solid rgba(233, 214, 168, .32); -webkit-tap-highlight-color: transparent; transition: transform .15s, border-color .2s; }
@@ -1314,7 +1318,7 @@ function teinteEtoile(hex) {   // une couleur d'interface -> une teinte d'étoil
 const ST = { id: null, texte: "", mots: [], blocs: [], phrases: [], total: 0, debut: 0, audio: false, bloc: -1, el: null, nVu: 0, fin: false, pastille: "" };
 let morceau = { id: null, i: -1, n: 0 };   // ce que le lecteur joue : quelle réponse, quel morceau, combien en tout
 function nettoyerTexte(t) {
-  return (t || "").replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>|]/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\s+/g, " ").trim();
+  return sansNomsCopie(t).replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>|]/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\s+/g, " ").trim();
 }
 function preparerSousTitre(id, texte, audio) {
   let t = nettoyerTexte(texte), pastille = "";
@@ -1535,8 +1539,46 @@ function plierLong(b, cont, texte) {   // bulle longue : repliée + bouton « Pl
   b.appendChild(k);
 }
 const cleFil = t => String(t || "").replace(/^\s*\[[^\]]{0,80}\]\s*/, "").toLowerCase().replace(/[*_`#]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 120);
-// Le **gras** de Nova : uniquement des nœuds texte et <strong>, donc aucun HTML du message n'est jamais interprété.
+// 2026-12-08 noms copiables : ⟦affiché⟧ ou ⟦affiché|copié⟧ -> souligné, un appui copie « copié » (sinon « affiché »).
+// Jamais lu à voix haute (le serveur nettoie aussi) ; aucune bulle « copié », seulement un petit éclat sur le mot, rouge si erreur.
+const RE_NOMS_COPIE = /⟦([^⟦⟧\n]+?)(?:\|([^⟦⟧\n]*?))?⟧/g;
+function sansNomsCopie(t) { return String(t || "").replace(RE_NOMS_COPIE, "$1").replace(/[⟦⟧]/g, ""); }
+function copierNom(t) {
+  const secours = () => {   // page en http (pas de navigator.clipboard) : textarea + execCommand, sélection explicite pour iOS
+    const ta = document.createElement("textarea"); ta.value = t; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px"; document.body.appendChild(ta);
+    const r = document.createRange(); r.selectNodeContents(ta); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    ta.select(); ta.setSelectionRange(0, t.length); let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove(); try { s.removeAllRanges(); } catch (e) {}
+    if (!ok) throw new Error("copie impossible");
+  };
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t).catch(secours);
+  return new Promise(r => { secours(); r(); });
+}
+function nomCopie(n, vu, copie) {
+  const sp = document.createElement("span"); sp.className = "nova-copie"; sp.dataset.copie = copie;
+  poserGras0(sp, vu); n.appendChild(sp);
+  sp.addEventListener("click", ev => {
+    ev.stopPropagation(); ev.preventDefault();
+    sp.classList.remove("nc-flash", "nc-erreur");
+    Promise.resolve().then(() => copierNom(sp.dataset.copie)).then(() => {
+      try { vib(8); } catch (e) {}
+      void sp.offsetWidth; sp.classList.add("nc-flash"); setTimeout(() => sp.classList.remove("nc-flash"), 450);
+    }).catch(() => sp.classList.add("nc-erreur"));
+  });
+}
 function poserGras(n, t) {
+  t = String(t || ""); RE_NOMS_COPIE.lastIndex = 0; let i = 0, m;
+  while ((m = RE_NOMS_COPIE.exec(t))) {
+    if (m.index > i) poserGras0(n, t.slice(i, m.index).replace(/[⟦⟧]/g, ""));
+    const vu = m[1].trim(), cp = ((m[2] || "").trim() || vu.replace(/\*\*/g, "")).replace(/[\u00A0\u202F]/g, " ");
+    nomCopie(n, vu, cp); i = m.index + m[0].length;
+  }
+  if (i < t.length) poserGras0(n, t.slice(i).replace(/[⟦⟧]/g, ""));
+}
+// Le **gras** de Nova : uniquement des nœuds texte et <strong>, donc aucun HTML du message n'est jamais interprété.
+function poserGras0(n, t) {
   const R = /\*\*(\S(?:[^\n]*?\S)?)\*\*/g; let i = 0, m;
   while ((m = R.exec(t))) {
     if (m.index > i) n.appendChild(document.createTextNode(t.slice(i, m.index)));
@@ -1613,7 +1655,7 @@ function poserTexte(n, t) {
   }
   if (i < t.length) poserGras(n, t.slice(i));
 }
-const sansLiens = t => String(t || "").replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/gi, "$1").replace(/https?:\/\/[^\s<>"'`]+/gi, "le lien");
+const sansLiens = t => sansNomsCopie(t).replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/gi, "$1").replace(/https?:\/\/[^\s<>"'`]+/gi, "le lien");
 function afficher(e) {
   if (typeof e.texte === "string" && /pasted_content/i.test(e.texte)) e = Object.assign({}, e, { texte: sansColle(e.texte) });
   if (typeof e.texte === "string") { const n = nettoyerTel(e.texte); if (n.brut) e = Object.assign({}, e, { texte: n.texte, brut: true }); }
@@ -1647,6 +1689,7 @@ function afficher(e) {
 }
 $("fil").addEventListener("click", ev => {   // toucher une réponse : la réécouter
   if (ev.target.closest("a.lien")) return;   // un lien s'ouvre, il ne relit pas la bulle
+  if (ev.target.closest(".nova-copie")) return;   // un nom copiable se copie, il ne relit pas la bulle
   const m = ev.target.closest(".msg.nova"); if (!m) return;
   if (getSelection && String(getSelection()).length) return;
   deverrouillerSon(); arreterEcoute(); vib(8); relire(JSON.parse(m.dataset.e).texte, m);
@@ -1895,7 +1938,7 @@ async function relireNonEntendues() {
 function parlerNavigateur(texte) {
   return new Promise(ok => {
     try {
-      const u = new SpeechSynthesisUtterance(String(texte).replace(/[*_`#]/g, "").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ""));
+      const u = new SpeechSynthesisUtterance(sansNomsCopie(texte).replace(/[*_`#]/g, "").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ""));
       // 2026-11-23 : sur Android, « speaking » peut rester vrai sans que la fin arrive jamais : la lecture restait « en cours » et Annuler affiché
       let garde = 0; const fin = v => { clearTimeout(garde); ok(v); };
       u.lang = "fr-FR"; u.onend = () => fin(true); u.onerror = () => fin(false);
