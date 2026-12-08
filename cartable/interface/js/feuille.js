@@ -135,6 +135,7 @@
     el.hidden = false;
     mesurer(); vueInitiale(); peindreTout(); majOutils();
     if (C.ecoute && o.zones) C.ecoute.ouvrir(o, sup, ol, oh);                    // 01/12 partitions écoutables au milieu de la page (livre d'exercices)
+    sigEcoute = signatureEcoute(o);
     if (o.image && !T.image(o.image).pret) T.imagePrete(o).then(() => { if (o === page) { peindrePapier(); planifierNet(0); } });
     if (o.propre && o.propre.v === 2 && C.propre) C.propre.preparer(o).then(() => { if (o === page) dessinerPropre(); });   // photo au propre : scan net, polices
     if (o.propre && o.propre.calque && !o.propre.calqueImg) T.image(o.propre.calque).promesse.then((im) => { if (o === page && im) { o.propre.calqueImg = im; dessinerPropre(); } });
@@ -148,6 +149,17 @@
       sup.style.transform = forme(U.melange(a.x, bx, d), U.melange(a.y, by, d), s0 * Math.pow(vue.z / s0, ds), a.r * (1 - d));
       voile.style.opacity = Math.min(1, t * 1.6).toFixed(3);
     }, () => { anime = false; if (redimAttente) F.redimensionner(); else appliquer(); });
+    return true;
+  };
+  // 08/12 des zones d'écoute arrivent (Nova, synchro) pendant que la page est ouverte : le signe apparaît tout de suite, sans la refermer
+  let sigEcoute = "";
+  function signatureEcoute(p) { const zs = p && p.zones && Array.isArray(p.zones.zones) ? p.zones.zones : []; return zs.map((z) => [z.id, z.sha, z.debut, z.fin, JSON.stringify(z.s)].join("|")).join("~"); }
+  F.majEcoute = function () {
+    if (!ouvert || !o || !C.ecoute) return false;
+    if (anime) { setTimeout(F.majEcoute, 450); return false; }
+    const s = signatureEcoute(o); if (s === sigEcoute) return false;
+    sigEcoute = s;
+    if (s) C.ecoute.ouvrir(o, sup, ol, oh); else C.ecoute.fermer();
     return true;
   };
   F.fermer = function () {

@@ -240,7 +240,7 @@
       if (F.ouvert() || K.ouvert() || B.occupe()) return void setTimeout(refaire, 400);
       aRefaire = false; B.init(P.donnees());
     };
-    P.surChangement(() => { majSynchro(); if (K.ouvert()) K.rafraichir(); aRefaire = true; refaire(); });
+    P.surChangement(() => { majSynchro(); if (K.ouvert()) K.rafraichir(); if (F.ouvert() && F.majEcoute) F.majEcoute(); aRefaire = true; refaire(); });
     setInterval(majSynchro, 3000);
     brancherNova();
     document.body.classList.add("pret");
