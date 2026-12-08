@@ -1392,7 +1392,8 @@ header{position:relative;z-index:6}
       if (x2 > x1) h += '<rect class="tenu" x="' + x1 + '" y="' + (y - s * 0.06) + '" width="' + (x2 - x1) + '" height="' + (hh + s * 0.12) + '" rx="' + hh / 2 + '" fill="' + col + '" fill-opacity=".85"/>';
       if (d.duree) {
         const long = d.fin - d.b >= 1.5, txt = d.duree === "courte" ? (long ? "tenue trop courte" : "trop courte") : d.repos >= 0 ? (long ? "silence pas respecté" : "silence !") : (long ? "tenue trop longue" : "trop longue");
-        h += '<text class="duree" x="' + (d.duree === "courte" ? (xa + xf) / 2 : xf) + '" y="' + (yl + s * 3.35) + '" text-anchor="middle" font-size="' + s * 0.82 + '" font-weight="700" fill="#d23b3b">' + txt + "</text>";
+        const xt = d.duree === "courte" ? (xa + xf) / 2 : xf, bord = W - s * 0.4, fin = xt + txt.length * s * 0.26 > bord;   // jamais coupé au bord droit
+        h += '<text class="duree" x="' + (fin ? bord : xt) + '" y="' + (yl + s * 3.35) + '" text-anchor="' + (fin ? "end" : "middle") + '" font-size="' + s * 0.82 + '" font-weight="700" fill="#d23b3b">' + txt + "</text>";
       }
     }
     if (pos >= -0.35 && pos <= 8) {                // la barre passe sur la tête de chaque note pile au moment du tic (même repère que les notes)
