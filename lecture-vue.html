@@ -350,6 +350,19 @@ header{position:relative;z-index:6}
   const confNova = () => CONF_MEM || lireConf(CONF_LV) || lireConf("nova-conf-v1");
   const APP = (() => { const c = CONF_MEM || lireConf(CONF_LV); return c ? (c.m === "surface" ? "surface" : "pc") : "tel"; })();
   // 05/12 suivi piano commun : les fautes des AUTRES applis (Coach sans piano, Lecture de notes du PC), gardées pour le hors ligne
+  // 08/12 JOURNAL DÉTAILLÉ : chaque tour joué, note par note (écart au tic, durée tenue, fautes, hésitations, tempo).
+  // Gardé ici (300 tours), envoyé avec la synchro (25 au plus par envoi), libéré quand le serveur accuse réception.
+  const CLE_J = "nova-lecture-vue-journal";
+  let JOURNAL = (() => { try { const j = JSON.parse(localStorage.getItem(CLE_J) || "[]"); return Array.isArray(j) ? j.filter((x) => x && typeof x === "object" && typeof x.id === "string") : []; } catch (e) { return []; } })();
+  function garderJournal() { let ok = true; try { ok = PERSO; } catch (e) { ok = true; } if (!ok) return; try { localStorage.setItem(CLE_J, JSON.stringify(JOURNAL)); } catch (e) { /* plein : tant pis */ } }
+  function journaliser(e) {
+    if (!e || !Array.isArray(e.n) || !e.n.length) return null;
+    const x = Object.assign({ id: "j" + nouvelId().slice(1), date: AUJ, t: Date.now(), app: APP }, e);
+    JOURNAL.push(x);
+    if (JOURNAL.length > 300) JOURNAL = JOURNAL.filter((y, i) => !y.ok || i >= JOURNAL.length - 300).slice(-300);
+    garderJournal();
+    return x;
+  }
   let COMMUN = (() => { try { const c = JSON.parse(localStorage.getItem("nova-lecture-vue-commun") || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } })();
   function fusionRecue(r) {
     if (!r || typeof r !== "object") return false;
@@ -382,6 +395,13 @@ header{position:relative;z-index:6}
       for (const k of Object.keys(MAXI)) { const x = parseInt(r.niv[k], 10); if (x >= 1) D.niv[k] = borne(x, 1, MAXI[k]); }
       D.niv_t = nt; change = true;
     }
+    if (Array.isArray(r.journal_recus) && r.journal_recus.length) {    // le serveur a gardé ces tours : on peut les oublier
+      const recus = new Set(r.journal_recus);
+      JOURNAL.forEach((x) => { if (recus.has(x.id)) x.ok = 1; });
+      const ok = JOURNAL.filter((x) => x.ok);
+      if (ok.length > 50) { const garde = new Set(ok.slice(-50).map((x) => x.id)); JOURNAL = JOURNAL.filter((x) => !x.ok || garde.has(x.id)); }
+      garderJournal();
+    }
     if (change) sauver();
     apresSynchro(change);
     return change;
@@ -389,6 +409,8 @@ header{position:relative;z-index:6}
   async function envoyerA(base, appareil) {
     const corps = { seances: D.seances, stats: D.stats };
     if (D.niv_t) { corps.niv = D.niv; corps.niv_t = D.niv_t; }
+    const aEnvoyer = JOURNAL.filter((x) => !x.ok).slice(0, 25).map((x) => { const y = Object.assign({}, x); delete y.ok; return y; });
+    if (aEnvoyer.length) corps.journal = aEnvoyer;
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     const minuteur = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
     try {
@@ -471,8 +493,19 @@ header{position:relative;z-index:6}
   let decal = 0;                                        // temps passé en pause (le jeu ne le voit pas)
   const t = () => performance.now() - decal;
 
+  function viderTampon() {      // 08/12 journal : les réponses de l'étape (exercices autres que rythme et lire en avance)
+    const tp = S.tampon; S.tampon = null;
+    if (tp && tp.n.length) journaliser(tp);
+  }
   function noter(domNiv, domStat, k, ok, ms) {
     const id = S.etape ? S.etape.id : ETAPES[S.i].id;
+    if (id !== "rythme" && id !== "avance") {
+      if (!S.tampon || S.tampon.exo !== id) { viderTampon(); S.tampon = { exo: id, n: [] }; }
+      const tp = S.tampon;
+      if (domNiv) tp.niv = D.niv[domNiv];
+      if (S.src) tp.src = S.src;
+      if (tp.n.length < 200) tp.n.push(Object.assign({ k: typeof k === "string" && k ? k : "x", ok: ok ? 1 : 0 }, ok && ms > 0 ? { ms: Math.round(ms) } : {}));
+    }
     const sc = S.score[id] || (S.score[id] = { justes: 0, total: 0, ms: 0 });
     sc.total++; if (ok) { sc.justes++; sc.ms += ms || 0; }
     if (domStat && k) retenir(domStat, k, ok, ms);
@@ -530,6 +563,7 @@ header{position:relative;z-index:6}
   function finEtape() {
     if (S.libre) return finExo();
     if (S.ex && S.ex.arret) S.ex.arret();
+    viderTampon();
     if (S.i + 1 < ETAPES.length) entrer(S.i + 1); else finSeance();
   }
   function tic() {
@@ -590,6 +624,12 @@ header{position:relative;z-index:6}
     const c = ac; if (!c || c.state !== "running") return null;
     try { const ts = c.getOutputTimestamp && c.getOutputTimestamp(); if (ts && ts.performanceTime > 0 && ts.contextTime > 0) return ts.contextTime + (performance.now() - ts.performanceTime) / 1000; } catch (e) {}
     return c.currentTime - (c.outputLatency || c.baseLatency || 0);
+  }
+  // 2026-12-08 : dessin à chaque image de l'écran (la barre glisse sans à-coups, pile sur le tic) tant que l'exercice est là
+  function animer(X) {
+    if (X.anime) return; X.anime = true;
+    const f = () => { if (S.ex !== X || S.phase !== "jeu") { X.anime = false; return; } if (!S.pausee && X.image) X.image(t()); requestAnimationFrame(f); };
+    requestAnimationFrame(f);
   }
   // tolérance : large au début, plus serrée en montant (ms) ; « juste » au centre, « tôt / tard » jusqu'à la limite
   const TOL = (L) => ({ juste: Math.max(90, 130 - 8 * L), limite: Math.max(180, 240 - 10 * L) });
@@ -704,8 +744,12 @@ header{position:relative;z-index:6}
   // 3. Rythme (réécrit le 05/12) : 4 clics de décompte, puis 2 mesures avec le métronome qui sonne et qui se voit.
   // La figure à taper s'allume en bleu ; chaque tape est jugée tout de suite (juste / tôt / tard). La PREMIÈRE tape compte,
   // une tape à moins de 120 ms de la précédente est un rebond (ignorée). Une note du piano = une tape, jamais une faute de note.
+  // 2026-12-08 : au piano MIDI, la DURÉE compte aussi : une blanche se tient 2 temps, une noire 1 temps, et on lâche sur un silence.
+  // Lâchée trop tôt = « tenue trop courte » ; encore tenue nettement après = « tenue trop longue » / « silence pas respecté ».
+  // La barre bleue est calée sur l'horloge du son (ce qu'on entend) et passe sur chaque note au moment exact du tic.
+  const DUR_TXT = (d) => d === 0.5 ? "un demi-temps" : d === 1 ? "1 temps" : d === 1.5 ? "1 temps et demi" : d + " temps";
   EX.rythme = () => {
-    const X = { motif: [], attendus: [], trop: [], t0: 0, fin: 0, bilan: null, prochain: 0, sons: [], derniere: -1e9, muet: false };
+    const X = { motif: [], attendus: [], trop: [], t0: 0, fin: 0, bilan: null, prochain: 0, sons: [], derniere: -1e9, muet: false, tA1: null, attente: 0 };
     X.stop = () => { X.sons.forEach((o) => { try { o.stop(); } catch (e) {} }); X.sons = []; };
     X.tirer = () => {
       const L = D.niv.rythme, figs = figsDe(L), p = poidsDe("rythme"), motif = [];
@@ -731,18 +775,43 @@ header{position:relative;z-index:6}
       if (c && c.state === "running") {
         const sec = X.temps / 1000, tA = c.currentTime + 0.15;
         for (let b = 0; b < 12; b++) if (b < 4 || !X.muet) { const o = clic(tA + b * sec, b % 4 === 0); if (o) X.sons.push(o); }
-        X.t0 = versPerf(tA + 4 * sec) - decal;
-      } else X.t0 = t() + 300 + 4 * X.temps;
+        X.tA1 = tA + 4 * sec; X.t0 = versPerf(X.tA1) - decal;
+      } else { X.tA1 = null; X.t0 = t() + 300 + 4 * X.temps; }
       X.fin = X.t0 + 8 * X.temps;
       X.motif.forEach((m) => { m.etat = ""; });
       X.attendus = []; X.trop = []; X.bilan = null; X.derniere = -1e9;
       X.motif.forEach((x, j) => FIG[x.f].coups.forEach((c) => X.attendus.push({ j, t: X.t0 + (x.debut + c) * X.temps, b: x.debut + c, etat: "", d: 0 })));
+      // durée attendue de chaque note : jusqu'à l'attaque suivante, ou jusqu'au silence qui suit (soupir, demi-soupir)
+      const sil = [];
+      X.motif.forEach((x, j) => { if (x.f === "soupir") sil.push({ b: x.debut, fin: x.debut + 1, j }); else if (x.f === "demi") sil.push({ b: x.debut, fin: x.debut + 0.5, j }); });
+      const base = Math.max(0.3, 0.45 - 0.025 * L);          // tolérance de durée, en temps (plus serrée en montant)
+      X.attendus.forEach((a, i) => {
+        let finB = X.attendus[i + 1] ? X.attendus[i + 1].b : 8, repos = -1, durSil = 0;
+        for (const s of sil) if (s.b > a.b + 1e-6 && s.b < finB - 1e-6) { finB = s.b; repos = s.j; durSil = s.fin - s.b; }
+        a.finB = finB; a.repos = repos; a.dur = finB - a.b;
+        a.court = Math.min(0.5 * a.dur, base) * X.temps;
+        a.long = (repos >= 0 ? Math.min(base, 0.5 * durSil) : Math.max(base, 0.5)) * X.temps;
+      });
+      X.caler(0);
+      const der = X.attendus[X.attendus.length - 1];
+      X.attente = Math.max(X.tol.limite, der && der.finB >= 8 ? der.long + 40 : 0);
+    };
+    X.caler = (dt) => {                // décale tout le tour de dt ms (recalage sur l'horloge du son pendant le décompte)
+      X.t0 += dt; X.fin = X.t0 + 8 * X.temps;
+      for (const a of X.attendus) { a.t = X.t0 + a.b * X.temps; a.tFin = X.t0 + a.finB * X.temps; }
+    };
+    X.recaler = (n) => {               // le son dit quand on ENTEND le tic : la barre et le jugement suivent le son, jamais l'inverse
+      if (X.tA1 == null || X.bilan || n > X.t0 - X.temps * 0.5) return;
+      const e = audioEntendu(); if (e == null) return;
+      const d = t() + (X.tA1 - e) * 1000 - X.t0;
+      if (Math.abs(d) > 2 && Math.abs(d) < 250) X.caler(d * 0.5);
     };
     X.nouveau();
-    X.coup = (q, src) => {
+    X.coup = (q, src, cle) => {
       if (X.bilan) return;
       const d0 = DELAI[src] || 0, qq = q - d0;
       if (qq < X.t0 - X.tol.limite) return;               // pendant le décompte : rien ne compte
+      if (cle != null) X.lache(q, src, cle);              // même touche rejouée sans relâchement reçu : l'ancienne est finie
       if (qq - X.derniere < 120) return;                   // rebond
       X.derniere = qq;
       const tp = $("#tape"); tp.classList.add("coup"); setTimeout(() => tp.classList.remove("coup"), 90);
@@ -750,53 +819,95 @@ header{position:relative;z-index:6}
       for (const a of X.attendus) if (!a.etat && Math.abs(qq - a.t) < Math.abs(bd)) { bd = qq - a.t; best = a; }
       if (best && Math.abs(bd) <= X.tol.limite) {
         best.etat = Math.abs(bd) <= X.tol.juste ? "juste" : bd < 0 ? "tot" : "tard"; best.d = bd;
+        best.src = src; best.tq = qq;
+        if (src === "midi" && cle != null) { best.cle = cle; best.tenue = true; }   // la durée ne se juge qu'au piano (on sait quand il lâche)
         if (DELAI[src] !== undefined) { DELAI[src] = borne(Math.round((d0 * 0.9 + (q - best.t) * 0.1) * 10) / 10, -80, 80); garderDelai(); }
       } else if (qq <= X.fin + X.tol.limite) { X.trop.push((qq - X.t0) / X.temps); retour("Une tape en trop"); }
       X.dessiner(t());
     };
+    X.lache = (q, src, cle) => {       // la touche est relâchée : la note a-t-elle duré ce qu'il fallait ?
+      const a = X.attendus.find((x) => x.tenue && x.cle === cle); if (!a) return;
+      const qq = q - (DELAI[src] || 0);
+      a.tenue = false; a.rel = Math.max(qq, a.tq);
+      if (X.bilan || a.duree) return;
+      if (qq < a.tFin - a.court && qq - a.tq < a.dur * X.temps - a.court) {
+        a.duree = "courte"; retour("Tenue trop courte : tiens-la " + DUR_TXT(a.dur));
+      }
+      X.dessiner(t());
+    };
     X.juger = () => {
       let fautes = 0;
+      const fauteDe = (a) => a.duree === "courte" ? a.j : a.duree === "longue" ? (a.repos >= 0 ? a.repos : a.j) : -1;
       X.motif.forEach((x, j) => {
         const ses = X.attendus.filter((a) => a.j === j);
         const debut = x.debut, fin = x.debut + FIG[x.f].dur;
-        const ok = ses.every((a) => a.etat && a.etat !== "oubli") && !X.trop.some((b) => b >= debut - 0.25 && b < fin - 0.25);
+        const ok = ses.every((a) => a.etat && a.etat !== "oubli") && !X.trop.some((b) => b >= debut - 0.25 && b < fin - 0.25) &&
+          !X.attendus.some((a) => fauteDe(a) === j);
         x.etat = ok ? "ok" : "faux"; if (!ok) fautes++;
         noter("rythme", "rythme", x.f, ok, 0);
       });
       X.bilan = { fautes };
+      const nj = [], fin = t();
+      X.motif.forEach((x, j) => {
+        const ses = X.attendus.filter((a) => a.j === j), base = { k: x.f, b: x.debut, du: FIG[x.f].dur, ok: x.etat === "ok" ? 1 : 0 };
+        if (!ses.length) {        // un silence : respecté, ou une note tenue dessus
+          const tenu = X.attendus.find((a) => a.repos === j && a.duree === "longue");
+          nj.push(Object.assign(base, tenu ? { df: "longue" } : {}));
+          return;
+        }
+        for (const a of ses) {
+          const y = Object.assign({}, base, { b: a.b, du: a.dur, et: a.etat || "oubli" });
+          if (a.etat && a.etat !== "oubli" && typeof a.d === "number") y.e = Math.round(a.d);
+          if (a.cle != null && a.tq != null) y.te = Math.round(Math.max(0, ((a.tenue ? fin : a.rel) - a.tq) / X.temps) * 100) / 100;
+          if (a.duree) y.df = a.duree;
+          nj.push(y);
+        }
+      });
+      journaliser({ exo: "rythme", niv: D.niv.rythme, bpm: X.tempo, src: S.src || "", n: nj, trop: X.trop.length, fautes });
       if (fautes) retour(fautes + (fautes > 1 ? " figures à revoir, en rouge" : " figure à revoir, en rouge"));
       X.prochain = t() + 1600;
       X.dessiner(t());
     };
     X.tic = (n) => {
       if (!X.bilan) {
+        X.recaler(n);
         let oubli = 0;
-        for (const a of X.attendus) if (!a.etat && n > a.t + X.tol.limite) { a.etat = "oubli"; oubli++; }
+        for (const a of X.attendus) {
+          if (!a.etat && n > a.t + X.tol.limite) { a.etat = "oubli"; oubli++; }
+          if (a.tenue && !a.duree && n > a.tFin + a.long && n - a.tq > a.dur * X.temps + a.long) {
+            a.duree = "longue";
+            retour(a.repos >= 0 ? "Silence pas respecté : lâche la note sur le silence" : "Tenue trop longue : lâche-la après " + DUR_TXT(a.dur));
+          }
+        }
         if (oubli) retour("Note oubliée");
-        if (n > X.fin + X.tol.limite) X.juger();
+        if (n > X.fin + X.attente) X.juger();
       } else if (n >= X.prochain) { X.nouveau(); }
       const av = n < X.t0 ? Math.ceil((X.t0 - n) / X.temps) : 0;
       const c = $("#compte"), txt = !X.bilan && av > 0 && av <= 4 ? String(5 - av) : "";
       if (c.textContent !== txt) c.textContent = txt;
-      X.dessiner(n);
+      if (!X.anime) X.dessiner(n);
     };
+    X.image = (n) => X.dessiner(n);
     X.pause = (oui) => { if (oui) X.stop(); else { X.nouveau(true); peindre(); } };
     X.note = () => {};
     X.dessiner = (n) => {
-      const pos = !X.bilan && n >= X.t0 ? (n - X.t0) / X.temps : -1;
+      const pos = !X.bilan && n >= X.t0 - 0.35 * X.temps ? (n - X.t0) / X.temps : -1;
       const temps = n < X.t0 ? 5 - Math.ceil((X.t0 - n) / X.temps) : pos >= 0 && pos < 8 ? Math.floor(pos) % 4 + 1 : 0;
       const prochaine = X.bilan ? -1 : (X.attendus.find((a) => !a.etat) || { j: -1 }).j;
+      const tenues = X.attendus.filter((a) => a.cle != null).map((a) => ({ b: a.b, fin: a.finB, de: (a.tq - X.t0) / X.temps,
+        a: Math.min(8.6, ((a.tenue ? n : a.rel) - X.t0) / X.temps), duree: a.duree || "", repos: a.repos }));
       let m = '<div class="metro" aria-hidden="true">';
       for (let b = 1; b <= 4; b++) m += "<i" + (b === temps ? ' class="on' + (b === 1 ? " un" : "") + '"' : "") + ">" + b + "</i>";
-      $("#portee").innerHTML = m + "</div>" + rythme(X.motif, pos, { attendus: X.attendus, trop: X.trop, prochaine, temps: pos >= 0 ? Math.floor(pos) : -1 });
+      $("#portee").innerHTML = m + "</div>" + rythme(X.motif, pos, { attendus: X.attendus, trop: X.trop, prochaine, temps: pos >= 0 ? Math.floor(pos) : -1, tenues });
       $("#tape").classList.toggle("bat", temps > 0 && (n < X.t0 ? (X.t0 - n) % X.temps : (n - X.t0) % X.temps) < 110);
       $("#info2").textContent = n < X.t0 && !X.bilan ? "on compte 4 temps" : "";
     };
     X.peindre = () => {
       pad("tape");
       aide(X.muet ? "Le métronome se tait pendant les mesures pour que le micro t'entende : suis les ronds." :
-        MI.etat === "on" ? "Joue une note du piano (ou tape ici) sur chaque note en bleu." : "Tape ici sur chaque note en bleu, avec les clics.");
+        MI.etat === "on" ? "Joue une note du piano sur chaque note en bleu, et tiens-la toute sa durée." : "Tape ici sur chaque note en bleu, avec les clics.");
       $("#ou").textContent = X.tempo + " à la noire · niveau " + D.niv.rythme;
+      animer(X);
       X.dessiner(t());
     };
     X.arret = () => { X.stop(); $("#compte").textContent = ""; };
@@ -850,38 +961,102 @@ header{position:relative;z-index:6}
   };
 
   // 4. Lire en avance : une ligne qui défile au tempo ; la note sous le curseur peut être cachée ; jamais d'arrêt
+  // 2026-12-08 : un métronome (décompte, puis un tic par note) : la flèche avance pile sur le tic, on joue au son, pas à l'œil.
+  // On peut jouer une note d'avance au plus ; une note jouée juste après le tic suivant (petite grâce) compte encore.
+  // Les notes se cachent selon le NIVEAU de cet exercice : 1 note dès le niveau 4, 2 notes dès le niveau 7.
   EX.avance = () => {
-    const X = { ligne: [], cur: 0, prochain: 0, nl: 0 };
-    X.nouvelle = () => {
-      const pool = piscine(D.niv.notes), cles = ["sol", "fa"].filter((c) => pool.some((k) => clePart(k) === c));
-      X.cle = cles[X.nl++ % cles.length]; X.ligne = ligneDeNotes(X.cle, 10, pool, poidsDe("notes"));
-      X.cur = 0; X.ms = MS_AVANCE[D.niv.avance - 1]; X.cache = D.niv.avance >= 7 ? 2 : D.niv.avance >= 4 ? 1 : 0;
-      X.depuis = t() + 1200; X.prochain = X.depuis + X.ms;
+    const X = { ligne: [], cur: 0, nl: 0, sons: [], base: 0, prog: 0, t0: 0, ms: 0, tA0: null, muet: false, nCompte: 4 };
+    X.stop = () => { X.sons.forEach((o) => { try { o.stop(); } catch (e) {} }); X.sons = []; };
+    X.T = (k) => X.t0 + k * X.ms;                          // heure (page) du tic k ; tic 0 = première note après le décompte
+    X.grace = () => Math.min(220, X.ms * 0.15);
+    X.demarrer = () => {                                   // décompte, puis tics réguliers (programmés au fil de l'eau)
+      X.stop();
+      X.ms = MS_AVANCE[D.niv.avance - 1]; X.nCompte = X.ms >= 2200 ? 2 : 4;
+      X.muet = M.etat === "on" && MI.etat !== "on";        // le micro écoute : le métronome ne sonne que pendant le décompte
+      const c = audio();
+      if (c && c.state === "running") { X.tA0 = c.currentTime + 0.15 + X.nCompte * X.ms / 1000; X.t0 = versPerf(X.tA0) - decal; }
+      else { X.tA0 = null; X.t0 = t() + 300 + X.nCompte * X.ms; }
+      X.prog = -X.nCompte; X.base = 0;
+      X.programmer();
     };
-    X.nouvelle();
+    X.programmer = () => {
+      const c = ac; if (X.tA0 == null || !c || c.state !== "running" || S.pausee) return;
+      const sec = X.ms / 1000;
+      while (X.tA0 + X.prog * sec < c.currentTime + 0.35) {
+        const tA = X.tA0 + X.prog * sec;
+        if (tA > c.currentTime - 0.01 && (X.prog < 0 || !X.muet)) { const o = clic(tA, X.prog === -X.nCompte || X.prog === X.base); if (o) X.sons.push(o); }
+        X.prog++;
+      }
+      if (X.sons.length > 40) X.sons = X.sons.slice(-20);
+    };
+    X.recaler = (n) => {                                   // pendant le décompte : on suit l'horloge du son
+      if (X.tA0 == null || n > X.t0 - X.ms * 0.5) return;
+      const e = audioEntendu(); if (e == null) return;
+      const d = t() + (X.tA0 - e) * 1000 - X.t0;
+      if (Math.abs(d) > 2 && Math.abs(d) < 250) { X.t0 += d * 0.5; X.depuis = X.T(X.base); }
+    };
+    X.journal = () => {        // 08/12 : la ligne jouée, note par note (écart au tic, nom joué si faux)
+      if (!X.ligne.length || X.ligne.journalisee) return;
+      const n = X.ligne.filter((x) => x.etat).map((x) => Object.assign({ k: x.k, ok: x.etat === "ok" ? 1 : 0 },
+        typeof x.e === "number" ? { e: Math.round(x.e) } : { et: "passe" }, x.j ? { j: x.j } : {}, x.c ? { c: 1 } : {}));
+      X.ligne.journalisee = true;
+      if (n.length) journaliser({ exo: "avance", niv: D.niv.avance, bpm: Math.round(60000 / X.ms), ms: X.ms, cache: X.cache, src: S.src || "", n });
+    };
+    X.nouvelle = (repartir) => {
+      X.journal();
+      const pool = piscine(D.niv.notes), cles = ["sol", "fa"].filter((c) => pool.some((k) => clePart(k) === c));
+      const avant = X.ligne.length;
+      X.cle = cles[X.nl++ % cles.length]; X.ligne = ligneDeNotes(X.cle, 10, pool, poidsDe("notes"));
+      X.cur = 0; X.cache = D.niv.avance >= 7 ? 2 : D.niv.avance >= 4 ? 1 : 0;
+      if (repartir || MS_AVANCE[D.niv.avance - 1] !== X.ms) X.demarrer();   // nouveau tempo : nouveau décompte
+      else X.base += avant + (X.ms >= 2200 ? 1 : 2);        // sinon le métronome continue : un ou deux tics pour lire la ligne
+      X.depuis = X.T(X.base);
+    };
+    X.nouvelle(true);
+    X.vu = (n) => n < X.depuis ? 0 : Math.min(X.ligne.length - 1, Math.floor((n - X.depuis) / X.ms));   // la note sous la flèche
     X.passer = () => {
       const x = X.ligne[X.cur];
       if (x && !x.etat) { x.etat = "faux"; noter("avance", "notes", x.k, false, X.ms); retour("Trop tard pour " + note(notePart(x.k)).nom + " : on continue"); }
-      X.cur++; X.prochain = t() + X.ms;
+      X.cur++;
       if (X.cur >= X.ligne.length) X.nouvelle();
       peindre();
     };
-    X.tic = (n) => { if (n >= X.prochain) X.passer(); };
+    X.tic = (n) => {
+      X.recaler(n); X.programmer();
+      if (n >= X.T(X.base + X.cur + 1) + X.grace()) X.passer();
+      const av = n < X.t0 ? Math.ceil((X.t0 - n) / X.ms) : 0;
+      const c = $("#compte"), txt = av > 0 && av <= X.nCompte ? String(X.nCompte + 1 - av) : "";
+      if (c.textContent !== txt) c.textContent = txt;
+      if (!X.anime) X.image(n);
+    };
+    X.image = (n) => { const v = Math.max(X.cur, X.vu(n)), c = n >= X.depuis; if (v !== X.vuPeint || c !== X.cachePeint) peindre(); };
     X.note = (nom) => {
-      if (t() < X.depuis) return;
-      let j = X.cur; if (X.ligne[j] && X.ligne[j].etat) j++;            // déjà répondu : c'est pour la suivante (lu en avance)
+      const n = t();
+      if (n < X.depuis - X.ms) return;                     // pendant le décompte : rien (sauf la 1re note, un tic d'avance)
+      let j = X.cur;
+      const nomDe = (i) => note(notePart(X.ligne[i].k)).nom;
+      if (X.ligne[j] && X.ligne[j].etat) j++;               // déjà répondu : c'est pour la suivante (lue en avance)
+      else if (X.vu(n) > j && X.ligne[j + 1] && !X.ligne[j + 1].etat && nom !== nomDe(j) && nom === nomDe(j + 1)) {
+        const y = X.ligne[j]; y.etat = "faux"; noter("avance", "notes", y.k, false, X.ms); j++;   // il a sauté la note d'avant
+      }
       const x = X.ligne[j]; if (!x || x.etat) return;
-      const bon = note(notePart(x.k)).nom, ok = nom === bon;
-      x.etat = ok ? "ok" : "faux"; noter("avance", "notes", x.k, ok, Math.max(0, t() - (X.prochain - X.ms)));
+      const bon = nomDe(j), ok = nom === bon;
+      x.etat = ok ? "ok" : "faux"; x.e = n - X.T(X.base + j); if (!ok) x.j = nom;
+      x.c = !!(X.cache && n >= X.depuis && j >= X.vu(n) && j < X.vu(n) + X.cache);   // jouée alors qu'elle était cachée (lue en avance)
+      noter("avance", "notes", x.k, ok, Math.max(0, n - X.T(X.base + j)));
       if (!ok) retour(nom + " : c'était " + bon);
-      if (j === X.cur && ok && X.prochain - t() > X.ms * 0.5) X.prochain = t() + Math.min(X.ms * 0.5, X.prochain - t());   // en avance : le curseur suit
       peindre();
     };
+    X.pause = (oui) => { if (oui) X.stop(); else { X.nouvelle(true); peindre(); } };
+    X.arret = () => { X.stop(); $("#compte").textContent = ""; X.journal(); };
     X.peindre = () => {
-      pad("notes"); aide(X.cache ? "La note sous la flèche se cache : lis-la avant qu'elle arrive." : "La flèche avance toute seule : joue la note sous la flèche, sans t'arrêter.");
-      $("#portee").innerHTML = lignes(X.cle, X.ligne.map((x, i) => ({ k: x.k, cache: X.cache && !x.etat && i >= X.cur && i < X.cur + X.cache && t() >= X.depuis,
-        couleur: x.etat === "faux" ? "#d23b3b" : x.etat === "ok" ? "#a19a8a" : "#1d1b17", halo: x.etat === "faux" })), { s: 15, pas: 52, marque: X.cur });
-      $("#ou").textContent = "clé de " + X.cle + " · " + (X.ms / 1000).toFixed(1).replace(".", ",") + " s par note"; $("#info2").textContent = "niveau " + D.niv.avance;
+      const n = t(), v = Math.max(X.cur, X.vu(n)), cach = n >= X.depuis;
+      X.vuPeint = v; X.cachePeint = cach;
+      pad("notes"); aide(X.cache ? "La note sous la flèche se cache : lis-la avant qu'elle arrive. Joue sur le tic." : "Joue la note sous la flèche sur chaque tic, sans t'arrêter (une note d'avance, au plus).");
+      $("#portee").innerHTML = lignes(X.cle, X.ligne.map((x, i) => ({ k: x.k, cache: X.cache && !x.etat && i >= v && i < v + X.cache && cach,
+        couleur: x.etat === "faux" ? "#d23b3b" : x.etat === "ok" ? "#a19a8a" : "#1d1b17", halo: x.etat === "faux" })), { s: 15, pas: 52, marque: v });
+      $("#ou").textContent = "clé de " + X.cle + " · " + Math.round(60000 / X.ms) + " à la minute (" + (X.ms / 1000).toFixed(1).replace(".", ",") + " s par note)"; $("#info2").textContent = "niveau " + D.niv.avance;
+      animer(X);
     };
     return X;
   };
@@ -1032,6 +1207,7 @@ header{position:relative;z-index:6}
   }
   function finExo() {
     if (S.ex && S.ex.arret) S.ex.arret();
+    viderTampon();
     const e = S.etape, sc = S.score[e.id] || { justes: 0, total: 0, ms: 0 };
     S.phase = "bilan"; S.ex = null;
     const montees = Object.keys(D.niv).filter((k) => D.niv[k] > S.nivDebut[k]);
@@ -1177,7 +1353,7 @@ header{position:relative;z-index:6}
   }
   function rythme(motif, pos, o) {   // une ligne de rythme (8 temps), curseur bleu au temps « pos » ; o : jugement en direct
     o = o || {};
-    const s = 14, x0 = s * 1.4, u = s * 4.2, W = x0 + 8 * u + s, yl = s * 5, H = s * 8.4;
+    const s = 14, x0 = s * 1.4, u = s * 4.2, W = x0 + 8 * u + s, yl = s * 5, H = s * 10.1, xb = (b) => x0 + b * u + u * 0.35;
     let h = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="rythme">';
     h += '<line x1="' + s * 0.4 + '" x2="' + (W - s * 0.4) + '" y1="' + yl + '" y2="' + yl + '" stroke="#4a463e" stroke-width="1.4"/>';
     h += '<text x="' + s * 0.5 + '" y="' + (yl - s * 0.15) + '" font-size="' + s * 1.3 + '" font-weight="700" fill="#1d1b17">4</text><text x="' + s * 0.5 + '" y="' + (yl + s * 1.15) + '" font-size="' + s * 1.3 + '" font-weight="700" fill="#1d1b17">4</text>';
@@ -1209,8 +1385,21 @@ header{position:relative;z-index:6}
       const x = x0 + b * u + u * 0.35, y = yl + s * 1.45, r = s * 0.4;
       h += '<path d="M' + (x - r) + " " + (y - r) + "l" + 2 * r + " " + 2 * r + "M" + (x + r) + " " + (y - r) + "l" + (-2 * r) + " " + 2 * r + '" stroke="#d23b3b" stroke-width="' + s * 0.2 + '" stroke-linecap="round"/>';
     }
-    if (pos >= 0 && pos <= 8) { const x = x0 + pos * u; h += '<line x1="' + x + '" x2="' + x + '" y1="' + (yl - s * 4) + '" y2="' + (yl + s * 2.6) + '" stroke="#1c6fd6" stroke-width="3" stroke-linecap="round"/>'; }
-    for (let b = 0; b < 8; b++) { const ici = b === o.temps; h += '<text x="' + (x0 + b * u + u * 0.35) + '" y="' + (yl + s * 3.1) + '" text-anchor="middle" font-size="' + s * (ici ? 1.25 : 0.95) + '" font-weight="' + (ici ? 800 : 400) + '" fill="' + (ici ? "#1c6fd6" : "#8d8676") + '">' + (b % 4 + 1) + "</text>"; }
+    for (const d of o.tenues || []) {              // 2026-12-08 : la durée tenue au piano (gris = ce qu'il faut tenir, vert / rouge = ce qui a été tenu)
+      const y = yl + s * 2.25, hh = s * 0.34, xa = xb(d.b), xf = xb(d.fin) - s * 0.35, col = d.duree ? "#d23b3b" : "#1f9d55";
+      h += '<rect x="' + xa + '" y="' + y + '" width="' + Math.max(2, xf - xa) + '" height="' + hh + '" rx="' + hh / 2 + '" fill="#d8d1c2"/>';
+      const x1 = xb(Math.max(-0.3, d.de)), x2 = Math.min(xb(d.a), x0 + 8 * u + s * 0.6);
+      if (x2 > x1) h += '<rect class="tenu" x="' + x1 + '" y="' + (y - s * 0.06) + '" width="' + (x2 - x1) + '" height="' + (hh + s * 0.12) + '" rx="' + hh / 2 + '" fill="' + col + '" fill-opacity=".85"/>';
+      if (d.duree) {
+        const long = d.fin - d.b >= 1.5, txt = d.duree === "courte" ? (long ? "tenue trop courte" : "trop courte") : d.repos >= 0 ? (long ? "silence pas respecté" : "silence !") : (long ? "tenue trop longue" : "trop longue");
+        h += '<text class="duree" x="' + (d.duree === "courte" ? (xa + xf) / 2 : xf) + '" y="' + (yl + s * 3.35) + '" text-anchor="middle" font-size="' + s * 0.82 + '" font-weight="700" fill="#d23b3b">' + txt + "</text>";
+      }
+    }
+    if (pos >= -0.35 && pos <= 8) {                // la barre passe sur la tête de chaque note pile au moment du tic (même repère que les notes)
+      const x = Math.min(xb(pos), x0 + 8 * u - s * 0.3);
+      h += '<line class="curseur" x1="' + x + '" x2="' + x + '" y1="' + (yl - s * 4) + '" y2="' + (yl + s * 2.9) + '" stroke="#1c6fd6" stroke-width="3" stroke-linecap="round"/>';
+    }
+    for (let b = 0; b < 8; b++) { const ici = b === o.temps; h += '<text x="' + (x0 + b * u + u * 0.35) + '" y="' + (yl + s * 4.6) + '" text-anchor="middle" font-size="' + s * (ici ? 1.25 : 0.95) + '" font-weight="' + (ici ? 800 : 400) + '" fill="' + (ici ? "#1c6fd6" : "#8d8676") + '">' + (b % 4 + 1) + "</text>"; }
     return h + "</svg>";
   }
 
@@ -1328,15 +1517,20 @@ header{position:relative;z-index:6}
   // Pédale de sustain (CC 64), aftertouch, molettes : jamais une réponse. Rebond du clavier (< 70 ms) ignoré.
   function midi(e) {
     const d = e && e.data; if (!d || d.length < 3) return;
-    const type = d[0] & 0xf0, n = d[1], q = performance.now();
-    if (type === 0x80 || (type === 0x90 && !d[2])) { MI.tenues.delete(n); return; }
+    const type = d[0] & 0xf0, n = d[1], ici = performance.now();
+    const q = e.timeStamp > 0 && Math.abs(e.timeStamp - ici) < 1000 ? e.timeStamp : ici;   // 2026-12-08 : l'heure de la touche elle-même
+    if (type === 0x80 || (type === 0x90 && !d[2])) {       // relâchée : la durée tenue compte (rythme : blanche = 2 temps…)
+      MI.tenues.delete(n);
+      if (S.phase === "jeu" && !S.pausee && S.ex && S.ex.lache) S.ex.lache(q - decal, "midi", n);
+      return;
+    }
     if (type !== 0x90) return;
     const tenue = MI.tenues.get(n);
     if (tenue !== undefined && q - tenue < 1500) return;              // déjà enfoncée : pas de deuxième réponse
     if (q - (MI.derniere.has(n) ? MI.derniere.get(n) : -1e9) < 70) return;   // rebond
     MI.tenues.set(n, q); MI.derniere.set(n, q);
     if (S.phase === "accueil") { commencerSeance(); return; }   // une note au clavier MIDI = « C'est parti » (elle ne compte pas)
-    coup(t(), "midi");
+    coup(q - decal, "midi", n);
     const j = DEMI.indexOf(n % 12); if (j >= 0) repondre(NOMS[j], "midi");
   }
   // ---------- noms de notes dits à la voix (coupé par défaut) ----------
@@ -1378,9 +1572,9 @@ header{position:relative;z-index:6}
     if (S.ex.id === "rythme") return false;                 // une note jouée en rythme = une tape, jamais une faute de note
     if (S.ex.sansPiano && (source === "midi" || source === "micro")) return false;   // exercice sans piano : le piano ne compte jamais
     const n = performance.now(); if (source === "bouton" && n - (S.dernierBouton || 0) < 120) return false; S.dernierBouton = n;
-    S.ex.note(nom, source); return true;
+    S.src = source; S.ex.note(nom, source); return true;
   }
-  function coup(q, source) { if (S.phase === "jeu" && !S.pausee && S.ex && S.ex.coup) S.ex.coup(q, source); }
+  function coup(q, source, cle) { if (S.phase === "jeu" && !S.pausee && S.ex && S.ex.coup) { S.src = source; S.ex.coup(q, source, cle); } }
   $("#touches").innerHTML = NOMS.map((n) => '<button type="button" data-nom="' + n + '">' + n + "</button>").join("");
   $("#touches").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b) { e.preventDefault(); repondre(b.dataset.nom, "bouton"); } });
   $("#ecarts").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b && S.phase === "jeu" && !S.pausee && S.ex && S.ex.ecart) { e.preventDefault(); S.ex.ecart(+b.dataset.n); } });
@@ -1390,7 +1584,7 @@ header{position:relative;z-index:6}
   $("#pause").addEventListener("click", () => mettrePause(true, true));
   $("#r-pause").addEventListener("click", (e) => { e.currentTarget.blur(); mettrePause(!S.pausee, true); });
   $("#reprendre").addEventListener("click", () => mettrePause(false));
-  $("#arreter").addEventListener("click", () => { if (S.ex && S.ex.arret) S.ex.arret(); S.ex = null; mettrePause(false); accueil(); });
+  $("#arreter").addEventListener("click", () => { if (S.ex && S.ex.arret) S.ex.arret(); viderTampon(); S.ex = null; mettrePause(false); accueil(); });
   for (const k of Object.keys(R)) $("#r-" + k).addEventListener("click", (e) => { basculer(k); e.currentTarget.blur(); });
   // le son du navigateur ne démarre qu'après un premier geste : le premier toucher ou la première touche le réveille
   const reveiller = () => { if (M.ctx && M.ctx.state === "suspended") M.ctx.resume().then(() => aide("")).catch(() => null); };
@@ -1489,7 +1683,7 @@ header{position:relative;z-index:6}
     if (X.ligne) return note(notePart(X.ligne[X.cur].k)).nom;
     return null;
   }
-  window.LV = { etat: () => ({ S, D, M, MI }), repondre, coup: (q) => coup(q == null ? t() : q, "banc"), t, bonne, ecart: (n) => S.ex && S.ex.ecart && S.ex.ecart(n), commencer: commencerSeance, pause: mettrePause, piscine, midi: (data) => midi({ data }), synchro, fusionRecue, basculer, ETAPES, exo: lancerExo, delai: () => DELAI, sauter: () => { if (S.phase === "jeu") S.fin = t(); else if (S.phase === "entre") S.entre = t(); }, rythme, accueil };
+  window.LV = { etat: () => ({ S, D, M, MI }), repondre, coup: (q) => coup(q == null ? t() : q, "banc"), t, bonne, ecart: (n) => S.ex && S.ex.ecart && S.ex.ecart(n), commencer: commencerSeance, pause: mettrePause, piscine, midi: (data, q) => midi({ data, timeStamp: q == null ? undefined : q + decal }), entendu: audioEntendu, synchro, fusionRecue, basculer, ETAPES, exo: lancerExo, delai: () => DELAI, sauter: () => { if (S.phase === "jeu") S.fin = t(); else if (S.phase === "entre") S.entre = t(); }, rythme, accueil };
   if (TEST) setInterval(rapport, 200);
 
   // (avant le 05/12 : démarrage tout seul ; ?accueil force toujours l'écran d'accueil)
