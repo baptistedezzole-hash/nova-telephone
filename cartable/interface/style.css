@@ -307,6 +307,7 @@ body.corb-haut #corbeille { z-index: 60; }
 #classeur .vig.tenu .im { box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4), 0 22px 40px rgba(0, 0, 0, 0.6); }
 #classeur .vig .paquet { position: absolute; right: 4px; top: calc(var(--th) - 24px); padding: 1px 8px; border-radius: 10px; font-size: 12px; line-height: 18px; color: #2a1808; background: #f0b65a; pointer-events: none; }
 #classeur .vig b { display: block; height: 26px; line-height: 28px; text-align: center; font-weight: 500; font-size: 12.5px; color: #cdbb9c; }
+#classeur .vig .date { position: absolute; left: 2px; top: var(--th); height: 26px; line-height: 28px; font-style: normal; font-size: 10.5px; color: #cdbb9c; opacity: 0.55; white-space: nowrap; pointer-events: none; }
 #classeur .cale { width: 1px; }
 #classeur .sortie { position: absolute; left: 50%; bottom: calc(14px + var(--bas)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 12px 24px; white-space: nowrap;
   border-radius: 30px; border: 1.5px dashed rgba(255, 230, 200, 0.4); color: #d9c8a9; background: rgba(50, 32, 18, 0.9); transition: transform 0.16s, background 0.15s, color 0.15s; }

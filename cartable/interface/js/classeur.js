@@ -1046,10 +1046,18 @@
   };
   function construire() {
     grille.textContent = "";
-    vigs = pages().map((pg) => { const e = U.el("div", "vig", grille); fond(U.el("div", "im", e), pg); const g = { el: e, pg, num: U.el("b", "", e), tenu: false }; const np = docOuv ? 1 : RP.bloc(k, pg).length; if (np > 1) U.el("span", "paquet", e).textContent = np + " p.";
+    vigs = pages().map((pg) => { const e = U.el("div", "vig", grille); fond(U.el("div", "im", e), pg); const g = { el: e, pg, num: U.el("b", "", e), tenu: false }; dateVig(e, pg); const np = docOuv ? 1 : RP.bloc(k, pg).length; if (np > 1) U.el("span", "paquet", e).textContent = np + " p.";
       e.__g = g; return g; });
     geo = { cale: U.el("div", "cale", grille) };
     disposer();
+  }
+  // 08/12 : la date de création de chaque feuille, discrète sous la vignette (champ « cree » déjà synchronisé, rien de nouveau)
+  function dateVig(e, pg) {
+    const t = Number(pg && pg.cree); if (!t || !isFinite(t)) return;
+    const d = new Date(t), mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    const el = U.el("i", "date", e); el.textContent = d.getDate() + " " + mois[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : "");
+    const hh = String(d.getHours()).padStart(2, "0"), mm = String(d.getMinutes()).padStart(2, "0");
+    el.title = "Créée le " + d.getDate() + " " + mois[d.getMonth()] + " " + d.getFullYear() + " à " + hh + "h" + mm;
   }
   function disposer() {
     const W = grille.clientWidth || innerWidth, petit = W < 560;
