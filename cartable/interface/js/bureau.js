@@ -66,7 +66,10 @@
     const n = v.o.pages.length;
     marquer(v);
     v.nom.textContent = v.o.nom;
-    if (v.o.coffret) { const m = B.livresDe(v.o).length; v.compte.textContent = m === 0 ? "vide" : m + (m > 1 ? " livres" : " livre"); }
+    if (v.o.coffret) {                                                    // 08/12 un coffret peut aussi garder des classeurs ordinaires
+      const l = B.livresDe(v.o), a = l.filter((x) => x.livre).length, b = l.length - a;
+      v.compte.textContent = l.length === 0 ? "vide" : [a ? a + (a > 1 ? " livres" : " livre") : "", b ? b + (b > 1 ? " classeurs" : " classeur") : ""].filter(Boolean).join(" · ");
+    }
     else v.compte.textContent = n === 0 ? "vide" : n + (n > 1 ? " pages" : " page");
     v.corps.style.setProperty("--ep", U.borne(2 + n * 0.5, 2, 9) + "px");
     const c = v.o.couv || "";                                             // couverture choisie (image), sinon le cuir d'origine

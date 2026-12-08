@@ -1094,6 +1094,12 @@
                      : trouverOuErreur(cmd.quoi);
           if (!quoi) throw new Error("rien à ranger");
           const dans = trouverOuErreur(cmd.dans);
+          if (dans.ext_coffret === true && ["classeur", "cahier"].includes(quoi.type)) {   // 08/12 un classeur ordinaire rejoint un coffret (à côté des livres) : ses pages ne bougent pas
+            if (quoi.ext_coffret === true) throw new Error("« " + (quoi.titre || "Ce coffret") + " » est un coffret : on ne range pas un coffret dans un coffret");
+            if (quoi.place && quoi.place.p !== BUREAU) throw new Error("« " + (quoi.titre || "Ce classeur") + " » n'est pas sur le bureau");
+            if (quoi.ext_coffret !== dans.id) c.modifier(quoi.id, { ext_coffret: dans.id });
+            r.id = quoi.id; r.dans = dans.id; r.dit = "« " + (quoi.titre || "Le classeur") + " » est dans le coffret « " + (dans.titre || "coffret") + " »."; break;
+          }
           pasUnLivre(dans, "on n'y range rien");
           c.ranger(quoi.id, dans.id);
           r.id = quoi.id; r.dit = "Rangé dans « " + (dans.titre || dans.type) + " »."; break;
@@ -1107,7 +1113,12 @@
           break;
         }
         case "sortir": {                                      // « enlève la page X du classeur » : elle se pose sur le bureau, rien n'est jeté
-          const o = trouverPage(cmd.quoi) || trouverOuErreur(cmd.quoi, "feuille"), k = rangee(o);
+          const enCoffret = ["classeur", "cahier"].map((t) => c.trouver(cmd.quoi, { type: t })).find((x) => x && typeof x.ext_coffret === "string" && plat(x.titre) === plat(cmd.quoi));
+          if (enCoffret) {                                    // 08/12 un classeur (ou un livre) sort de son coffret : il revient sur le bureau, à sa place
+            c.modifier(enCoffret.id, { ext_coffret: null });
+            r.id = enCoffret.id; r.dit = "« " + (enCoffret.titre || "Le classeur") + " » est sorti de son coffret."; break;
+          }
+          const o =trouverPage(cmd.quoi) || trouverOuErreur(cmd.quoi, "feuille"), k = rangee(o);
           r.id = o.id;
           if (!k) { r.dit = "« " + (o.titre || "Cette page") + " » est déjà sur le bureau."; break; }
           c.sortir(o.id, placeLibre());
