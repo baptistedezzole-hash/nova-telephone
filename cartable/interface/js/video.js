@@ -10,6 +10,9 @@
 // les pages tournent seules ; toucher une mesure (doigt, stylet, souris) fait sauter la vidéo, et la vidéo qu'on déplace déplace le curseur.
 // Commentaires (comme l'atelier du téléphone) : texte ou 🎤 ; le timecode est celui du moment où il a COMMENCÉ à écrire ou à dicter.
 // Ils partent à Nova par le noyau (commenterVideo) ; hors ligne, ils restent ici « en attente » et repartent tout seuls au retour.
+// 09/12 vidéo HD : la page garde sa petite copie (20 Mo au plus, hors ligne) ; si page.video.hd existe et que l'original répond
+// (PC : sur place ; Surface : relayé par Nova ; téléphone : jeton signé), il est lu EN FLUX, rien n'est stocké. Bascule au même
+// moment (lecture ou pause gardée) ; HD absente, réseau coupé ou flux bloqué : retour silencieux à la petite copie.
 "use strict";
 (function (C) {
   const U = C.U, F = C.feuille, P = C.pont;
@@ -32,6 +35,7 @@
   // ------------------------------------------------------------ construit une fois
   let el = null, video = null, audio = null, page = null, idN = null, mode = "video", urls = {}, chargee = "", pPage = 0, pLibre = false;
   let mCour = -2, mSys = "", rafId = 0;
+  let source = "", hdEssais = {}, hdNon = {}, hdGarde = 0, ouverture = 0;            // source = "hd" | "locale" (ce que lit la vidéo)
   let t0 = null, enregistreur = null, micDemande = false, dicteT0 = 0, desabonner = null, sensTourne = 0;
   const $ = (s) => el.querySelector(s);
   function construire() {
@@ -66,6 +70,12 @@
     video.addEventListener("seeked", () => { caler(true); suivrePartition(true); });
     video.addEventListener("ended", () => { audio.pause(); majLecteur(); });
     video.addEventListener("timeupdate", () => { caler(false); suivrePartition(); });
+    video.addEventListener("error", () => { if (source === "hd") replier(); });
+    video.addEventListener("waiting", () => {                          // flux HD bloqué plus de 8 s : la petite copie reprend
+      if (source !== "hd" || hdGarde) return;
+      hdGarde = setTimeout(() => { hdGarde = 0; if (source === "hd" && page && video.readyState < 3) replier(); }, 8000);
+    });
+    for (const ev of ["playing", "canplay", "seeked"]) video.addEventListener(ev, () => { if (hdGarde) { clearTimeout(hdGarde); hdGarde = 0; } });
     const piste = $(".piste");
     const viser = (e) => { const r = piste.getBoundingClientRect(), d = duree(); if (d) video.currentTime = U.borne((e.clientX - r.left) / r.width, 0, 1) * d; majLecteur(); };
     piste.addEventListener("pointerdown", (e) => { piste.setPointerCapture(e.pointerId); viser(e); piste.onpointermove = viser; });
@@ -140,17 +150,72 @@
     }
     return "";
   }
+  // ------------------------------------------------------------ 09/12 la HD en flux (jamais gardée sur l'appareil)
+  const SHA = /^[0-9a-f]{64}$/;
+  async function urlHd(v) {
+    const h = v && v.hd; if (!h || !SHA.test(h.sha || "")) return "";
+    // Electron : le noyau la sert ou la relaie ; « o » change à chaque ouverture, sinon Chromium relit ce qu'il garde en mémoire et ne voit jamais la coupure
+    if (location.protocol === "app:") return location.origin + "/hd/" + h.sha + "?o=" + ouverture;
+    const hote = window.cartableHote;                                                   // téléphone : adresse à jeton signé
+    if (hote && typeof hote.videoHd === "function") { try { return String((await hote.videoHd(h.sha)) || ""); } catch (e) { return ""; } }
+    return "";
+  }
+  function essaiHd(pour) {                                             // une vidéo cachée vérifie que la HD répond (5 s au plus)
+    const v = pour.video, cle = v.sha + ":" + (v.maj || 0);
+    if (hdNon[cle] || !v.hd) return Promise.resolve("");
+    return hdEssais[cle] || (hdEssais[cle] = (async () => {
+      const u = await urlHd(v); if (!u || page !== pour) return "";
+      return new Promise((ok) => {
+        const t = document.createElement("video"); t.muted = true; t.preload = "metadata";
+        let fini = false;
+        const fin = (r) => { if (fini) return; fini = true; clearTimeout(m); t.removeAttribute("src"); try { t.load(); } catch (e) {} ok(page === pour ? r : ""); };
+        const m = setTimeout(() => fin(""), 5000);
+        t.addEventListener("loadedmetadata", () => fin(t.videoWidth > 0 ? u : ""), { once: true });
+        t.addEventListener("error", () => fin(""), { once: true });
+        t.src = u;
+      });
+    })());
+  }
+  // change la source sans perdre le moment ni l'état lecture/pause (la musique séparée se recale toute seule au « play »)
+  function passerA(u, quelle) {
+    const t = video.currentTime || 0, joue = !video.paused;
+    if (hdGarde) { clearTimeout(hdGarde); hdGarde = 0; }
+    source = quelle; video.src = u;
+    if (t > 0 || joue) video.addEventListener("loadedmetadata", () => {
+      try { if (t > 0) video.currentTime = Math.min(t, Math.max(0, (video.duration || t) - 0.05)); } catch (e) {}
+      if (joue) video.play().catch(() => {});
+    }, { once: true });
+  }
+  async function replier() {                                           // la HD ne répond plus : la petite copie, sans rien dire
+    const pour = page; if (!pour || source !== "hd") return;
+    hdNon[pour.video.sha + ":" + (pour.video.maj || 0)] = true;
+    const u = await blobUrl(pour.video.sha, pour.video.mime || "video/mp4");
+    if (page === pour && source === "hd" && u) passerA(u, "locale");
+  }
   async function chargerVideo() {
     const pour = page; if (!pour) return false;
-    const v = pour.video;
-    if (chargee === v.sha + ":" + (v.maj || 0)) return true;
+    const v = pour.video, cle = v.sha + ":" + (v.maj || 0);
+    if (chargee === cle) return true;
     el.classList.add("charge");
     try {
-      const u = await blobUrl(v.sha, v.mime || "video/mp4");
+      const hdP = essaiHd(pour);
+      // pas encore de petite copie ici (synchro en cours) : la HD seule suffit si elle répond
+      const jamais = new Promise(() => {});
+      const u = await Promise.race([blobUrl(v.sha, v.mime || "video/mp4"), hdP.then((h) => (h ? "hd:" + h : jamais))]);
       if (page !== pour) return false;
-      if (!u) { $(".attente").textContent = "La vidéo n'est pas encore arrivée sur cet appareil."; return false; }
-      if (chargee !== v.sha + ":" + (v.maj || 0)) video.src = u;         // deux demandes à la fois : une seule charge
-      chargee = v.sha + ":" + (v.maj || 0);
+      if (u && u.startsWith("hd:")) {
+        if (chargee !== cle) { source = "hd"; video.src = u.slice(3); }
+        chargee = cle; return true;
+      }
+      if (!u) {
+        const h = await hdP;
+        if (page !== pour) return false;
+        if (h) { if (chargee !== cle) { source = "hd"; video.src = h; } chargee = cle; return true; }
+        $(".attente").textContent = "La vidéo n'est pas encore arrivée sur cet appareil."; return false;
+      }
+      if (chargee !== cle) { source = "locale"; video.src = u; }        // deux demandes à la fois : une seule charge
+      chargee = cle;
+      hdP.then((h) => { if (h && page === pour && chargee === cle && source === "locale") passerA(h, "hd"); });
       return true;
     } finally { el.classList.remove("charge"); }
   }
@@ -383,6 +448,7 @@
   function entrer(p, depart) {
     construire();
     page = p; idN = (P && P.idNoyau && P.idNoyau(p.id)) || p.id; t0 = null; pPage = 0; pLibre = false; sensTourne = 0;
+    hdEssais = {}; hdNon = {}; ouverture++;                                       // à chaque ouverture, la HD est réessayée
     audio.pause(); audio.removeAttribute("src"); $(".partition img").removeAttribute("src"); el.classList.remove("son-fini");
     if (C.dictees) { C.dictees.change = majNotes; C.dictees.relire().catch(() => {}); }
     $(".attente").textContent = "Chargement de la vidéo…";
@@ -409,7 +475,8 @@
     page = null; idN = null;
     el.classList.remove("la", "avec-notes"); $(".notes").hidden = true;
     document.getElementById("ecriture").classList.remove("avec-video");
-    setTimeout(() => { if (!page) { el.hidden = true; video.removeAttribute("src"); video.load(); chargee = "";
+    if (hdGarde) { clearTimeout(hdGarde); hdGarde = 0; }
+    setTimeout(() => { if (!page) { el.hidden = true; video.removeAttribute("src"); video.load(); chargee = ""; source = "";
       audio.removeAttribute("src"); audio.load(); $(".partition img").removeAttribute("src");
       for (const k of Object.keys(urls)) { URL.revokeObjectURL(urls[k]); delete urls[k]; } } }, 240);
   }
@@ -438,7 +505,7 @@
   VI.notes = (ouvrir) => { if (!el) return; $(".notes").hidden = !ouvrir; el.classList.toggle("avec-notes", !!ouvrir); };
   VI.etat = () => ({
     ouverte: !!page, mode, boutons: el ? [...el.querySelectorAll(".pastille button")].filter((b) => !b.hidden).map((b) => b.dataset.k) : [],
-    video: video ? { prete: !!chargee, joue: !video.paused, muette: video.muted, t: video.currentTime, duree: duree() } : null,
+    video: video ? { prete: !!chargee, source, hd: !!(page && page.video.hd), joue: !video.paused, muette: video.muted, t: video.currentTime, duree: duree() } : null,
     son: audio ? { pret: !!audio.getAttribute("src"), duree: audio.duration, fini: el.classList.contains("son-fini"), joue: !audio.paused, t: audio.currentTime } : null,
     partition: page && page.video.partition ? { page: pPage, n: page.video.partition.length, suivie: !!mesures(), mesure: mesures() ? mCour + 1 : null,
       cadre: el && !$(".cadre").hidden ? (() => { const a = $(".cadre").getBoundingClientRect(), d = $(".defile").getBoundingClientRect(); return { x: a.left, y: a.top, l: a.width, h: a.height, visible: a.top >= d.top - 1 && a.bottom <= d.bottom + 1 }; })() : null } : null,
