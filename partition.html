@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07041a">
+<title>Apprentissage partition</title>
+<!-- 2026-12-09 « Apprentissage partition » : apprendre à LIRE une partition, partie par partie (méthode de la prof).
+     Morceau : Lacrimosa (Mozart, transcription Thalberg op. 70 n° 5), mesures 1 à 12, notes vérifiées une à une contre la partition.
+     Par partie (4 mesures) : MD chantée, MD jouée en chantant, MG chantée (accord : du grave à l'aigu), MG jouée, 2 mains ; puis l'enchaînement.
+     Vérification au clavier MIDI (une faute bloque, option « continuer malgré la faute » ; rejouer ce qui est réussi = sans pénalité ;
+     reprendre au début d'une phrase = l'exercice repart de là ; A0 = recommencer, C8 = suite) ou au chant (hauteur, nom dit, ou les deux).
+     Rendu : Verovio du Cartable (cartable/interface/vendor/verovio, gardé hors ligne). Aucun doigté. Pas de bulle « fait ».
+     Chaque étape finie (ou quittée en route) part dans le suivi piano commun (type « pt », outils/piano_suivi.py). -->
+<style>
+:root{--fond:#07041a;--fond2:#120b2e;--texte:#f4efff;--doux:#b9b0d6;--ligne:#2b2156;--papier:#f7f2e6;--encre:#1d1b17;
+  --juste:#1f9d55;--faux:#d23b3b;--encours:#1c6fd6;--accent:#8f7bff;--orange:#e08a1e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--fond);color:var(--texte);height:100%;overflow:hidden}
+body{font:clamp(14px,1.9vmin,18px)/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;height:100dvh;
+  padding:max(8px,env(safe-area-inset-top)) clamp(10px,2.4vw,26px) max(10px,env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:8px;flex:none;min-height:36px}
+header h1{flex:1;min-width:0;margin:0;font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rond{display:flex;align-items:center;justify-content:center;width:38px;height:38px;flex:none;background:transparent;border:1px solid var(--ligne);border-radius:50%;color:#a59cc9;padding:0}
+.rond svg{width:18px;height:18px;display:block}
+.pas{font-size:11px;font-weight:700;letter-spacing:.06em;border:1px solid var(--ligne);border-radius:999px;padding:3px 9px;color:#5b537d;flex:none}
+.pas.on{color:#8fd8a8;border-color:#1f5c3a}
+.pas.ko{color:#ff9d9d;border-color:#5c1f2a}
+#hl{font-size:12px;color:#8fd8a8;border:1px solid #1f5c3a;border-radius:999px;padding:3px 10px;flex:none}
+section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-height:0}
+/* ----- menu ----- */
+#vers-piano{align-self:flex-start;color:var(--doux);font-size:14px;text-decoration:none;padding:4px 2px}
+#menu .titre{font-size:clamp(24px,4vh,34px);font-weight:800;margin:2px 0 0}
+#menu .sous{color:var(--doux);margin-top:-2px}
+#coach{flex:none;display:flex;align-items:center;gap:14px;text-align:left;border-radius:22px;padding:clamp(14px,2.4vh,22px) clamp(16px,2.6vh,24px);
+  background:linear-gradient(135deg,#8f7bff,#5b3fd6);color:#fff;box-shadow:0 6px 24px #5b3fd655;min-height:clamp(78px,11vh,108px)}
+#coach .ic{width:50px;height:50px;border-radius:16px;background:#ffffff26;display:flex;align-items:center;justify-content:center;flex:none}
+#coach .ic svg{width:28px;height:28px}
+#coach b{display:block;font-size:clamp(19px,2.8vh,25px);font-weight:800}
+#coach small{display:block;color:#e6defff0;font-size:13px}
+#coach:active{transform:scale(.985)}
+#liste{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:clamp(8px,1.3vh,12px)}
+.partie{background:var(--fond2);border:1px solid var(--ligne);border-radius:18px;padding:clamp(10px,1.6vh,14px) clamp(12px,1.8vh,16px);display:flex;flex-direction:column;gap:8px}
+.partie .tete{display:flex;align-items:baseline;gap:10px}
+.partie .tete b{font-size:clamp(16px,2.2vh,19px)}
+.partie .tete small{color:var(--doux);font-size:13px}
+.puces{display:flex;flex-wrap:wrap;gap:6px}
+.puce{background:#1b1340;border:1px solid #43378a;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;color:#d9d0ff;min-height:36px}
+.puce.ok{background:#14402a;border-color:#3ee07f;color:#c9f5da}
+.puce.essai{border-color:var(--orange);color:#ffd8a8}
+.puce.prochaine{box-shadow:0 0 0 2px var(--accent)}
+.puce:active{transform:scale(.96)}
+#options{display:flex;flex-direction:column;gap:8px;flex:none;background:var(--fond2);border:1px solid var(--ligne);border-radius:18px;padding:12px 14px}
+#options .ligne{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#options .ligne > span{color:var(--doux);font-size:13px;min-width:7.5em}
+.choix{background:#1b1340;border:1px solid #43378a;border-radius:12px;padding:6px 12px;font-size:13px;font-weight:600;min-height:34px}
+.choix.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* ----- exercice ----- */
+.barre{display:flex;align-items:center;gap:10px;flex:none}
+.barre b{flex:1;min-width:0;font-size:clamp(15px,2.3vh,19px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barre small{color:var(--doux);font-weight:600;font-variant-numeric:tabular-nums;flex:none}
+#e-consigne{flex:none;color:#cfc4ff;font-size:clamp(14px,2vh,17px);margin-top:-4px}
+#prog{height:6px;border-radius:3px;background:#1b1340;flex:none;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .2s}
+#feuille{flex:1;min-height:0;background:var(--papier);border-radius:18px;overflow:auto;position:relative;padding:6px 4px}
+#rendu{min-height:100%}
+#rendu svg{width:100%;height:auto;display:block}
+#rendu .attente{color:#6b6458;text-align:center;padding:40px 10px;font-size:16px}
+#rendu svg g.note.pt-att, #rendu svg g.note.pt-att :not(text){fill:#1c6fd6 !important;stroke:#1c6fd6 !important}
+#rendu svg g.note.pt-cur, #rendu svg g.note.pt-cur :not(text){fill:#0a54d8 !important;stroke:#0a54d8 !important}
+#rendu svg g.note.pt-cur g.notehead{filter:drop-shadow(0 0 30px #1c6fd6)}
+#rendu svg g.note.pt-faux, #rendu svg g.note.pt-faux :not(text){fill:#d23b3b !important;stroke:#d23b3b !important}
+#rendu svg g.note.pt-autre{opacity:.28}
+#rendu svg text.pt-nom{fill:#6b6458;font-family:system-ui,"Segoe UI",sans-serif;font-weight:700;display:none}
+#rendu.noms svg text.pt-nom{display:inline}
+#rendu svg g.note.pt-cur text.pt-nom, #rendu svg g.note.pt-att text.pt-nom{fill:#0a54d8}
+#msg{min-height:1.5em;text-align:center;font-weight:600;flex:none;color:var(--doux)}
+#msg.err{color:#ff7d7d}
+#msg.res{color:#f4efff;font-size:clamp(16px,2.4vh,20px)}
+#touches{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;flex:none}
+#touches button{background:#1b1340;border:1px solid #43378a;border-radius:14px;min-height:clamp(46px,7vh,64px);font-size:clamp(15px,2.2vh,19px);font-weight:700}
+#touches button:active{transform:scale(.95)}
+#bas{display:flex;gap:10px;flex:none}
+#bas button{min-height:clamp(60px,9vh,84px);border-radius:18px;background:#1b1340;border:1px solid #43378a;font-weight:700;font-size:clamp(15px,2.2vh,19px);padding:0 14px}
+#b-suite{flex:1;background:var(--accent)!important;border-color:var(--accent)!important;color:#fff;font-size:clamp(19px,3vh,26px)!important}
+#b-suite:active,#bas button:active{transform:scale(.98)}
+#b-noms.on{background:#2b2160;border-color:var(--accent)}
+#test-sortie{display:none}
+@media (orientation:landscape) and (max-height:600px){ #coach{min-height:64px} #bas button{min-height:52px} }
+</style>
+</head>
+<body>
+<header>
+  <button class="rond" id="b-retour" hidden aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <h1 id="h-titre">Apprentissage partition</h1>
+  <span id="hl" hidden>hors ligne</span>
+  <span class="pas" id="p-midi" title="Clavier MIDI">MIDI</span>
+  <span class="pas" id="p-micro" title="Micro" hidden>micro</span>
+  <button class="rond" id="b-plein" aria-label="Plein écran"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="rond" id="b-fermer" hidden aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</header>
+
+<section id="menu">
+  <a id="vers-piano" href="lecture-vue.html">‹ Menu Piano</a>
+  <div><div class="titre">Lacrimosa</div><div class="sous">Mozart · Thalberg, op. 70 n° 5 — m. 1-12</div></div>
+  <button id="coach"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l12 8-12 8z"/></svg></span><span><b id="coach-titre">Continuer</b><small id="coach-sous"></small></span></button>
+  <div id="liste"></div>
+  <div id="options">
+    <div class="ligne"><span>Chant</span><button class="choix" data-o="chant" data-v="chant">Hauteur</button><button class="choix" data-o="chant" data-v="nom">Nom dit</button><button class="choix" data-o="chant" data-v="chant-nom">Les deux</button></div>
+    <div class="ligne"><span>Une faute</span><button class="choix" data-o="cont" data-v="0">Bloque</button><button class="choix" data-o="cont" data-v="1">Continuer malgré la faute</button></div>
+    <div class="ligne"><span>Noms des notes</span><button class="choix" data-o="noms" data-v="0">Masqués</button><button class="choix" data-o="noms" data-v="1">Affichés</button></div>
+    <div class="ligne"><span>Deux mains</span><button class="choix" data-o="chmd" data-v="0">Juste jouer</button><button class="choix" data-o="chmd" data-v="1">Chanter la MD</button></div>
+  </div>
+</section>
+
+<section id="exo" hidden>
+  <div class="barre"><b id="e-titre"></b><small id="e-compte"></small></div>
+  <div id="e-consigne"></div>
+  <div id="prog"><i></i></div>
+  <div id="feuille"><div id="rendu"><div class="attente">Chargement de la partition…</div></div></div>
+  <div id="msg"></div>
+  <div id="touches" hidden></div>
+  <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-suite">Suite ▶</button></div>
+</section>
+<pre id="test-sortie"></pre>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const params = new URLSearchParams(location.search);
+  const TEST = params.has("test");
+  const borne = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ---------- mémoire de l'appareil ----------
+  const CLE = "nova-partition-1";
+  let M = { v: {}, opt: { chant: "chant", cont: false, noms: false, chmd: false } };
+  let stockOk = true;
+  try { const l = JSON.parse(localStorage.getItem(CLE) || "{}"); if (l && typeof l === "object") { if (l.v && typeof l.v === "object") M.v = l.v; if (l.opt) Object.assign(M.opt, l.opt); if (l.dev) M.dev = l.dev; if (l.cpt) M.cpt = l.cpt; } } catch (e) { stockOk = false; }
+  if (params.get("stock") === "memoire") stockOk = false;
+  if (!["chant", "nom", "chant-nom"].includes(M.opt.chant)) M.opt.chant = "chant";
+  const garder = () => { if (stockOk) try { localStorage.setItem(CLE, JSON.stringify(M)); } catch (e) { stockOk = false; } };
+
+  // ---------- UN SEUL SUIVI PIANO (même file et même envoi que Sans piano et Lecture à vue) ----------
+  const SUIVI_FILE = "nova-piano-file-1", SUIVI_COMMUN = "nova-piano-commun-1", SUIVI_MAX = 6000, SUIVI_LOT = 500;
+  const TUNNEL_OK = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+  const WIFI_OK = /^https:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}(:\d+)?$/;
+  const CLE_OK = /^[0-9a-f]{8}\.[A-Za-z0-9_-]{20,200}$/;
+  const CONF_LV = "nova-lecture-vue-conf";
+  const SY = { etat: "jamais", dernier: 0, envoyes: 0, erreur: "", refus: false };
+  let CONF_MEM = null, suiviActif = false, fileMem = [], fileDisqueOk = stockOk, syEnCours = null;
+  function lireJSON(k) { try { const c = JSON.parse(localStorage.getItem(k) || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } }
+  (function confDeLAncre() {      // #a=<clé d'appareil>&b=<tunnel>&l=<Wi-Fi>&m=pc|surface (mise par lecture_vue.py, jamais envoyée sur le réseau)
+    const h = String(location.hash || "").replace(/^#/, "");
+    if (!h) return;
+    const p = new URLSearchParams(h), a = p.get("a") || "";
+    if (CLE_OK.test(a)) {
+      CONF_MEM = { appareil: a, base: TUNNEL_OK.test(p.get("b") || "") ? p.get("b") : "", local: WIFI_OK.test(p.get("l") || "") ? p.get("l") : "",
+        m: p.get("m") === "surface" ? "surface" : "pc" };
+      try { localStorage.setItem(CONF_LV, JSON.stringify(CONF_MEM)); } catch (e) { /* gardée en mémoire seulement */ }
+    }
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* pas grave */ }
+  })();
+  const confNova = () => CONF_MEM || lireJSON(CONF_LV) || lireJSON("nova-conf-v1");
+  const APP = (() => { const c = CONF_MEM || lireJSON(CONF_LV); return c ? (c.m === "surface" ? "surface" : "pc") : "tel"; })();
+  function aleaTexte(n) {
+    const a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const r = window.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(n)) : null;
+    let s = ""; for (let i = 0; i < n; i++) s += a[(r ? r[i] : Math.floor(Math.random() * 256)) % 62]; return s;
+  }
+  if (!/^[A-Za-z0-9]{8}$/.test(M.dev || "")) M.dev = aleaTexte(8);
+  function nouvelId() { M.cpt = (M.cpt | 0) + 1; return M.dev + "-" + Date.now().toString(36) + "-" + M.cpt.toString(36) + aleaTexte(2); }
+  function fileLire() {
+    if (!fileDisqueOk) return fileMem.slice();
+    try { const l = JSON.parse(localStorage.getItem(SUIVI_FILE) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return fileMem.slice(); }
+  }
+  function fileMaj(ajout, retirer) {
+    let l = fileLire();
+    if (retirer) l = l.filter((e) => !(e && retirer.has(e.id)));
+    if (ajout) l = l.concat(ajout);
+    if (l.length > SUIVI_MAX) { let trop = l.length - SUIVI_MAX; l = l.filter((e) => !(trop > 0 && e && e.type === "rep" && trop-- > 0)); }
+    fileMem = l;
+    if (fileDisqueOk) try { localStorage.setItem(SUIVI_FILE, JSON.stringify(l)); } catch (e) { fileDisqueOk = false; }
+    return l;
+  }
+  function noter(evt) {
+    if (!suiviActif) return;
+    evt.id = nouvelId(); evt.t = Date.now(); evt.app = APP;
+    fileMaj([evt]); garder();
+  }
+  async function envoyerA(base, appareil, lot) {
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const minuteur = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
+    try {
+      const meme = !base;
+      const r = await fetch((base || "") + "/api/montrer/piano", { method: "POST", cache: "no-store",
+        mode: meme ? "same-origin" : "cors", credentials: meme ? "same-origin" : "omit",
+        headers: Object.assign({ "Content-Type": "application/json" }, appareil ? { "X-Nova-Appareil": appareil } : {}),
+        body: JSON.stringify({ app: APP, evts: lot }), signal: ctl ? ctl.signal : undefined });
+      if (!r.ok) return { ok: false, statut: r.status };
+      return { ok: true, d: await r.json() };
+    } finally { clearTimeout(minuteur); }
+  }
+  function synchroPiano() {
+    if (syEnCours) return syEnCours;
+    syEnCours = (async () => {
+      const c = confNova(), appareil = c && typeof c.appareil === "string" && CLE_OK.test(c.appareil) ? c.appareil : "";
+      const surGitHub = /\.github\.io$/.test(location.hostname);
+      const bases = [];
+      if (!surGitHub && (location.protocol === "https:" || (TEST && location.hostname === "127.0.0.1"))) bases.push("");
+      if (c && WIFI_OK.test(c.local || "")) bases.push(c.local);
+      if (c && TUNNEL_OK.test(c.base || "")) bases.push(c.base);
+      if (!appareil && surGitHub) { SY.etat = "pas relié"; return false; }
+      if (!bases.length || navigator.onLine === false) { SY.etat = "hors ligne"; return false; }
+      for (const b of bases) {
+        try {
+          for (let tour = 0; tour < 20; tour++) {
+            const lot = fileLire().filter((e) => e && typeof e.id === "string").slice(0, SUIVI_LOT);
+            if (!lot.length) { SY.etat = "ok"; return true; }
+            const r = await envoyerA(b, appareil, lot);
+            if (!r.ok) {
+              SY.erreur = "statut " + r.statut;
+              if (r.statut === 401 || r.statut === 403) { SY.refus = true; SY.etat = "refusé"; return false; }
+              throw new Error("statut");
+            }
+            fileMaj(null, new Set(lot.map((e) => e.id)));
+            SY.envoyes += lot.length; SY.etat = "ok"; SY.dernier = Date.now(); SY.erreur = ""; SY.refus = false;
+            try { if (r.d && r.d.ex) localStorage.setItem(SUIVI_COMMUN, JSON.stringify(Object.assign({}, lireJSON(SUIVI_COMMUN) || {}, { ex: r.d.ex, rec: r.d.rec || {}, faits: r.d.faits || {}, niv: r.d.niv || {}, maj: +r.d.maj || 0, t: Date.now() }))); } catch (e) { /* gardé ailleurs */ }
+            if (lot.length < SUIVI_LOT) return true;
+          }
+          return true;
+        } catch (e) { if (!SY.erreur) SY.erreur = (e && e.name) || "réseau"; }
+      }
+      SY.etat = "en attente"; return false;
+    })().catch(() => false).finally(() => { syEnCours = null; });
+    return syEnCours;
+  }
+  let sySoon = 0;
+  const synchroBientot = (ms) => { clearTimeout(sySoon); sySoon = setTimeout(synchroPiano, ms == null ? 800 : ms); };
+
+  // ---------- le morceau : Lacrimosa, m. 1-12, recopié note par note (vérifié contre la partition) ----------
+  // Jeton : [-]hauteurs/durée[drapeaux] ; durée en croches (12/8) ; « - » = fin de liaison (pas rejouée), « _ » = liée à la suivante,
+  // G / D = main qui joue (sinon : portée 1 et 2 = main droite, portée 3 = main gauche) ; « ! » = altération affichée de précaution.
+  // r/n = silence, x/n = rien (place de l'autre voix), @G / @F = changement de clé.
+  const paires = (s) => s.split("|").map((p) => { const [a, b] = p.trim().split(/\s+/); return "r/1," + a + "/1," + b + "/1"; }).join(",");
+  const motif = (s, m) => s.split("|").map((c) => m.replace("c/", c.trim() + "/")).join(",");
+  const P1 = {
+    1: "r/1,C#5/1,D5/1,r/1,A5/1,Bb5/1,r/1,D5/1,C#5/1,r/1,C6!/1,Bb5/1",
+    2: paires("A5 D6|Bb5 G5|E5 F5|A5 C#5"),
+    3: paires("C#5 D5|A5 Bb5|D5 C#5|Bb5 A5"),
+    4: paires("C#5 D5|A5 Bb5|D5 C#5|Bb5 A5"),
+    5: paires("D5 A4|E5 A4|F5 D5|G5 C5"),
+    6: paires("A5 F5|B5! E5|C6 A5|D6 G5"),
+    7: paires("Eb6 C6|E6! C6|F6 C6|F#6 A5"),
+    8: paires("G6 G5|G#6 G#5|A6 A5|A5 A4"),
+    9: paires("E5 A4|Bb5 A5|D5 A4|F6 D6"),
+    10: paires("G5 Bb4|D6 E6|A5 C#5|C#6 D6"),
+    11: paires("Eb6 Eb5|G6 Eb6|Eb6 F5|D6 Bb5"),
+    12: paires("D6 D5|F6 E6!|E6 F5|D5 Ab5"),
+  };
+  const P2_34 = "A3 D4 F4 A4/3_,-A3 D4 F4 A4/1G,D4 A4 F5/1G,F4 A4 D5/1G,E4 G4 Bb4 D5/3,E4 G4 A4 C#5/1,r/1,r/1";
+  const P2 = {
+    1: "r/12", 2: "r/12", 3: P2_34, 4: P2_34,
+    5: motif("F3 A3 D4|A3 C#4 E4|A3 D4 F4|G3 C4! E4 G4", "c/1,r/1,r/1"),
+    6: motif("C4 F4 A4|B3! E4 B4!|C4 E4 A4 C5|D4 G4 B4! D5", "c/1,r/1,r/1"),
+    7: "Eb4 G4 C5 Eb5/3,E4! G4 C5 E5!/3,F4 C5 F5/3,F#4 A4 F#5/3",
+    8: "G4 D5 G5/3,G#4 D5 G#5/3,A4 D5 A5/3,A3 C#4 A4/1,r/1,r/1",
+    9: "A3 E4 G4 A4/3_,-A3 E4 G4 A4/1G,D4 G4 Bb4/1G,C#4 G4 A4/1G,A3 D4 F4 A4/3_,-A3 D4 F4 A4/1G,D4 A4 F5/1G,F4 A4 D5/1G",
+    10: "E4 G4 Bb4 C#5/3_,-E4 G4 Bb4 C#5/1G,D4 G4 A4 D5/1G,C#4 G4 A4 E5/1G,E4 A4 E5/3,F4 A4 D5/2,r/1",
+    11: "G4 Bb4 Eb5/3_,-G4 Bb4 Eb5/1,G4 Bb4 G5/1G,G4 Bb4 Eb5/1G,F4 Bb4 Eb5/3,F4 Bb4 D5/2,r/1",
+    12: "F4 A4 D5/3_,-F4 A4 D5/1,A4 F5/1G,G4 A4 E5!/1G,F4 E5/3,D4 F4 D5/1,r/1,r/1",
+  };
+  const P3_34 = { v1: "x/3,F3 A3 D4/1D,r/1,r/1,x/6", v2: "D2 D3/2,r/1,F2/2,r/1,E2 E3/2,r/1,A2 A3/2,r/1" };
+  const P3 = {
+    1: "D2 D3/2,r/1,@G,F4 A4/2,r/1,E4 G4/2,r/1,G4 C#5/2,r/1",
+    2: "F4 A4 D5/2,r/1,@F,G3 Bb3 D4 E4/2,r/1,A3 D4 F4/2,r/1,A3 C#4 G4/2,r/1",
+    3: P3_34, 4: P3_34,
+    5: motif("D2 D3|A1 A2|D2 D3|C2! E3", "c/2,r/1"),
+    6: motif("F2 C3 A3|E2 G#3|A2 E3 A3|G2! B3!", "c/2,r/1"),
+    7: motif("C3 G3 C4|Bb2 G3 C4|A2 F3 C4|C3 F#3 A3 Eb4", "c/2,r/1"),
+    8: motif("B2! G3 D4|Bb2 F3 D4|A2 F3 D4|A1 A2", "c/2,r/1"),
+    9: motif("C#2 C#3|A1 A2|D2 D3|A1 A2", "c/2,r/1"),
+    10: motif("E2 G3|A1 A2|F2 A3|A1 A2", "c/2,r/1"),
+    11: "G3 Bb3 Eb4/2,r/1,G2 Eb3 Bb3/2,r/1,Ab2 Bb2 Bb3/2,r/1,Ab3 Bb3/2,r/1",
+    12: { v1: "A3! D4/2,r/1,A2 A3/2,r/1,F3/3_,-F3/1,Bb3/1,Ab3/1", v2: "x/6,Bb2 Bb3/2,r/1,Bb2/2,r/1" },
+  };
+  const PORTEES = [P1, P2, P3], MAIN_DEF = ["D", "D", "G"], CLE_DEP = ["G", "G", "F"], NB_MES = 12;
+  const NOMS = ["do", "ré", "mi", "fa", "sol", "la", "si"], LETTRES = "CDEFGAB", DEMI = [0, 2, 4, 5, 7, 9, 11];
+  const NOM_PC = ["do", "do♯", "ré", "mi♭", "mi", "fa", "fa♯", "sol", "sol♯", "la", "si♭", "si"];
+  function hauteurDe(s) {
+    const m = /^([A-G])(#|b)?(\d)(!)?$/.exec(s); if (!m) throw new Error("hauteur illisible : " + s);
+    const l = LETTRES.indexOf(m[1]), alt = m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0, oct = +m[3];
+    return { pas: m[1], l, alt, oct, force: !!m[4], midi: DEMI[l] + alt + 12 * (oct + 1), nom: NOMS[l] + (alt > 0 ? "♯" : alt < 0 ? "♭" : "") };
+  }
+  function jeton(s) {
+    s = s.trim();
+    if (s === "@G" || s === "@F") return { k: "cle", cle: s[1] };
+    let m = /^r\/(\d+)$/.exec(s); if (m) return { k: "r", d: +m[1] };
+    m = /^x\/(\d+)$/.exec(s); if (m) return { k: "x", d: +m[1] };
+    m = /^(-)?(.+?)\/(\d+)([_GD]*)$/.exec(s); if (!m) throw new Error("jeton illisible : " + s);
+    const dr = m[4] || "";
+    return { k: "n", fin: !!m[1], h: m[2].trim().split(/\s+/).map(hauteurDe), d: +m[3], lie: dr.includes("_"), main: dr.includes("G") ? "G" : dr.includes("D") ? "D" : null };
+  }
+  // VOIX[p][m] = [[jetons voix 1], [jetons voix 2]?] ; EVTS = toutes les notes (t en croches depuis le début)
+  const VOIX = PORTEES.map((P) => { const o = {}; for (let m = 1; m <= NB_MES; m++) { const v = P[m]; o[m] = (typeof v === "string" ? [v] : [v.v1, v.v2]).map((x) => x.split(",").map(jeton)); } return o; });
+  const EVTS = [];
+  const CLE_AU_DEBUT = PORTEES.map(() => ({}));       // clé de chaque portée au début de chaque mesure
+  VOIX.forEach((V, p) => {
+    let cle = CLE_DEP[p];
+    for (let m = 1; m <= NB_MES; m++) {
+      CLE_AU_DEBUT[p][m] = cle;
+      V[m].forEach((jl, v) => {
+        let pos = 0;
+        for (const j of jl) {
+          if (j.k === "cle") { cle = j.cle; continue; }
+          if (j.k === "n") for (const h of j.h) EVTS.push({ n: EVTS.length, p, m, v, t: (m - 1) * 12 + pos, midi: h.midi, nom: h.nom, main: j.main || MAIN_DEF[p], fin: j.fin, ids: [] });
+          pos += j.d;
+        }
+        if (pos !== 12) throw new Error("mesure " + m + " portée " + (p + 1) + " : " + pos + " croches au lieu de 12");
+      });
+    }
+  });
+
+  // ---------- MusicXML d'un extrait (fabriqué ici : notes, liaisons, altérations, ligatures, deux voix) ----------
+  const DUREES = { 1: ["eighth", 0], 2: ["quarter", 0], 3: ["quarter", 1], 4: ["half", 0], 6: ["half", 1], 12: ["whole", 1] };
+  const CLES = { G: "<sign>G</sign><line>2</line>", F: "<sign>F</sign><line>4</line>" };
+  function xmlExtrait(a, b) {
+    let x = '<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1"><part-list><part-group type="start" number="1"><group-symbol>brace</group-symbol><group-barline>yes</group-barline></part-group>';
+    for (let p = 0; p < 3; p++) x += '<score-part id="P' + (p + 1) + '"><part-name print-object="no"></part-name></score-part>';
+    x += '<part-group type="stop" number="1"/></part-list>';
+    for (let p = 0; p < 3; p++) {
+      x += '<part id="P' + (p + 1) + '">';
+      for (let m = a; m <= b; m++) {
+        x += '<measure number="' + m + '">';
+        if (m === a) x += "<attributes><divisions>1</divisions><key><fifths>-1</fifths><mode>minor</mode></key><time><beats>12</beats><beat-type>8</beat-type></time><clef>" + CLES[CLE_AU_DEBUT[p][m]] + "</clef></attributes>";
+        const voix = VOIX[p][m], deux = voix.length > 1, etat = {};
+        const altDe = (h) => { const k = h.pas + h.oct; return k in etat ? etat[k] : h.pas === "B" ? -1 : 0; };
+        voix.forEach((jl, v) => {
+          if (v) x += "<backup><duration>12</duration></backup>";
+          let pos = 0;
+          const croche = (i) => i >= 0 && i < jl.length && jl[i].k === "n" && jl[i].d === 1;
+          const posDe = []; { let q = 0; for (const j of jl) { posDe.push(q); if (j.k !== "cle") q += j.d; } }
+          jl.forEach((j, i) => {
+            if (j.k === "cle") { x += "<attributes><clef>" + CLES[j.cle] + "</clef></attributes>"; return; }
+            if (j.k === "x") {           // silence invisible (un <forward> fait perdre le temps des notes suivantes à Verovio)
+              x += DUREES[j.d] ? '<note print-object="no"><rest/><duration>' + j.d + "</duration><voice>" + (v + 1) + "</voice><type>" + DUREES[j.d][0] + "</type>" + (DUREES[j.d][1] ? "<dot/>" : "") + "</note>"
+                : "<forward><duration>" + j.d + "</duration></forward>";
+              pos += j.d; return;
+            }
+            if (j.k === "r") {
+              x += "<note><rest" + (j.d === 12 ? ' measure="yes"' : "") + "/><duration>" + j.d + "</duration><voice>" + (v + 1) + "</voice>" +
+                (j.d === 12 ? "" : "<type>" + DUREES[j.d][0] + "</type>" + (DUREES[j.d][1] ? "<dot/>" : "")) + "</note>";
+              pos += j.d; return;
+            }
+            let beam = "";
+            if (j.d === 1) {
+              const temps = Math.floor(posDe[i] / 3);
+              const av = croche(i - 1) && Math.floor(posDe[i - 1] / 3) === temps, ap = croche(i + 1) && Math.floor(posDe[i + 1] / 3) === temps;
+              beam = av && ap ? "continue" : av ? "end" : ap ? "begin" : "";
+            }
+            const [type, point] = DUREES[j.d];
+            j.h.forEach((h, k) => {
+              let acc = "";
+              if (!j.fin) {
+                const voulu = h.alt;
+                if (altDe(h) !== voulu || h.force) acc = voulu > 0 ? "sharp" : voulu < 0 ? "flat" : "natural";
+                etat[h.pas + h.oct] = voulu;
+              }
+              x += "<note>" + (k ? "<chord/>" : "") + "<pitch><step>" + h.pas + "</step>" + (h.alt ? "<alter>" + h.alt + "</alter>" : "") + "<octave>" + h.oct + "</octave></pitch>" +
+                "<duration>" + j.d + "</duration>" + (j.fin ? '<tie type="stop"/>' : "") + (j.lie ? '<tie type="start"/>' : "") +
+                "<voice>" + (v + 1) + "</voice><type>" + type + "</type>" + (point ? "<dot/>" : "") + (acc ? "<accidental>" + acc + "</accidental>" : "") +
+                (deux ? "<stem>" + (v ? "down" : "up") + "</stem>" : "") + (beam && !k ? '<beam number="1">' + beam + "</beam>" : "") +
+                (j.fin || j.lie ? "<notations>" + (j.fin ? '<tied type="stop"/>' : "") + (j.lie ? '<tied type="start"/>' : "") + "</notations>" : "") + "</note>";
+            });
+            pos += j.d;
+          });
+        });
+        x += "</measure>";
+      }
+      x += "</part>";
+    }
+    return x + "</score-partwise>";
+  }
+
+  // ---------- parties et étapes (la méthode de la prof) ----------
+  const PARTIES = { 1: [1, 4], 2: [5, 8], 3: [9, 12], 0: [1, 12] };
+  const ORDRE = [1, 2, 3, 0];
+  const ETAPES = {
+    "md-chant": { court: "MD·chant", titre: "Main droite : chante les notes", mains: "D", chant: true },
+    "md-joue": { court: "MD·joue", titre: "Main droite : joue en chantant", mains: "D", chant: false },
+    "mg-chant": { court: "MG·chant", titre: "Main gauche : chante les notes", mains: "G", chant: true, accord: true },
+    "mg-joue": { court: "MG·joue", titre: "Main gauche : joue", mains: "G", chant: false },
+    "deux": { court: "2 mains", titre: "Les deux mains", mains: "DG", chant: false },
+    "tout": { court: "Tout", titre: "Enchaînement : les deux mains", mains: "DG", chant: false },
+  };
+  const etapesDe = (p) => (p === 0 ? ["tout"] : ["md-chant", "md-joue", "mg-chant", "mg-joue", "deux"]);
+  const SEQ = []; for (const p of ORDRE) for (const e of etapesDe(p)) SEQ.push([p, e]);
+  const cleV = (p, e) => p + ":" + e;
+  const valide = (p, e) => !!(M.v[cleV(p, e)] && M.v[cleV(p, e)].ok);
+  function coachProchain() { for (const [p, e] of SEQ) if (!valide(p, e)) return [p, e]; return [0, "tout"]; }
+  function sequenceApres(p, e) { const i = SEQ.findIndex((s) => s[0] === p && s[1] === e); return SEQ[(i + 1) % SEQ.length]; }
+
+  function groupesDe(p, mains) {
+    const [a, b] = PARTIES[p], par = new Map();
+    for (const ev of EVTS) {
+      if (ev.m < a || ev.m > b || ev.fin || !mains.includes(ev.main)) continue;
+      if (!par.has(ev.t)) par.set(ev.t, []);
+      par.get(ev.t).push(ev);
+    }
+    return [...par.keys()].sort((x, y) => x - y).map((t) => {
+      const ev = par.get(t), notes = [...new Set(ev.map((e) => e.midi))].sort((x, y) => x - y);
+      return { t, notes, ev };
+    });
+  }
+  function itemsDe(p, etape) {
+    const E = ETAPES[etape], g = groupesDe(p, E.mains);
+    if (!E.chant) return g.map((x) => ({ t: x.t, notes: x.notes, ev: x.ev }));
+    const it = [];
+    for (const x of g) {                     // chanté : du grave à l'aigu, une fois par nom de note (octaves fusionnées)
+      const vus = new Set();
+      for (const n of x.notes) {
+        const pc = n % 12; if (vus.has(pc)) continue; vus.add(pc);
+        const ev = x.ev.filter((e) => e.midi % 12 === pc);
+        it.push({ t: x.t, notes: [n], pc, ev, groupe: x.ev, l: "CDEFGAB".indexOf(nomLettre(ev[0].nom)), nom: ev[0].nom });
+      }
+    }
+    return it;
+  }
+  function nomLettre(nom) { const i = NOMS.indexOf(nom.replace(/[♯♭]/g, "")); return "CDEFGAB"[i]; }
+
+  // ---------- Verovio (celui du Cartable, gardé hors ligne) ----------
+  let tk = null, chargement = null;
+  function chargerVerovio() {
+    if (tk) return Promise.resolve(tk);
+    if (chargement) return chargement;
+    chargement = new Promise((ok, ko) => {
+      const fin = () => {
+        let essais = 0;
+        const t = setInterval(() => {
+          try { tk = new window.verovio.toolkit(); clearInterval(t); ok(tk); } catch (e) { if (++essais > 400) { clearInterval(t); chargement = null; ko(new Error("Verovio ne démarre pas")); } }
+        }, 25);
+      };
+      if (window.verovio) return fin();
+      const s = document.createElement("script"); s.src = "cartable/interface/vendor/verovio/verovio-toolkit-wasm.js"; s.onload = fin;
+      s.onerror = () => { chargement = null; ko(new Error("Verovio introuvable")); };
+      document.head.appendChild(s);
+    });
+    return chargement;
+  }
+  let rendu = { p: null, L: 0, manque: 0 };
+  async function dessiner(p, force) {
+    const feuille = $("#feuille"), L = Math.max(280, feuille.clientWidth - 8);
+    if (!force && rendu.p === p && Math.abs(rendu.L - L) < 40) return true;
+    try { await chargerVerovio(); } catch (e) { $("#rendu").innerHTML = '<div class="attente">La partition ne se charge pas (Verovio absent). Reviens avec du réseau une fois.</div>'; return false; }
+    const [a, b] = PARTIES[p];
+    const large = L > 700;
+    tk.setOptions({ pageWidth: Math.round(borne(L * (large ? 2.2 : 2.9), 1000, 2700)), pageHeight: 60000, scale: large ? 45 : 40, adjustPageHeight: true,
+      breaks: "auto", header: "none", footer: "none", svgViewBox: true, svgRemoveXlink: true, pageMarginLeft: 40, pageMarginRight: 40,
+      pageMarginTop: 30, pageMarginBottom: 30, spacingSystem: 14 });
+    tk.loadData(xmlExtrait(a, b));
+    let svg = ""; const n = Math.max(1, tk.getPageCount());
+    for (let i = 1; i <= n; i++) svg += tk.renderToSVG(i);
+    $("#rendu").innerHTML = svg;
+    // relier chaque note du morceau à son dessin : même temps, même portée, même hauteur
+    for (const ev of EVTS) ev.ids = [];
+    const portee = new Map();
+    $("#rendu").querySelectorAll("g.measure").forEach((mes) => mes.querySelectorAll(":scope > g.staff").forEach((st, k) => st.querySelectorAll("g.note").forEach((nt) => portee.set(nt.id, k))));
+    const parCle = new Map();
+    let tm = []; try { tm = tk.renderToTimemap({ includeMeasures: true, includeRests: false }) || []; } catch (e) { tm = []; }
+    for (const e of tm) for (const id of e.on || []) {
+      let h = null; try { const v = tk.getMIDIValuesForElement(id); h = v && typeof v.pitch === "number" ? v.pitch : null; } catch (x) { h = null; }
+      if (h === null || !portee.has(id)) continue;
+      const k = (Math.round(e.qstamp * 2) + (a - 1) * 12) + ":" + portee.get(id) + ":" + h;
+      if (!parCle.has(k)) parCle.set(k, []); parCle.get(k).push(id);
+    }
+    let manque = 0;
+    for (const ev of EVTS) {
+      if (ev.m < a || ev.m > b) continue;
+      ev.ids = parCle.get(ev.t + ":" + ev.p + ":" + ev.midi) || [];
+      if (!ev.ids.length) {                       // repli : même mesure, même portée, même hauteur, temps le plus proche
+        let best = null, dist = 99;
+        for (const [k, ids] of parCle) {
+          const [tt, pp, hh] = k.split(":").map(Number);
+          if (pp !== ev.p || hh !== ev.midi || Math.floor(tt / 12) + 1 !== ev.m) continue;
+          const d = Math.abs(tt - ev.t); if (d < dist) { dist = d; best = ids; }
+        }
+        if (best && dist <= 2) ev.ids = best;
+      }
+      if (!ev.ids.length) manque++;
+      for (const id of ev.ids) {                  // le nom de la note, à droite de sa tête (affiché ou non : option)
+        const g = document.getElementById(id), tete = g && g.querySelector("g.notehead, use, ellipse");
+        if (!g || !tete || g.querySelector("text.pt-nom")) continue;
+        let bb; try { bb = tete.getBBox(); } catch (x) { continue; }
+        if (!bb || !bb.width) continue;
+        const tx = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        tx.setAttribute("class", "pt-nom"); tx.setAttribute("x", bb.x + bb.width * 1.08); tx.setAttribute("y", bb.y + bb.height * 0.82);
+        tx.setAttribute("font-size", Math.round(bb.height * 1.05)); tx.textContent = ev.nom;
+        g.appendChild(tx);
+      }
+    }
+    rendu = { p, L, manque };
+    return true;
+  }
+
+  // ---------- l'exercice ----------
+  let E = null;              // { p, etape, items, cur, pris:Set, fautes, fautif, debut, fini, starts, mode, hOk, nOk }
+  function modeDe(etape) { return ETAPES[etape].chant ? M.opt.chant : "midi"; }
+  async function lancer(p, etape) {
+    if (E && !E.fini) clore(false);
+    p = +p; if (!PARTIES[p] || !etapesDe(p).includes(etape)) [p, etape] = coachProchain();
+    const items = itemsDe(p, etape), [a, b] = PARTIES[p], starts = [];
+    for (let m = a; m <= b; m += 2) { const i = items.findIndex((x) => x.t >= (m - 1) * 12); if (i >= 0 && !starts.includes(i)) starts.push(i); }
+    E = { p, etape, items, cur: 0, pris: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false };
+    montrer("exo");
+    const D = ETAPES[etape];
+    $("#e-titre").textContent = (p ? "Partie " + p + " · m. " + a + "-" + b : "Enchaînement · m. 1-12") + " — " + D.court;
+    let cons = D.titre;
+    if (D.chant) cons += E.mode === "nom" ? " (dis leur nom)" : E.mode === "chant-nom" ? " (chante en disant leur nom)" : "";
+    if (etape === "deux" && M.opt.chmd) cons += " · chante la main droite";
+    if (D.accord) cons += " · accord : du grave à l'aigu, la dernière sur le temps";
+    $("#e-consigne").textContent = cons;
+    $("#b-suite").textContent = "Suite ▶";
+    message("");
+    $("#touches").hidden = !(D.chant && (E.mode !== "chant" || Mi.etat === "ko"));
+    if (D.chant && E.mode !== "nom") allumerMicro(); else eteindreMicro();
+    if (D.chant && E.mode !== "chant") allumerVoix(); else eteindreVoix();
+    allumerMidi();
+    await dessiner(p);
+    peindre();
+    infoMidi();
+  }
+  function infoMidi() {
+    if (!E || E.fini || E.mode !== "midi") return;
+    if (MI.etat === "absent" || MI.etat === "ko" || MI.etat === "vide") message("Clavier MIDI non détecté : branche-le, ou passe avec Suite.");
+  }
+  function message(t, err) { const m = $("#msg"); m.textContent = t || ""; m.className = err ? "err" : ""; }
+  function phraseDe(i) { let s = 0; for (const x of E.starts) if (x <= i) s = x; return s; }
+  function idsDe(evs) { const l = []; for (const e of evs) l.push(...e.ids); return l; }
+  let fauxMinuterie = 0;
+  function peindre() {
+    if (!E) return;
+    const r = $("#rendu");
+    r.classList.toggle("noms", !!M.opt.noms);
+    $("#b-noms").classList.toggle("on", !!M.opt.noms);
+    r.querySelectorAll("g.note.pt-att, g.note.pt-cur, g.note.pt-autre, g.note.pt-faux").forEach((g) => g.classList.remove("pt-att", "pt-cur", "pt-autre", "pt-faux"));
+    const [a, b] = PARTIES[E.p], mains = ETAPES[E.etape].mains;
+    for (const ev of EVTS) if (ev.m >= a && ev.m <= b && !mains.includes(ev.main)) for (const id of ev.ids) { const g = document.getElementById(id); if (g) g.classList.add("pt-autre"); }
+    const it = E.items[E.cur];
+    if (it && !E.fini) {
+      if (it.groupe) for (const id of idsDe(it.groupe)) { const g = document.getElementById(id); if (g) g.classList.add("pt-att"); }
+      for (const id of idsDe(it.ev)) { const g = document.getElementById(id); if (g) { g.classList.remove("pt-att"); g.classList.add("pt-cur"); } }
+      if (E.mode === "midi") for (const ev of it.ev) if (E.pris.has(ev.midi)) for (const id of ev.ids) { const g = document.getElementById(id); if (g) { g.classList.remove("pt-cur"); g.classList.add("pt-att"); } }
+      suivre(idsDe(it.ev)[0]);
+    }
+    const n = E.items.length;
+    $("#e-compte").textContent = Math.min(E.cur, n) + " / " + n + (E.fautes ? " · " + E.fautes + " faute" + (E.fautes > 1 ? "s" : "") : "");
+    $("#prog i").style.width = (n ? 100 * Math.min(E.cur, n) / n : 0) + "%";
+    rapport();
+  }
+  function suivre(id) {
+    const g = id && document.getElementById(id), f = $("#feuille"); if (!g) return;
+    const r = g.getBoundingClientRect(), rf = f.getBoundingClientRect();
+    const y = r.top - rf.top + f.scrollTop;
+    if (r.top < rf.top + rf.height * 0.12 || r.bottom > rf.bottom - rf.height * 0.25) f.scrollTo({ top: Math.max(0, y - rf.height * 0.3), behavior: TEST ? "auto" : "smooth" });
+  }
+  function avancer() {
+    E.cur++; E.pris = new Set(); E.fautif = false; E.hOk = false; E.nOk = false;
+    if ($("#msg").className === "err") message("");
+    if (E.cur >= E.items.length) return finir();
+    peindre();
+  }
+  function faute(texte) {
+    if (!E.fautif) { E.fautes++; E.fautif = true; }
+    message(texte, true);
+    const it = E.items[E.cur];
+    clearTimeout(fauxMinuterie);
+    for (const id of idsDe(it.ev)) { const g = document.getElementById(id); if (g) g.classList.add("pt-faux"); }
+    fauxMinuterie = setTimeout(() => { if (E && E.items[E.cur] === it) peindre(); }, 700);
+    $("#e-compte").textContent = E.cur + " / " + E.items.length + " · " + E.fautes + " faute" + (E.fautes > 1 ? "s" : "");
+    rapport();
+  }
+  const seuilFautes = (n) => Math.max(1, Math.round(n * 0.05));
+  function clore(complete) {           // une étape finie ou quittée en route : dans le suivi (une fois)
+    if (!E || E.comptee) return;
+    if (!complete && E.cur === 0) return;
+    E.comptee = true;
+    noter({ type: "pt", morceau: "lacrimosa", partie: E.p, etape: E.etape, mode: E.mode, notes: Math.min(E.cur, E.items.length, 5000), fautes: Math.min(E.fautes, 5000), ms: Date.now() - E.debut, complete: !!complete });
+    synchroBientot();
+  }
+  function finir() {
+    E.fini = true;
+    const ok = E.fautes <= seuilFautes(E.items.length), k = cleV(E.p, E.etape), v = M.v[k] || { ok: false, n: 0, best: null };
+    v.n = (v.n | 0) + 1; if (ok) v.ok = true; v.best = v.best == null ? E.fautes : Math.min(v.best, E.fautes);
+    M.v[k] = v; E.reussie = ok; garder();
+    clore(true);
+    eteindreMicro(); eteindreVoix();
+    const msg = $("#msg"); msg.className = "res";
+    msg.textContent = ok ? "Étape réussie — " + (E.fautes ? E.fautes + " faute" + (E.fautes > 1 ? "s" : "") : "0 faute") : E.fautes + " fautes : on la refait";
+    $("#b-suite").textContent = ok ? "Suite ▶" : "On la refait ▶";
+    peindre();
+  }
+  function suite() {
+    if (!E) return coachDemarrer();
+    if (E.fini) { if (E.reussie) { const [p, e] = coachProchain(); return lancer(p, e); } return lancer(E.p, E.etape); }
+    clore(false);
+    const [p, e] = sequenceApres(E.p, E.etape);
+    return lancer(p, e);
+  }
+  function recommencer() { if (!E) return; clore(false); lancer(E.p, E.etape); }
+
+  // ----- au clavier MIDI -----
+  function noteOn(n) {
+    if (n === 108) return suite();
+    if (!E || $("#exo").hidden) return;
+    if (n === 21) return recommencer();
+    if (E.fini || E.mode !== "midi") return;
+    const it = E.items[E.cur];
+    if (it.notes.includes(n)) {
+      E.pris.add(n); E.rep = null;
+      if (it.notes.every((x) => E.pris.has(x))) avancer(); else peindre();
+      return;
+    }
+    if (M.opt.cont && E.fautif && E.cur + 1 < E.items.length && E.items[E.cur + 1].notes.includes(n)) { avancer(); return noteOn(n); }
+    if (E.rep && suivreReprise(n)) return;
+    const ps = phraseDe(E.cur);
+    let recent = false;                                            // rejouer ce qui vient d'être réussi : aucune pénalité
+    for (let i = Math.max(ps, E.cur - 12); i < E.cur; i++) if (E.items[i].notes.includes(n)) { recent = true; break; }
+    for (let k = E.starts.length - 1; k >= 0; k--) {             // reprendre au début d'une phrase (ou de la partie) : l'exercice repart de là
+      const s = E.starts[k];
+      if (s >= E.cur || !E.items[s].notes.includes(n)) continue;
+      E.rep = { i: s, pris: new Set(), ok: 0 };
+      if (!recent) E.rep.ok = 1;                                   // sans ambiguïté : on repart tout de suite
+      suivreReprise(n);
+      return;
+    }
+    if (recent) return;
+    faute("Faux : " + NOM_PC[n % 12] + " au lieu de " + it.notes.filter((x) => !E.pris.has(x)).map((x) => (it.ev.find((e) => e.midi === x) || { nom: NOM_PC[x % 12] }).nom).join("-"));
+  }
+  // Une reprise en cours : la note jouée suit le début d'une phrase. Si c'est ambigu (la même note vient d'être jouée),
+  // on attend un 2e groupe qui suit la phrase pour être sûr ; sinon, l'exercice repart dès le premier groupe.
+  function suivreReprise(n) {
+    const R = E.rep, it = R && E.items[R.i];
+    if (!it || !it.notes.includes(n)) { E.rep = null; return false; }
+    R.pris.add(n);
+    if (it.notes.every((x) => R.pris.has(x))) { R.i++; R.pris = new Set(); R.ok++; }
+    if (R.ok >= 2 || R.i >= E.cur) {
+      E.cur = R.i; E.pris = new Set(R.pris); E.fautif = false; E.rep = null;
+      if ($("#msg").className === "err") message("");
+      if (E.cur >= E.items.length) return finir(), true;
+      peindre();
+    }
+    return true;
+  }
+
+  // ----- au chant / au nom -----
+  function chantJuste() {
+    if (!E || E.fini || !ETAPES[E.etape].chant) return;
+    if (E.mode === "chant-nom") { E.hOk = true; if (E.nOk) avancer(); }
+    else if (E.mode === "chant") avancer();
+  }
+  function chantFaux(pc) {
+    if (!E || E.fini || !ETAPES[E.etape].chant || E.mode === "nom") return;
+    faute("Faux : " + NOM_PC[pc] + " au lieu de " + E.items[E.cur].nom);
+    if (M.opt.cont) avancer();
+  }
+  function nomDit(nom, source) {
+    if (!E || E.fini || !ETAPES[E.etape].chant) return;
+    const i = NOMS.indexOf(nom); if (i < 0) return;
+    const it = E.items[E.cur], bon = "CDEFGAB"[i] === "CDEFGAB"[it.l];
+    const secours = source === "bouton" && (E.mode === "chant" || Mi.etat !== "on");
+    if (E.mode === "chant" && !secours) return;
+    if (!bon) { faute("Faux : " + nom + " au lieu de " + it.nom); if (M.opt.cont) avancer(); return; }
+    if (E.mode === "chant-nom" && !secours) { E.nOk = true; if (E.hOk) avancer(); return; }
+    avancer();
+  }
+  function hauteurStable(pc) {          // une hauteur tenue (assez longtemps) a été entendue
+    if (!E || E.fini || !E.items[E.cur]) return;
+    const it = E.items[E.cur], av = E.items[E.cur - 1];
+    if (pc === it.pc) return chantJuste();
+    if (av && av.pc === pc) return;                       // la note d'avant qui sonne encore
+    chantFaux(pc);
+  }
+
+  // ---------- micro (même méthode que Lecture à vue) ----------
+  function hauteur(buf, sr) {
+    let x = buf, r = sr;
+    if (sr > 30000) { const m = buf.length >> 1; x = new Float32Array(m); for (let i = 0; i < m; i++) x[i] = (buf[2 * i] + buf[2 * i + 1]) * 0.5; r = sr / 2; }
+    const n = x.length;
+    let moy = 0; for (let i = 0; i < n; i++) moy += x[i]; moy /= n;
+    let e = 0; for (let i = 0; i < n; i++) { x[i] -= moy; e += x[i] * x[i]; }
+    const rms = Math.sqrt(e / n);
+    const maxLag = Math.min(Math.floor(r / 62), n >> 1), minLag = Math.max(2, Math.floor(r / 1500)), W = n - maxLag;
+    if (rms < 1e-4 || W < 64) return { f: 0, clarte: 0, rms };
+    const nsdf = new Float32Array(maxLag + 2);
+    for (let t = 0; t <= maxLag + 1 && t < n - W + 1; t++) {
+      let ac = 0, m = 0;
+      for (let i = 0; i < W; i++) { const a = x[i], b = x[i + t]; ac += a * b; m += a * a + b * b; }
+      nsdf[t] = m > 0 ? 2 * ac / m : 0;
+    }
+    const pics = [];
+    let t = 1;
+    while (t <= maxLag && nsdf[t] > 0) t++;
+    while (t <= maxLag) {
+      while (t <= maxLag && nsdf[t] <= 0) t++;
+      let best = -1, bv = 0;
+      while (t <= maxLag && nsdf[t] > 0) { if (nsdf[t] > bv) { bv = nsdf[t]; best = t; } t++; }
+      if (best > 0 && best >= minLag) pics.push([best, bv]);
+    }
+    if (!pics.length) return { f: 0, clarte: 0, rms };
+    const max = pics.reduce((m, p) => Math.max(m, p[1]), 0);
+    const p = pics.find((q) => q[1] >= 0.88 * max);
+    const k = p[0], a = nsdf[k - 1], b = nsdf[k], c = nsdf[k + 1], den = a - 2 * b + c;
+    const dk = den ? 0.5 * (a - c) / den : 0;
+    return { f: r / (k + borne(dk, -0.5, 0.5)), clarte: b, rms };
+  }
+  const Mi = { ctx: null, an: null, flux: null, buf: null, t: 0, plancher: 0.003, dernier: null, compte: 0, arme: true, etat: "eteint" };
+  async function allumerMicro() {
+    if (Mi.etat === "on" || Mi.etat === "attente") return;
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { Mi.etat = "ko"; return micro(); }
+    Mi.etat = "attente";
+    try {
+      Mi.flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      Mi.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (Mi.ctx.state === "suspended") await Mi.ctx.resume().catch(() => null);
+      const src = Mi.ctx.createMediaStreamSource(Mi.flux);
+      Mi.an = Mi.ctx.createAnalyser(); Mi.an.fftSize = 4096;
+      src.connect(Mi.an);
+      Mi.buf = new Float32Array(Mi.an.fftSize);
+      Mi.etat = "on";
+      clearInterval(Mi.t); Mi.t = setInterval(ecouter, 35);
+      try { if (navigator.wakeLock) Mi.reveil = await navigator.wakeLock.request("screen"); } catch (e) { /* pas grave */ }
+    } catch (e) { Mi.etat = "ko"; }
+    micro();
+  }
+  function eteindreMicro() {
+    clearInterval(Mi.t);
+    try { Mi.flux && Mi.flux.getTracks().forEach((x) => x.stop()); } catch (e) {}
+    try { Mi.ctx && Mi.ctx.close(); } catch (e) {}
+    try { Mi.reveil && Mi.reveil.release(); } catch (e) {}
+    Object.assign(Mi, { ctx: null, an: null, flux: null, etat: "eteint", arme: true, dernier: null, compte: 0 });
+    micro();
+  }
+  function micro() {
+    const p = $("#p-micro"), chant = E && !E.fini && ETAPES[E.etape].chant && E.mode !== "nom";
+    p.hidden = !chant; p.classList.toggle("on", Mi.etat === "on"); p.classList.toggle("ko", Mi.etat === "ko");
+    if (chant && Mi.etat === "ko") {
+      $("#touches").hidden = false;
+      if (!$("#msg").textContent) message("Micro indisponible : touche le nom des notes.");
+    }
+  }
+  function ecouter() {
+    if (!Mi.an) return;
+    Mi.an.getFloatTimeDomainData(Mi.buf);
+    const h = hauteur(Mi.buf, Mi.ctx.sampleRate), env = h.rms;
+    Mi.plancher = env < Mi.plancher ? Mi.plancher * 0.8 + env * 0.2 : Math.min(0.05, Mi.plancher * 1.002 + 1e-6);
+    const seuil = Math.max(0.006, Mi.plancher * 3);
+    let pc = -1;
+    if (env > seuil && h.f >= 70 && h.f <= 1400 && h.clarte > 0.88) pc = ((Math.round(69 + 12 * Math.log2(h.f / 440)) % 12) + 12) % 12;
+    if (pc >= 0 && pc === Mi.dernier) Mi.compte++; else { Mi.dernier = pc >= 0 ? pc : null; Mi.compte = pc >= 0 ? 1 : 0; Mi.arme = true; }
+    if (env < seuil) Mi.arme = true;
+    if (pc < 0 || !Mi.arme || !E || E.fini || !E.items[E.cur]) return;
+    const it = E.items[E.cur];
+    if (pc === it.pc && Mi.compte >= 3) { Mi.arme = false; hauteurStable(pc); }
+    else if (pc !== it.pc && Mi.compte >= 8) { Mi.arme = false; hauteurStable(pc); }
+  }
+
+  // ---------- clavier MIDI ----------
+  const MI = { etat: "eteint", acc: null, tenues: new Map(), derniere: new Map() };
+  function allumerMidi() {
+    if (MI.acc) return brancherMidi();
+    if (!navigator.requestMIDIAccess) { MI.etat = "absent"; return pastilleMidi(); }
+    if (MI.etat === "attente") return;
+    MI.etat = "attente";
+    navigator.requestMIDIAccess().then((acc) => { MI.acc = acc; acc.onstatechange = brancherMidi; brancherMidi(); })
+      .catch(() => { MI.etat = "ko"; pastilleMidi(); infoMidi(); });
+  }
+  function brancherMidi() {
+    let n = 0;
+    if (MI.acc) MI.acc.inputs.forEach((inp) => { n++; inp.onmidimessage = midi; });
+    const avant = MI.etat;
+    MI.etat = !MI.acc ? MI.etat : n ? "on" : "vide";
+    MI.tenues.clear(); pastilleMidi();
+    if (MI.etat === "on" && avant !== "on" && /MIDI/.test($("#msg").textContent)) message("");
+    if (MI.etat !== "on") infoMidi();
+  }
+  function pastilleMidi() { const p = $("#p-midi"); p.classList.toggle("on", MI.etat === "on"); p.classList.toggle("ko", MI.etat === "ko" || MI.etat === "absent"); }
+  function midi(e) {
+    const d = e && e.data; if (!d || d.length < 3) return;
+    const type = d[0] & 0xf0, n = d[1], q = performance.now();
+    if (type === 0x80 || (type === 0x90 && !d[2])) { MI.tenues.delete(n); return; }
+    if (type !== 0x90) return;
+    const tenue = MI.tenues.get(n);
+    if (tenue !== undefined && q - tenue < 1500) return;
+    if (q - (MI.derniere.has(n) ? MI.derniere.get(n) : -1e9) < 70) return;
+    MI.tenues.set(n, q); MI.derniere.set(n, q);
+    noteOn(n);
+  }
+
+  // ---------- noms dits à la voix ----------
+  const V = { rec: null, etat: "eteint", voulu: false };
+  const MOTS = { do: "do", dos: "do", "dô": "do", "ré": "ré", re: "ré", rai: "ré", raie: "ré", rez: "ré", mi: "mi", mie: "mi", mis: "mi",
+    fa: "fa", sol: "sol", sole: "sol", la: "la", "là": "la", si: "si", scie: "si", ci: "si", six: "si" };
+  function allumerVoix() {
+    V.voulu = true;
+    if (V.rec || V.etat === "ko") return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { V.etat = "ko"; $("#touches").hidden = false; return; }
+    const rec = new SR();
+    rec.lang = "fr-FR"; rec.continuous = true; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (!e.results[i].isFinal) continue;
+        for (const m of String(e.results[i][0].transcript || "").toLowerCase().split(/[^a-zàâçéèêëîïôûùü]+/)) if (MOTS[m]) nomDit(MOTS[m], "voix");
+      }
+    };
+    rec.onerror = (e) => { if (e && (e.error === "not-allowed" || e.error === "service-not-allowed")) { V.etat = "ko"; $("#touches").hidden = false; } };
+    rec.onend = () => { if (V.rec === rec) V.rec = null; if (V.voulu && V.etat !== "ko") setTimeout(allumerVoix, 300); };
+    try { rec.start(); V.rec = rec; V.etat = "on"; } catch (e) { V.etat = "ko"; $("#touches").hidden = false; }
+  }
+  function eteindreVoix() { V.voulu = false; const r = V.rec; V.rec = null; if (V.etat !== "ko") V.etat = "eteint"; try { r && r.stop(); } catch (e) { /* déjà arrêtée */ } }
+
+  // ---------- ♪ : entendre la note (ou l'accord) attendue ----------
+  let ac = null;
+  function ecouterAttendu() {
+    if (!E || E.fini || !E.items[E.cur]) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === "suspended") ac.resume().catch(() => {});
+      const t0 = ac.currentTime + 0.02, notes = E.items[E.cur].notes;
+      for (const n of notes) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = "triangle"; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
+        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.22 / Math.sqrt(notes.length), t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t0 + 1.4);
+        o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + 1.5);
+      }
+    } catch (e) { /* pas de son ici */ }
+  }
+
+  // ---------- menu ----------
+  function montrer(q) {
+    $("#menu").hidden = q !== "menu"; $("#exo").hidden = q !== "exo"; $("#b-retour").hidden = q === "menu";
+    if (q === "menu") { eteindreMicro(); eteindreVoix(); menu(); }
+  }
+  function menu() {
+    const [cp, ce] = coachProchain();
+    $("#coach-titre").textContent = "Continuer : " + (cp ? "Partie " + cp : "Enchaînement");
+    $("#coach-sous").textContent = ETAPES[ce].titre;
+    let h = "";
+    for (const p of ORDRE) {
+      const [a, b] = PARTIES[p];
+      h += '<div class="partie"><div class="tete"><b>' + (p ? "Partie " + p : "Enchaînement") + "</b><small>m. " + a + "-" + b + '</small></div><div class="puces">';
+      for (const e of etapesDe(p)) {
+        const v = M.v[cleV(p, e)], cl = v && v.ok ? "ok" : v && v.n ? "essai" : "";
+        h += '<button class="puce ' + cl + (p === cp && e === ce ? " prochaine" : "") + '" data-p="' + p + '" data-e="' + e + '">' + ETAPES[e].court + "</button>";
+      }
+      h += "</div></div>";
+    }
+    $("#liste").innerHTML = h;
+    document.querySelectorAll(".choix").forEach((b) => {
+      const o = b.dataset.o, v = b.dataset.v;
+      b.classList.toggle("on", o === "chant" ? M.opt.chant === v : (!!M.opt[o]) === (v === "1"));
+    });
+    rapport();
+  }
+  function coachDemarrer() { const [p, e] = coachProchain(); lancer(p, e); }
+  $("#coach").addEventListener("click", coachDemarrer);
+  $("#liste").addEventListener("click", (e) => { const b = e.target.closest(".puce"); if (b) lancer(+b.dataset.p, b.dataset.e); });
+  $("#options").addEventListener("click", (e) => {
+    const b = e.target.closest(".choix"); if (!b) return;
+    const o = b.dataset.o, v = b.dataset.v;
+    M.opt[o] = o === "chant" ? v : v === "1"; garder(); menu();
+  });
+  $("#b-retour").addEventListener("click", () => { if (E && !E.fini) clore(false); E = null; montrer("menu"); });
+  $("#b-suite").addEventListener("click", () => suite());
+  $("#b-debut").addEventListener("click", () => recommencer());
+  $("#b-ecoute").addEventListener("click", ecouterAttendu);
+  $("#b-noms").addEventListener("click", () => { M.opt.noms = !M.opt.noms; garder(); peindre(); });
+  $("#touches").innerHTML = NOMS.map((n) => '<button type="button" data-nom="' + n + '">' + n + "</button>").join("");
+  $("#touches").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b) { e.preventDefault(); nomDit(b.dataset.nom, "bouton"); } });
+  addEventListener("keydown", (e) => {
+    if (e.repeat || $("#exo").hidden) return;
+    const T = { d: "do", r: "ré", m: "mi", f: "fa", s: "sol", l: "la", i: "si" }, k = e.key.toLowerCase();
+    if (k === "enter" || k === " ") { e.preventDefault(); suite(); }
+    else if (T[k]) nomDit(T[k], "bouton");
+  });
+  let largeur = 0;
+  addEventListener("resize", () => { clearTimeout(largeur); largeur = setTimeout(() => { if (E && !$("#exo").hidden) dessiner(E.p).then(peindre); }, 250); });
+
+  // ---------- plein écran et fermer ----------
+  $("#b-plein").addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    const d = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else { const f = d.requestFullscreen || d.webkitRequestFullscreen; if (f) try { Promise.resolve(f.call(d, { navigationUI: "hide" })).catch(() => {}); } catch (x) { /* refusé */ } }
+  });
+  if (window.parent !== window) {
+    $("#b-fermer").hidden = false;
+    $("#b-fermer").addEventListener("click", () => { try { window.parent.postMessage({ nova: "fermer-appli", cle: "partition" }, "*"); } catch (e) { /* pas de parent */ } });
+  }
+  addEventListener("pagehide", () => { garder(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { garder(); synchroPiano(); } });
+  const hl = () => { $("#hl").hidden = navigator.onLine !== false; };
+  addEventListener("online", hl); addEventListener("offline", hl); hl();
+  if ("serviceWorker" in navigator && (/\.github\.io$/.test(location.hostname) || params.has("sw"))) navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
+
+  suiviActif = true;
+  addEventListener("online", () => synchroBientot(300));
+  setInterval(() => { if (fileLire().length) synchroPiano(); }, 60000);
+  synchroBientot(TEST ? 200 : 1200);
+
+  // ---------- pour les essais (aucun effet en usage normal) ----------
+  function rapport() { if (TEST) $("#test-sortie").textContent = JSON.stringify(PT.etat()); }
+  window.PT = {
+    lancer, noteOn, midi: (n) => noteOn(n), chante: (m) => hauteurStable(((m % 12) + 12) % 12), dit: (nom) => nomDit(nom, "voix"), bouton: (nom) => nomDit(nom, "bouton"),
+    suite, recommencer, coachProchain, xml: xmlExtrait, dessiner,
+    attendu: () => (E && E.items[E.cur] ? E.items[E.cur].notes.slice() : null),
+    items: () => (E ? E.items.map((x) => ({ t: x.t, notes: x.notes, nom: x.nom })) : null),
+    etat: () => ({ p: E && E.p, etape: E && E.etape, mode: E && E.mode, cur: E && E.cur, n: E && E.items.length, fautes: E && E.fautes, fini: E && E.fini, reussie: E && E.reussie,
+      starts: E && E.starts, msg: $("#msg").textContent, msgErr: $("#msg").className === "err", manque: rendu.manque, v: M.v, opt: M.opt, file: fileLire().filter((e) => e.type === "pt").length }),
+    evts: () => EVTS.map((e) => ({ p: e.p, m: e.m, t: e.t, midi: e.midi, nom: e.nom, main: e.main, fin: e.fin, ids: e.ids.length })),
+    file: () => fileLire(), opt: (o) => { Object.assign(M.opt, o); garder(); if ($("#exo").hidden) menu(); else peindre(); }, menu: () => { E = null; montrer("menu"); },
+    sy: () => Object.assign({}, SY),
+  };
+  montrer("menu");
+  const lp = params.get("partie"), le = params.get("etape");
+  if (lp != null && le) lancer(+lp, le);
+})();
+</script>
+</body>
+</html>
