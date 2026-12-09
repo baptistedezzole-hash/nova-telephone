@@ -106,6 +106,13 @@
   const estNombre = (x) => typeof x === "number" && Number.isFinite(x);
   const estTexte = (x, n) => typeof x === "string" && x.length <= n;
   function tailleJSON(v) { try { return JSON.stringify(v).length; } catch (e) { return Infinity; } }
+  // 09/12 la vidéo HD d'une page vidéo : seulement sa référence (l'original reste sur le gros PC, lu en flux quand le réseau est là)
+  function hdVideo(x) {
+    if (!x || typeof x !== "object" || !/^[0-9a-f]{64}$/.test(String(x.sha || ""))) throw new Error("vidéo HD : empreinte invalide");
+    const t = Math.floor(Number(x.taille) || 0);
+    return { sha: x.sha, mime: /^video\/(mp4|webm|quicktime|x-matroska)$/.test(x.mime || "") ? x.mime : "video/mp4",
+             taille: t > 0 && t < 64 * 1024 ** 3 ? t : 0 };
+  }
   // renvoie la valeur nettoyée, ou undefined si invalide (le champ est alors ignoré, partout pareil)
   function validerChamp(type, nom, v) {
     if (v === null) return null;                                  // null = champ effacé
@@ -1380,6 +1387,7 @@
             for (const p of cmd.partitionsImg) ev.partition.push({ sha: await c.ajouterBlob(p.octets, p.mime || "image/png"), l: p.l || 1000, h: p.h || 1414, mime: p.mime || "image/png" });
           }
           const version = String(cmd.version || "").trim().slice(0, 20); if (version) ev.version = version;
+          if (cmd.hd) ev.hd = hdVideo(cmd.hd);   // 09/12 l'original HD (lu en flux) ; la petite copie reste pour hors ligne
           // les repères : la seconde où commence chaque page. Sans repères, la partition ne suit pas (on la tourne à la main).
           const poserTemps = (l) => {
             const T = cmd.temps;
@@ -1425,6 +1433,7 @@
             // ce qui n'est pas redonné reste (la partition ou le son d'avant)
             if (!ev.son && avantV.son) ev.son = avantV.son;
             if (!ev.version && avantV.version) ev.version = avantV.version;
+            if (cmd.hd === undefined && avantV.hd && avantV.sha === ev.sha) ev.hd = avantV.hd;   // même vidéo : sa HD reste ; hd:null l'enlève
           }
           c.modifier(o.id, { ext_video: ev });
           if (cmd.intercalaire && String(cmd.intercalaire).trim()) {      // rangée en fin de section de l'intercalaire (créé s'il manque)
@@ -1445,8 +1454,27 @@
             });
           }
           const modes = ["vidéo"].concat(ev.partition ? ["partition"] : [], ev.son ? ["bande son"] : []);
-          r.modes = modes;
+          r.modes = modes; r.hd = !!ev.hd;
           r.dit = "Page vidéo « " + titreV + " » " + (r.creee ? "ajoutée" : "mise à jour") + " dans « " + (k.titre || nomK) + " »" + (r.intercalaire ? ", intercalaire « " + r.intercalaire + " »" : "") + " : " + modes.join(" · ") + ".";
+          break;
+        }
+        case "video-hd": {                                    // 09/12 relie (ou enlève : hd null) l'original HD d'une page vidéo, sans rien changer d'autre
+          // { id } ou { dans, titre } ; hd: {sha, mime, taille} | null
+          let o = null;
+          if (cmd.id) o = c.obtenir(String(cmd.id));
+          else {
+            const k = c.trouver(String(cmd.dans || ""), { type: "classeur" });
+            const tv = plat(String(cmd.titre || ""));
+            if (k && tv) o = c.enfants(k.id).find((x) => x.type === "feuille" && x.ext_video && plat(x.titre || "") === tv);
+          }
+          if (!o || o.type !== "feuille" || !o.ext_video) throw new Error("je ne trouve pas cette page vidéo");
+          const ev = Object.assign({}, o.ext_video);
+          if (cmd.hd === null) delete ev.hd; else ev.hd = hdVideo(cmd.hd);
+          ev.maj = Date.now();
+          if (tailleJSON(ev) > 30 * 1024) throw new Error("page vidéo : trop gros");
+          c.modifier(o.id, { ext_video: ev });
+          r.id = o.id; r.hd = !!ev.hd;
+          r.dit = "Page vidéo « " + (o.titre || "") + " » : " + (ev.hd ? "version HD reliée." : "version HD enlevée.");
           break;
         }
         case "livre": {                                       // 30/11 un livre (document entier, un PDF en images) rangé dans un coffret
@@ -1753,7 +1781,7 @@
           break;
         }
         case "capacites": {                                   // 01/12 ce que cette version sait faire (cartable.py refuse de poser des données qu'une ancienne version ne saurait pas lire)
-          r.capacites = { livre_cles: 1, zones_ecoute: 1, deplacer_pages: 1, zones_auto: 1, ecoute_source: 1 };
+          r.capacites = { livre_cles: 1, zones_ecoute: 1, deplacer_pages: 1, zones_auto: 1, ecoute_source: 1, video_hd: 1 };
           r.dit = "Cette version sait poser des livres à partitions écoutables.";
           break;
         }
