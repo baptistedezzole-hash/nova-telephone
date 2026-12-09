@@ -88,6 +88,16 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 #b-suite{flex:1;background:var(--accent)!important;border-color:var(--accent)!important;color:#fff;font-size:clamp(19px,3vh,26px)!important}
 #b-suite:active,#bas button:active{transform:scale(.98)}
 #b-noms.on{background:#2b2160;border-color:var(--accent)}
+#morceaux{display:flex;gap:8px;flex-wrap:wrap;flex:none}
+.mo{background:#1b1340;border:1px solid #43378a;border-radius:999px;padding:6px 14px;font-size:14px;font-weight:700;color:#d9d0ff;min-height:36px}
+.mo.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.entete{display:flex;align-items:flex-end;gap:10px;flex:none}
+.entete > div{flex:1;min-width:0}
+#b-morceau{flex:none;background:#1b1340;border:1px solid #43378a;border-radius:14px;padding:8px 14px;font-weight:700;font-size:14px;min-height:40px;color:#d9d0ff}
+#b-morceau.on,#b-partie.on{background:var(--orange)!important;border-color:var(--orange)!important;color:#fff}
+.partie .tete .ec{margin-left:auto;width:36px;height:36px;border-radius:50%;background:#1b1340;border:1px solid #43378a;color:#d9d0ff;font-size:13px;flex:none;padding:0}
+.partie .tete .ec.on{background:var(--orange);border-color:var(--orange);color:#fff}
+#rendu svg g.note.pt-son, #rendu svg g.note.pt-son :not(text){fill:#e08a1e !important;stroke:#e08a1e !important}
 #test-sortie{display:none}
 @media (orientation:landscape) and (max-height:600px){ #coach{min-height:64px} #bas button{min-height:52px} }
 </style>
@@ -105,7 +115,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
 <section id="menu">
   <a id="vers-piano" href="lecture-vue.html">‹ Menu Piano</a>
-  <div><div class="titre">Lacrimosa</div><div class="sous">Mozart · Thalberg, op. 70 n° 5 — m. 1-12</div></div>
+  <div id="morceaux"></div>
+  <div class="entete"><div><div class="titre" id="m-titre"></div><div class="sous" id="m-sous"></div></div><button id="b-morceau">▶ Écouter le morceau</button></div>
   <button id="coach"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l12 8-12 8z"/></svg></span><span><b id="coach-titre">Continuer</b><small id="coach-sous"></small></span></button>
   <div id="liste"></div>
   <div id="options">
@@ -123,7 +134,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <div id="feuille"><div id="rendu"><div class="attente">Chargement de la partition…</div></div></div>
   <div id="msg"></div>
   <div id="touches" hidden></div>
-  <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-suite">Suite ▶</button></div>
+  <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-partie" aria-label="Écouter la partie">Écouter</button><button id="b-suite">Suite ▶</button></div>
 </section>
 <pre id="test-sortie"></pre>
 
@@ -241,12 +252,115 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   let sySoon = 0;
   const synchroBientot = (ms) => { clearTimeout(sySoon); sySoon = setTimeout(synchroPiano, ms == null ? 800 : ms); };
 
-  // ---------- le morceau : Lacrimosa, m. 1-12, recopié note par note (vérifié contre la partition) ----------
-  // Jeton : [-]hauteurs/durée[drapeaux] ; durée en croches (12/8) ; « - » = fin de liaison (pas rejouée), « _ » = liée à la suivante,
-  // G / D = main qui joue (sinon : portée 1 et 2 = main droite, portée 3 = main gauche) ; « ! » = altération affichée de précaution.
+  // ---------- les morceaux, recopiés note par note (vérifiés contre la partition) ----------
+  // Jeton : [-]hauteurs/durée[drapeaux] ; durée en croches (12 croches par mesure) ; « - » = fin de liaison (pas rejouée), « _ » = liée à la suivante,
+  // G / D = main qui joue (sinon : la main de la portée) ; « ! » = altération affichée (comme sur la partition).
   // r/n = silence, x/n = rien (place de l'autre voix), @G / @F = changement de clé.
   const paires = (s) => s.split("|").map((p) => { const [a, b] = p.trim().split(/\s+/); return "r/1," + a + "/1," + b + "/1"; }).join(",");
   const motif = (s, m) => s.split("|").map((c) => m.replace("c/", c.trim() + "/")).join(",");
+  // Dido's Lament (Purcell, « When I am laid in earth ») pour piano seul, arrangement de Ruoshi Sun (IMSLP 782247, CC BY-SA 4.0),
+  // recopié mesure par mesure depuis le PDF (levée m. 0 + m. 1-55 en 3/2 ; m. 0 complétée par un silence invisible). Aucun doigté (le PDF n'en a pas).
+  const SUN_MD = {
+    0: "x/8,r/4",
+    1: "r/12", 2: "r/12", 3: "r/12", 4: "r/12",
+    5: { v1: "G4/4,A4/4,Bb4/4", v2: "Bb3 D4/8,Bb3 D4/4" },
+    6: { v1: "Bb4/4,A4/4,B4!/4", v2: "C4 D4/8,D4/4" },
+    7: { v1: "C5/3,Bb4!/1,A4/3,G4/1,F#4/3,G4/1", v2: "D4 G4/4,C4/4,C4/4" },
+    8: { v1: "x/8,D5/3,Eb5/1", v2: "C4 D4 F#4/8,D4/4" },
+    9: { v1: "D5/3,C5/1,Bb4/6,A4/2", v2: "Eb4/4,D4/8" },
+    10: { v1: "Bb4/8,Eb5/4", v2: "D4/8,G4/4" },
+    11: { v1: "Eb5/2,A4/2,A4/4,D5/4", v2: "A4/8,Bb4/2,A4/2" },
+    12: { v1: "D5/1,G4/1,G4/2,A4/4,G4/3,F#4/1", v2: "D4 G4/4,F#4/4,G4/4" },
+    13: "C4 F#4 A4/8,D4 G4/4",
+    14: "Eb4 G4/4,D4 F#4/8",
+    15: { v1: "G4/4,A4/4,Bb4/4", v2: "D4 G4/4,C4/4,Bb3/4", v3: "x/4,D4/8" },
+    16: { v1: "Bb4/4,A4/4,B4!/4", v2: "C4 D4/8,D4/4" },
+  };
+  const SUN_MG = {
+    0: "x/8,G3/4",
+    1: "F#3/8,F3!/4", 2: "E3!/8,Eb3/4", 3: "D3/8,Bb2/4", 4: "C3/4,D3/8",
+    5: "G2 G3/8,G3/4",
+    6: "F#3 A3/8,F3! A3/4",
+    7: "E3! G3/8,Eb3 G3/4",
+    8: "D3 A3/8,Bb2 G3 Bb3/4",
+    9: { v1: "A3/4,A3/8", v2: "G3/8,F#3/4", v3: "C3/4,D3/4,D2/4" },
+    10: { v1: "G3/4,G4/4,Eb4/4", v2: "G2/8,G3 Bb3/4" },
+    11: { v1: "C4/4,D4/8", v2: "F#3 A3/8,F3! A3/4" },
+    12: { v1: "Bb3/4,C4/8", v2: "E3!/8,Eb3/4" },
+    13: "D3 A3/8,Bb2 Bb3/4",
+    14: { v1: "A3/4,A3/8", v2: "C3/4,D3/4,D2/4" },
+    15: { v1: "Bb3/4,A3/4,G3/4", v2: "G2/8,x/4" },
+    16: "F#3 A3/8,F3! A3/4",
+  };
+  // 17-20 = 7-10 ; 21 : MD = 11
+  for (let m = 17; m <= 20; m++) { SUN_MD[m] = SUN_MD[m - 10]; SUN_MG[m] = SUN_MG[m - 10]; }
+  SUN_MD[21] = SUN_MD[11];
+  SUN_MG[21] = { v1: "C4 E4/4,D4/4_,-D4/4", v2: "F#3/8,F3! A3/4" };
+  SUN_MD[22] = { v1: SUN_MD[12].v1, v2: "G4/4,F#4/4,G4/4" };
+  SUN_MG[22] = { v1: "Bb3 D4/4,C4/8", v2: "E3!/8,Eb3/4" };
+  SUN_MD[23] = SUN_MD[13]; SUN_MG[23] = SUN_MG[13];
+  SUN_MD[24] = { v1: "r/8,r/2,D5/2", v2: "Eb4 G4/4,D4 F#4/8" }; SUN_MG[24] = SUN_MG[14];
+  SUN_MD[25] = { v1: "D5/3,D5/1,D5/4,r/4", v2: "D4 G4/8,D4 Bb4/4" };
+  SUN_MG[25] = "G2 Bb3/8,G3 Bb3/4";
+  SUN_MD[26] = { v1: "r/8,r/2,D5/2", v2: "D4 Bb4/4,Eb4 A4/4,D4 A4/4" };
+  SUN_MG[26] = { v1: "C4/8,A3/4", v2: "F#3/8,F3!/4" };
+  SUN_MD[27] = { v1: "D5/3,D5/1,D5/4,r/4", v2: "G4 A4/4,G4/4,G4 C5/4" };
+  SUN_MG[27] = "E3! Bb3/8,Eb3 G3/4";
+  SUN_MD[28] = { v1: "r/8,D5/4", v2: "C5/4,Bb4/4,G4 Bb4/4", v3: "F#4/8,x/4" };
+  SUN_MG[28] = "D3 A3/8,Bb2 G3/4";
+  Object.assign(SUN_MD, {
+    29: { v1: "A4 C5/4,G4 Bb4/4,A4 C5/2,F#4 A4/2", v2: "Eb4/4,D4/8" },
+    30: { v1: "Bb4/3,C5/1,A4 C5/6,D5/2", v2: "D4 G4/4,Eb4/8" },
+    31: { v1: "x/8,r/2,D5/2", v2: "D4 A4 D5/8,A4 D5/4" },
+    32: { v1: "G5/3,G5/1,G5/6,C5/2", v2: "D5/4,C5/8", v3: "Bb4/6,A4/2,G4/4" },
+    33: { v1: "D5/1,Eb5/1,F5/4,Eb5/2,D5/4", v2: "C5/4,Bb4/8", v3: "A4/8,G4/4" },
+    34: { v1: "C5/2,Bb4/2,Bb4/4,A4/2,G4/2", v2: "A4/2,G4/2,G4/4,F#4/4", v3: "Eb4/4,D4/8" },
+    35: { v1: "x/8,r/2,D5/2", v2: "D4 G4 A4/8,D4 Bb4/4" },
+    36: { v1: "D5/3,D5/1,D5/4,r/4", v2: "Bb4/4,A4/4,A4/4", v3: "D4/8,D4/4" },
+    37: { v1: "x/8,r/2,D5/2", v2: "A4/4,G4/4,C5/4", v3: "D4/4,E4!/2,F#4/2,G4/4" },
+    38: { v1: "D5/3,D5/1,D5/4,r/2,D5/2", v2: "C5/4,Bb4/4,Bb4/4", v3: "F#4/8,G4/4" },
+  });
+  Object.assign(SUN_MG, {
+    29: { v1: "A3/4,Bb3/4,A3/4", v2: "C3/4,D3/4,D2/4" },
+    30: { v1: "G3/4,F#3/4,G3/4", v2: "G2/8,x/4" },
+    31: "F#3 A3/8,F3! A3/4",
+    32: { v1: "G3/4,C4/4,Eb4/4", v2: "E3!/8,Eb3/4" },
+    33: { v1: "A3/4,D4/8", v2: "D3/8,Bb2/4" },
+    34: { v1: "G3/4,D4/4,C4/4", v2: "C3/4,D3/4,D2/4" },
+    35: "G2 Bb3/8,G3 Bb3/4",
+    36: { v1: "C4/8,A3/4", v2: "F#3/8,F3!/4" },
+    37: { v1: "Bb3/4,C4/2,Bb3/2,A3/2,G3/2", v2: "E3!/8,Eb3/4" },
+    38: "D3 A3/8,Bb2 G3/4",
+  });
+  // 39-44 = 29-34
+  for (let m = 39; m <= 44; m++) { SUN_MD[m] = SUN_MD[m - 10]; SUN_MG[m] = SUN_MG[m - 10]; }
+  Object.assign(SUN_MD, {
+    45: { v1: "x/8,Bb4/4", v2: "D4 G4/12" },
+    46: { v1: "r/8,D5/4", v2: "Bb4/4,A4/4,A4/4" },
+    47: { v1: "D5/4,C#5/4,C5!/4", v2: "A4/4,G4/6,A4/2" },
+    48: { v1: "r/8,G5/4", v2: "C5/4,B4!/4,Bb4/4", v3: "F#4/8,x/4" },
+    49: { v1: "G5/4,F#5/4,F5!/4", v2: "Bb4/4,A4/4,D5/4" },
+    50: { v1: "F5/4,E5!/4,Eb5/4", v2: "D5/6,D5/2,C5/3,Bb4/1" },
+    51: { v1: "Eb5/4,D5/4,D5/4", v2: "A4/8,A4/4", v3: "D4/8,C4/4" },
+    52: { v1: "D5/4,C#5/4,C5!/4", v2: "Bb4/6,A4/2,G4/4", v3: "G4/8,G4/4" },
+    53: { v1: "C5/4,B4!/4,Bb4/4", v2: "A4/8,G4/4", v3: "F#4/8,D4/4" },
+    54: "Eb4 G4 A4/4,D4 F#4 A4/6,D4 G4/2",
+    55: "D4 G4/4,r/8",
+  });
+  Object.assign(SUN_MG, {
+    45: "G2 Bb3/8,G3/4",
+    46: "F#3/8,F3!/4",
+    47: "E3!/8,Eb3/4",
+    48: { v1: "x/8,D4/4", v2: "D3/8,Bb2/4" },
+    49: { v1: "D4/4,C4/4,A3/4", v2: "C3/4,D3/4,D2/4" },
+    50: { v1: "Bb3/8,C4/4", v2: "G2/8,G2 G3/4" },
+    51: "F#2 F#3/8,F2! F3!/4",
+    52: "E2! E3!/8,Eb2 Eb3/4",
+    53: "D2 D3/8,Bb1 Bb2/4",
+    54: "C2 C3/4,D2 D3/4,D1 D2/4",
+    55: "G1 G2/4,r/8",
+  });
+  // Lacrimosa (Mozart, transcription Thalberg op. 70 n° 5), m. 1-12 en 12/8.
   const P1 = {
     1: "r/1,C#5/1,D5/1,r/1,A5/1,Bb5/1,r/1,D5/1,C#5/1,r/1,C6!/1,Bb5/1",
     2: paires("A5 D6|Bb5 G5|E5 F5|A5 C#5"),
@@ -287,7 +401,19 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     11: "G3 Bb3 Eb4/2,r/1,G2 Eb3 Bb3/2,r/1,Ab2 Bb2 Bb3/2,r/1,Ab3 Bb3/2,r/1",
     12: { v1: "A3! D4/2,r/1,A2 A3/2,r/1,F3/3_,-F3/1,Bb3/1,Ab3/1", v2: "x/6,Bb2 Bb3/2,r/1,Bb2/2,r/1" },
   };
-  const PORTEES = [P1, P2, P3], MAIN_DEF = ["D", "D", "G"], CLE_DEP = ["G", "G", "F"], NB_MES = 12;
+  const MORCEAUX = {
+    "dido-sun": { id: "dido-sun", titre: "Dido's Lament", sous: "Purcell · piano seul, arrangement Ruoshi Sun",
+      portees: [SUN_MD, SUN_MG], main: ["D", "G"], cle: ["G", "F"], deb: 0, fin: 55, fifths: -2, beats: 3, beatType: 2, alt: { B: -1, E: -1 },
+      ligature: 4, croche: 0.4, accordMG: true, prefixe: "dido-sun/",
+      parties: { 1: [0, 4], 2: [5, 9], 3: [10, 14], 4: [15, 19], 5: [20, 24], 6: [25, 28], 7: [29, 34], 8: [35, 38], 9: [45, 50], 10: [51, 55], 0: [0, 55] },
+      ordre: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0] },
+    lacrimosa: { id: "lacrimosa", titre: "Lacrimosa", sous: "Mozart · Thalberg, op. 70 n° 5",
+      portees: [P1, P2, P3], main: ["D", "D", "G"], cle: ["G", "G", "F"], deb: 1, fin: 12, fifths: -1, beats: 12, beatType: 8, alt: { B: -1 },
+      ligature: 3, croche: 0.4, accordMG: true, prefixe: "",
+      parties: { 1: [1, 4], 2: [5, 8], 3: [9, 12], 0: [1, 12] }, ordre: [1, 2, 3, 0] },
+  };
+  const LISTE_MO = ["dido-sun", "lacrimosa"];     // Dido's Lament (Ruoshi Sun) en premier (10/12)
+  const CPM = 12;                              // croches par mesure (12/8 et 3/2)
   const NOMS = ["do", "ré", "mi", "fa", "sol", "la", "si"], LETTRES = "CDEFGAB", DEMI = [0, 2, 4, 5, 7, 9, 11];
   const NOM_PC = ["do", "do♯", "ré", "mi♭", "mi", "fa", "fa♯", "sol", "sol♯", "la", "si♭", "si"];
   function hauteurDe(s) {
@@ -304,64 +430,69 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const dr = m[4] || "";
     return { k: "n", fin: !!m[1], h: m[2].trim().split(/\s+/).map(hauteurDe), d: +m[3], lie: dr.includes("_"), main: dr.includes("G") ? "G" : dr.includes("D") ? "D" : null };
   }
-  // VOIX[p][m] = [[jetons voix 1], [jetons voix 2]?] ; EVTS = toutes les notes (t en croches depuis le début)
-  const VOIX = PORTEES.map((P) => { const o = {}; for (let m = 1; m <= NB_MES; m++) { const v = P[m]; o[m] = (typeof v === "string" ? [v] : [v.v1, v.v2]).map((x) => x.split(",").map(jeton)); } return o; });
-  const EVTS = [];
-  const CLE_AU_DEBUT = PORTEES.map(() => ({}));       // clé de chaque portée au début de chaque mesure
-  VOIX.forEach((V, p) => {
-    let cle = CLE_DEP[p];
-    for (let m = 1; m <= NB_MES; m++) {
-      CLE_AU_DEBUT[p][m] = cle;
-      V[m].forEach((jl, v) => {
-        let pos = 0;
-        for (const j of jl) {
-          if (j.k === "cle") { cle = j.cle; continue; }
-          if (j.k === "n") for (const h of j.h) EVTS.push({ n: EVTS.length, p, m, v, t: (m - 1) * 12 + pos, midi: h.midi, nom: h.nom, main: j.main || MAIN_DEF[p], fin: j.fin, ids: [] });
-          pos += j.d;
-        }
-        if (pos !== 12) throw new Error("mesure " + m + " portée " + (p + 1) + " : " + pos + " croches au lieu de 12");
-      });
-    }
-  });
+  // Le morceau en cours : VOIX[p][m] = [[jetons voix 1], [jetons voix 2]?] ; EVTS = toutes les notes (t en croches depuis la 1re mesure)
+  let MO = null, PORTEES = [], MAIN_DEF = [], DEB = 1, FIN = 1, VOIX = [], EVTS = [], CLE_AU_DEBUT = [], PARTIES = {}, ORDRE = [];
+  function construire(id) {
+    MO = MORCEAUX[id] || MORCEAUX[LISTE_MO[0]];
+    PORTEES = MO.portees; MAIN_DEF = MO.main; DEB = MO.deb; FIN = MO.fin; PARTIES = MO.parties; ORDRE = MO.ordre;
+    VOIX = PORTEES.map((P) => { const o = {}; for (let m = DEB; m <= FIN; m++) { const v = P[m]; o[m] = (typeof v === "string" ? [v] : [v.v1, v.v2, v.v3].filter(Boolean)).map((x) => x.split(",").map(jeton)); } return o; });
+    EVTS = [];
+    CLE_AU_DEBUT = PORTEES.map(() => ({}));       // clé de chaque portée au début de chaque mesure
+    VOIX.forEach((V, p) => {
+      let cle = MO.cle[p];
+      for (let m = DEB; m <= FIN; m++) {
+        CLE_AU_DEBUT[p][m] = cle;
+        V[m].forEach((jl, v) => {
+          let pos = 0;
+          for (const j of jl) {
+            if (j.k === "cle") { cle = j.cle; continue; }
+            if (j.k === "n") for (const h of j.h) EVTS.push({ n: EVTS.length, p, m, v, t: (m - DEB) * CPM + pos, d: j.d, midi: h.midi, nom: h.nom, main: j.main || MAIN_DEF[p], fin: j.fin, ids: [] });
+            pos += j.d;
+          }
+          if (pos !== CPM) throw new Error(MO.id + " mesure " + m + " portée " + (p + 1) + " : " + pos + " croches au lieu de " + CPM);
+        });
+      }
+    });
+  }
 
   // ---------- MusicXML d'un extrait (fabriqué ici : notes, liaisons, altérations, ligatures, deux voix) ----------
-  const DUREES = { 1: ["eighth", 0], 2: ["quarter", 0], 3: ["quarter", 1], 4: ["half", 0], 6: ["half", 1], 12: ["whole", 1] };
+  const DUREES = { 1: ["eighth", 0], 2: ["quarter", 0], 3: ["quarter", 1], 4: ["half", 0], 6: ["half", 1], 7: ["half", 2], 8: ["whole", 0], 12: ["whole", 1] };
+  const typeXml = (d) => "<type>" + DUREES[d][0] + "</type>" + "<dot/>".repeat(DUREES[d][1]);
   const CLES = { G: "<sign>G</sign><line>2</line>", F: "<sign>F</sign><line>4</line>" };
   function xmlExtrait(a, b) {
     let x = '<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1"><part-list><part-group type="start" number="1"><group-symbol>brace</group-symbol><group-barline>yes</group-barline></part-group>';
-    for (let p = 0; p < 3; p++) x += '<score-part id="P' + (p + 1) + '"><part-name print-object="no"></part-name></score-part>';
+    for (let p = 0; p < PORTEES.length; p++) x += '<score-part id="P' + (p + 1) + '"><part-name print-object="no"></part-name></score-part>';
     x += '<part-group type="stop" number="1"/></part-list>';
-    for (let p = 0; p < 3; p++) {
+    for (let p = 0; p < PORTEES.length; p++) {
       x += '<part id="P' + (p + 1) + '">';
       for (let m = a; m <= b; m++) {
         x += '<measure number="' + m + '">';
-        if (m === a) x += "<attributes><divisions>1</divisions><key><fifths>-1</fifths><mode>minor</mode></key><time><beats>12</beats><beat-type>8</beat-type></time><clef>" + CLES[CLE_AU_DEBUT[p][m]] + "</clef></attributes>";
+        if (m === a) x += "<attributes><divisions>1</divisions><key><fifths>" + MO.fifths + "</fifths><mode>minor</mode></key><time><beats>" + MO.beats + "</beats><beat-type>" + MO.beatType + "</beat-type></time><clef>" + CLES[CLE_AU_DEBUT[p][m]] + "</clef></attributes>";
         const voix = VOIX[p][m], deux = voix.length > 1, etat = {};
-        const altDe = (h) => { const k = h.pas + h.oct; return k in etat ? etat[k] : h.pas === "B" ? -1 : 0; };
+        const altDe = (h) => { const k = h.pas + h.oct; return k in etat ? etat[k] : (MO.alt[h.pas] || 0); };
         voix.forEach((jl, v) => {
-          if (v) x += "<backup><duration>12</duration></backup>";
+          if (v) x += "<backup><duration>" + CPM + "</duration></backup>";
           let pos = 0;
           const croche = (i) => i >= 0 && i < jl.length && jl[i].k === "n" && jl[i].d === 1;
           const posDe = []; { let q = 0; for (const j of jl) { posDe.push(q); if (j.k !== "cle") q += j.d; } }
           jl.forEach((j, i) => {
             if (j.k === "cle") { x += "<attributes><clef>" + CLES[j.cle] + "</clef></attributes>"; return; }
             if (j.k === "x") {           // silence invisible (un <forward> fait perdre le temps des notes suivantes à Verovio)
-              x += DUREES[j.d] ? '<note print-object="no"><rest/><duration>' + j.d + "</duration><voice>" + (v + 1) + "</voice><type>" + DUREES[j.d][0] + "</type>" + (DUREES[j.d][1] ? "<dot/>" : "") + "</note>"
+              x += DUREES[j.d] ? '<note print-object="no"><rest/><duration>' + j.d + "</duration><voice>" + (v + 1) + "</voice>" + typeXml(j.d) + "</note>"
                 : "<forward><duration>" + j.d + "</duration></forward>";
               pos += j.d; return;
             }
             if (j.k === "r") {
-              x += "<note><rest" + (j.d === 12 ? ' measure="yes"' : "") + "/><duration>" + j.d + "</duration><voice>" + (v + 1) + "</voice>" +
-                (j.d === 12 ? "" : "<type>" + DUREES[j.d][0] + "</type>" + (DUREES[j.d][1] ? "<dot/>" : "")) + "</note>";
+              x += "<note><rest" + (j.d === CPM ? ' measure="yes"' : "") + "/><duration>" + j.d + "</duration><voice>" + (v + 1) + "</voice>" +
+                (j.d === CPM ? "" : typeXml(j.d)) + "</note>";
               pos += j.d; return;
             }
             let beam = "";
             if (j.d === 1) {
-              const temps = Math.floor(posDe[i] / 3);
-              const av = croche(i - 1) && Math.floor(posDe[i - 1] / 3) === temps, ap = croche(i + 1) && Math.floor(posDe[i + 1] / 3) === temps;
+              const temps = Math.floor(posDe[i] / MO.ligature);
+              const av = croche(i - 1) && Math.floor(posDe[i - 1] / MO.ligature) === temps, ap = croche(i + 1) && Math.floor(posDe[i + 1] / MO.ligature) === temps;
               beam = av && ap ? "continue" : av ? "end" : ap ? "begin" : "";
             }
-            const [type, point] = DUREES[j.d];
             j.h.forEach((h, k) => {
               let acc = "";
               if (!j.fin) {
@@ -371,7 +502,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
               }
               x += "<note>" + (k ? "<chord/>" : "") + "<pitch><step>" + h.pas + "</step>" + (h.alt ? "<alter>" + h.alt + "</alter>" : "") + "<octave>" + h.oct + "</octave></pitch>" +
                 "<duration>" + j.d + "</duration>" + (j.fin ? '<tie type="stop"/>' : "") + (j.lie ? '<tie type="start"/>' : "") +
-                "<voice>" + (v + 1) + "</voice><type>" + type + "</type>" + (point ? "<dot/>" : "") + (acc ? "<accidental>" + acc + "</accidental>" : "") +
+                "<voice>" + (v + 1) + "</voice>" + typeXml(j.d) + (acc ? "<accidental>" + acc + "</accidental>" : "") +
                 (deux ? "<stem>" + (v ? "down" : "up") + "</stem>" : "") + (beam && !k ? '<beam number="1">' + beam + "</beam>" : "") +
                 (j.fin || j.lie ? "<notations>" + (j.fin ? '<tied type="stop"/>' : "") + (j.lie ? '<tied type="start"/>' : "") + "</notations>" : "") + "</note>";
             });
@@ -386,8 +517,6 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
 
   // ---------- parties et étapes (la méthode de la prof) ----------
-  const PARTIES = { 1: [1, 4], 2: [5, 8], 3: [9, 12], 0: [1, 12] };
-  const ORDRE = [1, 2, 3, 0];
   const ETAPES = {
     "md-chant": { court: "MD·chant", titre: "Main droite : chante les notes", mains: "D", chant: true },
     "md-joue": { court: "MD·joue", titre: "Main droite : joue en chantant", mains: "D", chant: false },
@@ -397,8 +526,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     "tout": { court: "Tout", titre: "Enchaînement : les deux mains", mains: "DG", chant: false },
   };
   const etapesDe = (p) => (p === 0 ? ["tout"] : ["md-chant", "md-joue", "mg-chant", "mg-joue", "deux"]);
-  const SEQ = []; for (const p of ORDRE) for (const e of etapesDe(p)) SEQ.push([p, e]);
-  const cleV = (p, e) => p + ":" + e;
+  let SEQ = [];
+  const refaireSeq = () => { SEQ = []; for (const p of ORDRE) for (const e of etapesDe(p)) SEQ.push([p, e]); };
+  const cleV = (p, e) => MO.prefixe + p + ":" + e;      // Lacrimosa : clés d'avant (acquis gardé) ; Dido (Sun) : « dido-sun/p:e »
   const valide = (p, e) => !!(M.v[cleV(p, e)] && M.v[cleV(p, e)].ok);
   function coachProchain() { for (const [p, e] of SEQ) if (!valide(p, e)) return [p, e]; return [0, "tout"]; }
   function sequenceApres(p, e) { const i = SEQ.findIndex((s) => s[0] === p && s[1] === e); return SEQ[(i + 1) % SEQ.length]; }
@@ -453,7 +583,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   let rendu = { p: null, L: 0, manque: 0 };
   async function dessiner(p, force) {
     const feuille = $("#feuille"), L = Math.max(280, feuille.clientWidth - 8);
-    if (!force && rendu.p === p && Math.abs(rendu.L - L) < 40) return true;
+    if (!force && rendu.mo === MO.id && rendu.p === p && Math.abs(rendu.L - L) < 40) return true;
     try { await chargerVerovio(); } catch (e) { $("#rendu").innerHTML = '<div class="attente">La partition ne se charge pas (Verovio absent). Reviens avec du réseau une fois.</div>'; return false; }
     const [a, b] = PARTIES[p];
     const large = L > 700;
@@ -473,7 +603,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     for (const e of tm) for (const id of e.on || []) {
       let h = null; try { const v = tk.getMIDIValuesForElement(id); h = v && typeof v.pitch === "number" ? v.pitch : null; } catch (x) { h = null; }
       if (h === null || !portee.has(id)) continue;
-      const k = (Math.round(e.qstamp * 2) + (a - 1) * 12) + ":" + portee.get(id) + ":" + h;
+      const k = (Math.round(e.qstamp * 2) + (a - DEB) * CPM) + ":" + portee.get(id) + ":" + h;
       if (!parCle.has(k)) parCle.set(k, []); parCle.get(k).push(id);
     }
     let manque = 0;
@@ -484,7 +614,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
         let best = null, dist = 99;
         for (const [k, ids] of parCle) {
           const [tt, pp, hh] = k.split(":").map(Number);
-          if (pp !== ev.p || hh !== ev.midi || Math.floor(tt / 12) + 1 !== ev.m) continue;
+          if (pp !== ev.p || hh !== ev.midi || Math.floor(tt / CPM) + DEB !== ev.m) continue;
           const d = Math.abs(tt - ev.t); if (d < dist) { dist = d; best = ids; }
         }
         if (best && dist <= 2) ev.ids = best;
@@ -501,7 +631,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
         g.appendChild(tx);
       }
     }
-    rendu = { p, L, manque };
+    rendu = { mo: MO.id, p, L, manque };
     return true;
   }
 
@@ -510,17 +640,18 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function modeDe(etape) { return ETAPES[etape].chant ? M.opt.chant : "midi"; }
   async function lancer(p, etape) {
     if (E && !E.fini) clore(false);
+    arreterEcoute();
     p = +p; if (!PARTIES[p] || !etapesDe(p).includes(etape)) [p, etape] = coachProchain();
     const items = itemsDe(p, etape), [a, b] = PARTIES[p], starts = [];
-    for (let m = a; m <= b; m += 2) { const i = items.findIndex((x) => x.t >= (m - 1) * 12); if (i >= 0 && !starts.includes(i)) starts.push(i); }
+    for (let m = a; m <= b; m += 2) { const i = items.findIndex((x) => x.t >= (m - DEB) * CPM); if (i >= 0 && !starts.includes(i)) starts.push(i); }
     E = { p, etape, items, cur: 0, pris: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false };
     montrer("exo");
     const D = ETAPES[etape];
-    $("#e-titre").textContent = (p ? "Partie " + p + " · m. " + a + "-" + b : "Enchaînement · m. 1-12") + " — " + D.court;
+    $("#e-titre").textContent = (p ? "Partie " + p : "Enchaînement") + " · m. " + a + "-" + b + " — " + D.court;
     let cons = D.titre;
     if (D.chant) cons += E.mode === "nom" ? " (dis leur nom)" : E.mode === "chant-nom" ? " (chante en disant leur nom)" : "";
     if (etape === "deux" && M.opt.chmd) cons += " · chante la main droite";
-    if (D.accord) cons += " · accord : du grave à l'aigu, la dernière sur le temps";
+    if (D.accord && MO.accordMG) cons += " · accord : du grave à l'aigu, la dernière sur le temps";
     $("#e-consigne").textContent = cons;
     $("#b-suite").textContent = "Suite ▶";
     message("");
@@ -587,7 +718,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (!E || E.comptee) return;
     if (!complete && E.cur === 0) return;
     E.comptee = true;
-    noter({ type: "pt", morceau: "lacrimosa", partie: E.p, etape: E.etape, mode: E.mode, notes: Math.min(E.cur, E.items.length, 5000), fautes: Math.min(E.fautes, 5000), ms: Date.now() - E.debut, complete: !!complete });
+    noter({ type: "pt", morceau: MO.id, partie: E.p, etape: E.etape, mode: E.mode, notes: Math.min(E.cur, E.items.length, 5000), fautes: Math.min(E.fautes, 5000), ms: Date.now() - E.debut, complete: !!complete });
     synchroBientot();
   }
   function finir() {
@@ -752,7 +883,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     }
   }
   function ecouter() {
-    if (!Mi.an) return;
+    if (!Mi.an || EC.on) return;            // le piano de la page joue : le micro ne l'écoute pas
     Mi.an.getFloatTimeDomainData(Mi.buf);
     const h = hauteur(Mi.buf, Mi.ctx.sampleRate), env = h.rms;
     Mi.plancher = env < Mi.plancher ? Mi.plancher * 0.8 + env * 0.2 : Math.min(0.05, Mi.plancher * 1.002 + 1e-6);
@@ -822,36 +953,118 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function eteindreVoix() { V.voulu = false; const r = V.rec; V.rec = null; if (V.etat !== "ko") V.etat = "eteint"; try { r && r.stop(); } catch (e) { /* déjà arrêtée */ } }
 
-  // ---------- ♪ : entendre la note (ou l'accord) attendue ----------
+  // ---------- écouter au vrai piano : échantillons Salamander du Cartable (CC-BY, gardés hors ligne) ----------
+  // ♪ = la note (ou l'accord) attendue ; « Écouter » = la partie en cours (les mains de l'étape), notes surlignées ;
+  // au menu : le morceau entier ou une partie. Un 2e appui arrête.
+  const ECH = "A1 C2 Ds2 Fs2 A2 C3 Ds3 Fs3 A3 C4 Ds4 Fs4 A4 C5 Ds5 Fs5 A5 C6 Ds6 Fs6".split(" ");   // midi 33, 36, … 90
+  const EC = { on: false, quoi: "", jeton: null, sources: [], minuteries: [], tampons: new Map(), charges: 0, notes: 0, err: "", duree: 0 };
   let ac = null;
+  function ctxAudio() {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === "suspended") ac.resume().catch(() => {});
+    return ac;
+  }
+  const echDe = (midi) => borne(Math.round((midi - 33) / 3), 0, ECH.length - 1);
+  function tampon(i) {
+    if (!EC.tampons.has(i)) {
+      const pr = fetch("cartable/interface/piano/" + ECH[i] + "v8.mp3").then((r) => { if (!r.ok) throw new Error("échantillon " + r.status); return r.arrayBuffer(); })
+        .then((buf) => new Promise((ok, ko) => ctxAudio().decodeAudioData(buf, ok, ko))).then((t) => { EC.charges++; return t; });
+      pr.catch(() => EC.tampons.delete(i));
+      EC.tampons.set(i, pr);
+    }
+    return EC.tampons.get(i);
+  }
+  function surligner(ids, on) { for (const id of ids) { const g = document.getElementById(id); if (g) g.classList.toggle("pt-son", on); } }
+  function arreterEcoute() {
+    EC.jeton = null;
+    for (const s of EC.sources) try { s.stop(); } catch (e) { /* déjà fini */ }
+    for (const t of EC.minuteries) clearTimeout(t);
+    EC.sources = []; EC.minuteries = []; EC.on = false; EC.quoi = "";
+    document.querySelectorAll("#rendu g.note.pt-son").forEach((g) => g.classList.remove("pt-son"));
+    boutonsEcoute();
+  }
+  // les notes de m. a à b (mains : "DG", "D" ou "G"), en secondes ; une note liée sonne jusqu'au bout de sa liaison
+  function notesDe(a, b, mains) {
+    const l = [], tenue = new Map(), cr = MO.croche;
+    for (const ev of [...EVTS].sort((x, y) => x.t - y.t)) {
+      if (ev.m < a || ev.m > b || !mains.includes(ev.main)) continue;
+      const k = ev.p + ":" + ev.midi;
+      if (ev.fin) { const n = tenue.get(k); if (n) n.d += ev.d * cr; continue; }
+      const n = { midi: ev.midi, t: (ev.t - (a - DEB) * CPM) * cr, d: ev.d * cr, ids: ev.ids };
+      tenue.set(k, n); l.push(n);
+    }
+    return l;
+  }
+  async function jouerNotes(liste, quoi) {
+    arreterEcoute();
+    if (!liste.length) return;
+    const jt = EC.jeton = {};
+    EC.on = true; EC.quoi = quoi; EC.err = ""; EC.notes = 0; boutonsEcoute();
+    let tp;
+    try {
+      const idx = [...new Set(liste.map((n) => echDe(n.midi)))], t = await Promise.all(idx.map(tampon));
+      tp = new Map(idx.map((k, i) => [k, t[i]]));
+    } catch (e) {
+      if (EC.jeton === jt) { arreterEcoute(); EC.err = "son"; message("Le son du piano ne se charge pas : reviens une fois avec du réseau.", true); }
+      return;
+    }
+    if (EC.jeton !== jt) return;
+    const c = ctxAudio(), t0 = c.currentTime + 0.15, sortie = c.createGain();
+    sortie.gain.value = 0.9; sortie.connect(c.destination);
+    const simult = new Map(); for (const n of liste) simult.set(n.t, (simult.get(n.t) || 0) + 1);
+    let fin = 0;
+    for (const n of liste) {
+      const k = echDe(n.midi), src = c.createBufferSource(), g = c.createGain(), v = 0.75 / Math.sqrt(simult.get(n.t));
+      src.buffer = tp.get(k); src.playbackRate.value = Math.pow(2, (n.midi - (33 + 3 * k)) / 12);
+      const deb = t0 + n.t, arret = deb + Math.max(0.2, n.d);
+      g.gain.setValueAtTime(v, deb); g.gain.setValueAtTime(v, arret); g.gain.exponentialRampToValueAtTime(0.001, arret + 0.4);
+      src.connect(g).connect(sortie); src.start(deb); src.stop(arret + 0.45);
+      EC.sources.push(src); EC.notes++; fin = Math.max(fin, n.t + n.d + 0.45);
+      if (n.ids && n.ids.length) EC.minuteries.push(setTimeout(() => surligner(n.ids, true), (deb - c.currentTime) * 1000),
+        setTimeout(() => surligner(n.ids, false), (arret - c.currentTime) * 1000));
+    }
+    EC.duree = fin;
+    EC.minuteries.push(setTimeout(() => { if (EC.jeton === jt) arreterEcoute(); }, (t0 - c.currentTime + fin) * 1000 + 100));
+  }
   function ecouterAttendu() {
     if (!E || E.fini || !E.items[E.cur]) return;
-    try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-      if (ac.state === "suspended") ac.resume().catch(() => {});
-      const t0 = ac.currentTime + 0.02, notes = E.items[E.cur].notes;
-      for (const n of notes) {
-        const o = ac.createOscillator(), g = ac.createGain();
-        o.type = "triangle"; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
-        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.22 / Math.sqrt(notes.length), t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t0 + 1.4);
-        o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + 1.5);
-      }
-    } catch (e) { /* pas de son ici */ }
+    jouerNotes(E.items[E.cur].notes.map((m) => ({ midi: m, t: 0, d: 1.2 })), "note");
+  }
+  function ecouterPartie() {          // dans l'exercice : la partie, avec les mains de l'étape
+    if (!E) return;
+    if (EC.on && EC.quoi === "partie") return arreterEcoute();
+    const [a, b] = PARTIES[E.p];
+    jouerNotes(notesDe(a, b, ETAPES[E.etape].mains), "partie");
+  }
+  function ecouterMenu(p) {           // au menu : p = numéro de partie, ou « tout » = le morceau entier
+    const quoi = p === "tout" ? "morceau" : "p" + p;
+    if (EC.on && EC.quoi === quoi) return arreterEcoute();
+    const [a, b] = p === "tout" ? [DEB, FIN] : PARTIES[p];
+    jouerNotes(notesDe(a, b, "DG"), quoi);
+  }
+  function boutonsEcoute() {
+    const bp = $("#b-partie"); if (bp) { bp.textContent = EC.on && EC.quoi === "partie" ? "■ Stop" : "Écouter"; bp.classList.toggle("on", EC.on && EC.quoi === "partie"); }
+    const bm = $("#b-morceau"); if (bm) { bm.textContent = EC.on && EC.quoi === "morceau" ? "■ Arrêter" : "▶ Écouter le morceau"; bm.classList.toggle("on", EC.on && EC.quoi === "morceau"); }
+    document.querySelectorAll("#liste .ec").forEach((x) => { const on = EC.on && EC.quoi === "p" + x.dataset.p; x.textContent = on ? "■" : "▶"; x.classList.toggle("on", on); });
   }
 
   // ---------- menu ----------
   function montrer(q) {
+    arreterEcoute();
     $("#menu").hidden = q !== "menu"; $("#exo").hidden = q !== "exo"; $("#b-retour").hidden = q === "menu";
     if (q === "menu") { eteindreMicro(); eteindreVoix(); menu(); }
   }
   function menu() {
     const [cp, ce] = coachProchain();
+    $("#morceaux").innerHTML = LISTE_MO.map((id) => '<button class="mo' + (id === MO.id ? " on" : "") + '" data-mo="' + id + '">' + MORCEAUX[id].titre + "</button>").join("");
+    $("#m-titre").textContent = MO.titre;
+    $("#m-sous").textContent = MO.sous + " — m. " + PARTIES[0][0] + "-" + PARTIES[0][1];
     $("#coach-titre").textContent = "Continuer : " + (cp ? "Partie " + cp : "Enchaînement");
     $("#coach-sous").textContent = ETAPES[ce].titre;
     let h = "";
     for (const p of ORDRE) {
       const [a, b] = PARTIES[p];
-      h += '<div class="partie"><div class="tete"><b>' + (p ? "Partie " + p : "Enchaînement") + "</b><small>m. " + a + "-" + b + '</small></div><div class="puces">';
+      h += '<div class="partie"><div class="tete"><b>' + (p ? "Partie " + p : "Enchaînement") + "</b><small>m. " + a + "-" + b + '</small><button class="ec" data-p="' + p + '" aria-label="Écouter">▶</button></div><div class="puces">';
       for (const e of etapesDe(p)) {
         const v = M.v[cleV(p, e)], cl = v && v.ok ? "ok" : v && v.n ? "essai" : "";
         h += '<button class="puce ' + cl + (p === cp && e === ce ? " prochaine" : "") + '" data-p="' + p + '" data-e="' + e + '">' + ETAPES[e].court + "</button>";
@@ -859,6 +1072,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       h += "</div></div>";
     }
     $("#liste").innerHTML = h;
+    boutonsEcoute();
     document.querySelectorAll(".choix").forEach((b) => {
       const o = b.dataset.o, v = b.dataset.v;
       b.classList.toggle("on", o === "chant" ? M.opt.chant === v : (!!M.opt[o]) === (v === "1"));
@@ -867,7 +1081,20 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function coachDemarrer() { const [p, e] = coachProchain(); lancer(p, e); }
   $("#coach").addEventListener("click", coachDemarrer);
-  $("#liste").addEventListener("click", (e) => { const b = e.target.closest(".puce"); if (b) lancer(+b.dataset.p, b.dataset.e); });
+  $("#liste").addEventListener("click", (e) => {
+    const ec = e.target.closest(".ec"); if (ec) return ecouterMenu(+ec.dataset.p);
+    const b = e.target.closest(".puce"); if (b) lancer(+b.dataset.p, b.dataset.e);
+  });
+  function choisirMorceau(id) {
+    if (!MORCEAUX[id]) return;
+    arreterEcoute();
+    if (E && !E.fini) clore(false);
+    E = null; construire(id); refaireSeq(); M.morceau = MO.id; garder();
+    if ($("#menu").hidden) montrer("menu"); else menu();
+  }
+  $("#morceaux").addEventListener("click", (e) => { const b = e.target.closest(".mo"); if (b) choisirMorceau(b.dataset.mo); });
+  $("#b-morceau").addEventListener("click", () => ecouterMenu("tout"));
+  $("#b-partie").addEventListener("click", ecouterPartie);
   $("#options").addEventListener("click", (e) => {
     const b = e.target.closest(".choix"); if (!b) return;
     const o = b.dataset.o, v = b.dataset.v;
@@ -915,15 +1142,19 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function rapport() { if (TEST) $("#test-sortie").textContent = JSON.stringify(PT.etat()); }
   window.PT = {
     lancer, noteOn, midi: (n) => noteOn(n), chante: (m) => hauteurStable(((m % 12) + 12) % 12), dit: (nom) => nomDit(nom, "voix"), bouton: (nom) => nomDit(nom, "bouton"),
-    suite, recommencer, coachProchain, xml: xmlExtrait, dessiner,
+    suite, recommencer, coachProchain, xml: xmlExtrait, dessiner, morceau: choisirMorceau, mo: () => MO.id, moInfo: () => MO, parties: () => PARTIES,
+    notesDe, ecouterPartie, ecouterMenu, arreterEcoute, ecoute: () => ({ on: EC.on, quoi: EC.quoi, notes: EC.notes, charges: EC.charges, err: EC.err, duree: EC.duree,
+      son: document.querySelectorAll("#rendu g.note.pt-son").length }),
     attendu: () => (E && E.items[E.cur] ? E.items[E.cur].notes.slice() : null),
     items: () => (E ? E.items.map((x) => ({ t: x.t, notes: x.notes, nom: x.nom })) : null),
-    etat: () => ({ p: E && E.p, etape: E && E.etape, mode: E && E.mode, cur: E && E.cur, n: E && E.items.length, fautes: E && E.fautes, fini: E && E.fini, reussie: E && E.reussie,
+    etat: () => ({ mo: MO.id, p: E && E.p, etape: E && E.etape, mode: E && E.mode, cur: E && E.cur, n: E && E.items.length, fautes: E && E.fautes, fini: E && E.fini, reussie: E && E.reussie,
       starts: E && E.starts, msg: $("#msg").textContent, msgErr: $("#msg").className === "err", manque: rendu.manque, v: M.v, opt: M.opt, file: fileLire().filter((e) => e.type === "pt").length }),
     evts: () => EVTS.map((e) => ({ p: e.p, m: e.m, t: e.t, midi: e.midi, nom: e.nom, main: e.main, fin: e.fin, ids: e.ids.length })),
     file: () => fileLire(), opt: (o) => { Object.assign(M.opt, o); garder(); if ($("#exo").hidden) menu(); else peindre(); }, menu: () => { E = null; montrer("menu"); },
     sy: () => Object.assign({}, SY),
   };
+  const mo0 = params.get("morceau");
+  construire(MORCEAUX[mo0] ? mo0 : MORCEAUX[M.morceau] ? M.morceau : LISTE_MO[0]); refaireSeq();
   montrer("menu");
   const lp = params.get("partie"), le = params.get("etape");
   if (lp != null && le) lancer(+lp, le);
