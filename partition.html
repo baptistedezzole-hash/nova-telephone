@@ -563,7 +563,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       for (const n of x.notes) {
         const pc = n % 12; if (vus.has(pc)) continue; vus.add(pc);
         const ev = x.ev.filter((e) => e.midi % 12 === pc);
-        it.push({ t: x.t, notes: [n], pc, ev, groupe: x.ev, l: "CDEFGAB".indexOf(nomLettre(ev[0].nom)), nom: ev[0].nom });
+        it.push({ t: x.t, notes: [n], pc, oct: x.notes.filter((m) => m % 12 === pc), ev, groupe: x.ev, l: "CDEFGAB".indexOf(nomLettre(ev[0].nom)), nom: ev[0].nom });
       }
     }
     return it;
@@ -795,6 +795,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       return;
     }
     if (recent) return;
+    const manque = it.notes.filter((x) => !E.pris.has(x));
+    if (manque.some((x) => x % 12 === n % 12)) return faute(octaveFausse(n, manque));     // 10/12 : la bonne note à la mauvaise octave = faute
     faute("Faux : " + NOM_PC[n % 12] + " au lieu de " + it.notes.filter((x) => !E.pris.has(x)).map((x) => (it.ev.find((e) => e.midi === x) || { nom: NOM_PC[x % 12] }).nom).join("-"));
   }
   // Une reprise en cours : la note jouée suit le début d'une phrase. Si c'est ambigu (la même note vient d'être jouée),
@@ -839,16 +841,24 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function chantMidi(n, q) {
     if (E.mode !== "chant") return;
     dernierMidi = q;
-    const pc = n % 12, it = E.items[E.cur];
+    // 10/12 : au clavier, l'octave compte (une note de la portée, à sa vraie hauteur) ; seul le micro (la voix) garde le nom de note
+    const pc = n % 12, it = E.items[E.cur], vraie = (x) => (x.oct || x.notes).includes(n);
     for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) {
-      if (E.items[j].pc !== pc || E.faits.has(j)) continue;
+      if (!vraie(E.items[j]) || E.faits.has(j)) continue;
       if (j === E.cur) return avancer();
       E.faits.add(j); return peindre();
     }
-    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) if (E.items[j].pc === pc) return;   // déjà jouée
+    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) if (vraie(E.items[j])) return;   // déjà jouée
     const av = E.items[E.cur - 1];
-    if (av) for (let j = E.cur - 1; j >= 0 && E.items[j].t === av.t; j--) if (E.items[j].pc === pc) return;   // l'accord d'avant
+    if (av) for (let j = E.cur - 1; j >= 0 && E.items[j].t === av.t; j--) if (vraie(E.items[j])) return;   // l'accord d'avant
+    const oct = [];
+    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) if (E.items[j].pc === pc && !E.faits.has(j)) oct.push(...(E.items[j].oct || E.items[j].notes));
+    if (oct.length) { faute(octaveFausse(n, oct)); if (M.opt.cont) avancer(); return; }
     chantFaux(pc);
+  }
+  function octaveFausse(n, attendues) {     // « Bonne note, mauvaise octave : trop grave »
+    const proche = attendues.filter((x) => x % 12 === n % 12).sort((x, y) => Math.abs(x - n) - Math.abs(y - n))[0];
+    return "Faux : " + NOM_PC[n % 12] + " à la mauvaise octave (trop " + (n < proche ? "grave" : "aigu") + ")";
   }
   function hauteurStable(pc) {          // une hauteur tenue (assez longtemps) a été entendue
     if (!E || E.fini || !E.items[E.cur]) return;
@@ -856,7 +866,14 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const it = E.items[E.cur], av = E.items[E.cur - 1];
     if (pc === it.pc) return chantJuste();
     if (av && av.pc === pc) return;                       // la note d'avant qui sonne encore
+    const oct = [];
+    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) if (E.items[j].pc === pc && !E.faits.has(j)) oct.push(...(E.items[j].oct || E.items[j].notes));
+    if (oct.length) { faute(octaveFausse(n, oct)); if (M.opt.cont) avancer(); return; }
     chantFaux(pc);
+  }
+  function octaveFausse(n, attendues) {     // « Bonne note, mauvaise octave : trop grave »
+    const proche = attendues.filter((x) => x % 12 === n % 12).sort((x, y) => Math.abs(x - n) - Math.abs(y - n))[0];
+    return "Faux : " + NOM_PC[n % 12] + " à la mauvaise octave (trop " + (n < proche ? "grave" : "aigu") + ")";
   }
 
   // ---------- micro (même méthode que Lecture à vue) ----------
