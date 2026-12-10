@@ -526,7 +526,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     "deux": { court: "2 mains", titre: "Les deux mains", mains: "DG", chant: false },
     "tout": { court: "Tout", titre: "Enchaînement : les deux mains", mains: "DG", chant: false },
   };
-  const etapesDe = (p) => (p === 0 ? ["tout"] : ["md-chant", "md-joue", "mg-chant", "mg-joue", "deux"]);
+  // 10/12 : une main sans aucune note dans la partie (Dido m. 0-4 : main droite en silences) -> ses étapes sautent (pas d'exercice vide)
+  const etapesDe = (p) => (p === 0 ? ["tout"] : ["md-chant", "md-joue", "mg-chant", "mg-joue", "deux"]
+    .filter((e) => !PARTIES[p] || groupesDe(p, ETAPES[e].mains).length));
   let SEQ = [];
   const refaireSeq = () => { SEQ = []; for (const p of ORDRE) for (const e of etapesDe(p)) SEQ.push([p, e]); };
   const cleV = (p, e) => MO.prefixe + p + ":" + e;      // Lacrimosa : clés d'avant (acquis gardé) ; Dido (Sun) : « dido-sun/p:e »
