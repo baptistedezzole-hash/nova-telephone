@@ -123,6 +123,23 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 .partie .tete .ec.on{background:var(--orange);border-color:var(--orange);color:#fff}
 #rendu svg g.note.pt-son, #rendu svg g.note.pt-son :not(text){fill:#e08a1e !important;stroke:#e08a1e !important}
 #test-sortie{display:none}
+/* 10/12 rythme (Dido, partie 2) : la barre qui défile, les coups jugés, le tempo */
+#curseur{position:absolute;left:0;top:0;width:3px;border-radius:2px;background:var(--encours);box-shadow:0 0 10px #1c6fd699;pointer-events:none;z-index:2;will-change:transform}
+#rendu svg g.note.pt-r-juste, #rendu svg g.note.pt-r-juste :not(text){fill:#1f9d55 !important;stroke:#1f9d55 !important}
+#rendu svg g.note.pt-r-leger, #rendu svg g.note.pt-r-leger :not(text){fill:#c99400 !important;stroke:#c99400 !important}
+#rendu svg g.note.pt-r-hors, #rendu svg g.note.pt-r-hors :not(text){fill:#e0601e !important;stroke:#e0601e !important}
+#rendu svg g.note.pt-r-manque, #rendu svg g.note.pt-r-manque :not(text){fill:#b3ac9e !important;stroke:#b3ac9e !important}
+#rendu svg text.pt-fl{fill:#a87a00;font-family:system-ui,"Segoe UI",sans-serif;font-weight:800}
+#rendu svg text.pt-fl.hors{fill:#c94f12}
+#rythme{display:flex;align-items:stretch;gap:8px;flex:none}
+#r-tempo{display:flex;align-items:center;gap:6px;flex:none;color:#d9d0ff;font-weight:800;font-variant-numeric:tabular-nums}
+#r-tempo .choix{min-width:40px;font-size:19px;padding:2px 10px;line-height:1}
+#r-tempo .choix:disabled{opacity:.3;cursor:default}
+#r-val{min-width:4.6em;text-align:center}
+#r-metro{font-size:12px!important;min-width:0!important}
+#r-pad{flex:1;min-width:0;min-height:clamp(52px,8vh,76px);border-radius:18px;background:#1b1340;border:1px solid var(--accent);font-weight:800;font-size:clamp(16px,2.4vh,20px);color:#e6deff}
+#r-pad.tape{background:#3a2c86}
+#r-pad:disabled{opacity:.55;border-color:#43378a;cursor:default}
 @media (orientation:landscape) and (max-height:600px){ #coach{min-height:64px} #bas button{min-height:52px} }
 @media (max-width:520px){ #bas{gap:5px} #bas button{min-width:0;padding:0 7px;font-size:15px;white-space:nowrap} #b-suite{min-width:84px;font-size:18px!important}  #b-micro span{display:none} }
 </style>
@@ -150,6 +167,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     <div class="ligne"><span>Une faute</span><button class="choix" data-o="cont" data-v="0">Bloque</button><button class="choix" data-o="cont" data-v="1">Continuer malgré la faute</button></div>
     <div class="ligne"><span>Noms des notes</span><button class="choix" data-o="noms" data-v="0">Masqués</button><button class="choix" data-o="noms" data-v="1">Affichés</button></div>
     <div class="ligne"><span>Doigtés (proposés)</span><button class="choix" data-o="doigts" data-v="0">Masqués</button><button class="choix" data-o="doigts" data-v="1">Affichés</button></div>
+    <div class="ligne"><span>Métronome (rythme)</span><button class="choix" data-o="metro" data-v="1">Oui</button><button class="choix" data-o="metro" data-v="0">Non</button></div>
+    <div class="ligne"><span>Tolérance (rythme)</span><button class="choix" data-o="tol" data-v="12">Serrée</button><button class="choix" data-o="tol" data-v="20">Large</button><button class="choix" data-o="tol" data-v="30">Très large</button></div>
     <div class="ligne"><span>Deux mains</span><button class="choix" data-o="chmd" data-v="0">Juste jouer</button><button class="choix" data-o="chmd" data-v="1">Chanter la MD</button></div>
   </div>
 </section>
@@ -158,8 +177,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <div class="barre"><button class="rond" id="b-prec" aria-label="Partie précédente" title="Partie précédente (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button id="b-sel" aria-label="Choisir la partie" title="Choisir la partie (P)"><b id="e-titre"></b><i>▾</i></button><button class="rond" id="b-suiv" aria-label="Partie suivante" title="Partie suivante (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><small id="e-compte"></small></div>
   <div id="e-consigne"></div>
   <div id="prog"><i></i></div>
-  <div id="feuille"><div id="rendu"><div class="attente">Chargement de la partition…</div></div></div>
+  <div id="feuille"><div id="rendu"><div class="attente">Chargement de la partition…</div></div><div id="curseur" hidden></div></div>
   <div id="msg"></div>
+  <div id="rythme" hidden><div id="r-tempo"><button class="choix" id="r-moins" aria-label="Plus lent" title="Plus lent (entre deux passages)">−</button><span id="r-val">♩ = 40</span><button class="choix" id="r-plus" aria-label="Plus rapide" title="Plus rapide (entre deux passages)">+</button><button class="choix" id="r-metro" title="Métronome pendant l'exercice">tic</button></div><button id="r-pad">Tape ici</button></div>
   <div id="touches" hidden></div>
   <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-micro" class="on" aria-pressed="true" title="Micro oui / non (touche C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="barre-mic" d="M4 4l16 16"/></svg><span>Micro</span></button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-partie" aria-label="Écouter la partie">Écouter</button><button id="b-suite">Suite ▶</button></div>
 </section>
@@ -176,11 +196,12 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
   // ---------- mémoire de l'appareil ----------
   const CLE = "nova-partition-1";
-  let M = { v: {}, opt: { chant: "chant", cont: false, noms: false, chmd: false, doigts: true } };
+  let M = { v: {}, opt: { chant: "chant", cont: false, noms: false, chmd: false, doigts: true, metro: true, tol: 20 } };
   let stockOk = true;
   try { const l = JSON.parse(localStorage.getItem(CLE) || "{}"); if (l && typeof l === "object") { if (l.v && typeof l.v === "object") M.v = l.v; if (l.opt) Object.assign(M.opt, l.opt); if (l.dev) M.dev = l.dev; if (l.cpt) M.cpt = l.cpt; } } catch (e) { stockOk = false; }
   if (params.get("stock") === "memoire") stockOk = false;
   if (!["chant", "nom", "chant-nom"].includes(M.opt.chant)) M.opt.chant = "chant";
+  if (![12, 20, 30].includes(+M.opt.tol)) M.opt.tol = 20;
   const garder = () => { if (stockOk) try { localStorage.setItem(CLE, JSON.stringify(M)); } catch (e) { stockOk = false; } };
 
   // ---------- UN SEUL SUIVI PIANO (même file et même envoi que Sans piano et Lecture à vue) ----------
@@ -432,7 +453,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const MORCEAUX = {
     "dido-sun": { id: "dido-sun", titre: "Dido's Lament", sous: "Purcell · piano seul, arrangement Ruoshi Sun",
       portees: [SUN_MD, SUN_MG], main: ["D", "G"], cle: ["G", "F"], deb: 0, fin: 55, fifths: -2, beats: 3, beatType: 2, alt: { B: -1, E: -1 },
-      ligature: 4, croche: 0.4, accordMG: true, prefixe: "dido-sun/",
+      ligature: 4, croche: 0.4, accordMG: true, prefixe: "dido-sun/", rythme: [2],     // 10/12 : entraînement au rythme sur la partie 2 (après l'intro)
       parties: { 1: [0, 4], 2: [5, 9], 3: [10, 14], 4: [15, 19], 5: [20, 24], 6: [25, 28], 7: [29, 34], 8: [35, 38], 9: [45, 50], 10: [51, 55], 0: [0, 55] },
       ordre: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0] },
     lacrimosa: { id: "lacrimosa", titre: "Lacrimosa", sous: "Mozart · Thalberg, op. 70 n° 5",
@@ -567,9 +588,17 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     "mg-joue": { court: "MG·joue", titre: "Main gauche : joue", mains: "G", chant: false },
     "deux": { court: "2 mains", titre: "Les deux mains", mains: "DG", chant: false },
     "tout": { court: "Tout", titre: "Enchaînement : les deux mains", mains: "DG", chant: false },
+    // 10/12 rythme : d'abord n'importe quelle touche en rythme, puis les vraies notes avec la barre qui défile (sans jamais attendre)
+    "rythme-md": { court: "Rythme MD", titre: "Rythme main droite : n'importe quelle touche, en rythme", mains: "D", chant: false, rythme: "tap" },
+    "rythme-mg": { court: "Rythme MG", titre: "Rythme main gauche : n'importe quelle touche, en rythme", mains: "G", chant: false, rythme: "tap" },
+    "rythme-deux": { court: "Rythme 2 m.", titre: "Rythme deux mains : n'importe quelle touche, en rythme", mains: "DG", chant: false, rythme: "tap" },
+    "mesure-md": { court: "En mesure MD", titre: "En mesure main droite : les notes, avec la barre", mains: "D", chant: false, rythme: "notes" },
+    "mesure-mg": { court: "En mesure MG", titre: "En mesure main gauche : les notes, avec la barre", mains: "G", chant: false, rythme: "notes" },
+    "mesure-deux": { court: "En mesure 2 m.", titre: "En mesure deux mains : les notes, avec la barre", mains: "DG", chant: false, rythme: "notes" },
   };
+  const ETAPES_RYTHME = ["rythme-md", "rythme-mg", "rythme-deux", "mesure-md", "mesure-mg", "mesure-deux"];
   // 10/12 : une main sans aucune note dans la partie (Dido m. 0-4 : main droite en silences) -> ses étapes sautent (pas d'exercice vide)
-  const etapesDe = (p) => (p === 0 ? ["tout"] : ["md-chant", "md-joue", "mg-chant", "mg-joue", "deux"]
+  const etapesDe = (p) => (p === 0 ? ["tout"] : ["md-chant", "md-joue", "mg-chant", "mg-joue", "deux", ...(MO.rythme && MO.rythme.includes(p) ? ETAPES_RYTHME : [])]
     .filter((e) => !PARTIES[p] || groupesDe(p, ETAPES[e].mains).length));
   let SEQ = [];
   const refaireSeq = () => { SEQ = []; for (const p of ORDRE) for (const e of etapesDe(p)) SEQ.push([p, e]); };
@@ -682,10 +711,10 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
   // ---------- l'exercice ----------
   let E = null;              // { p, etape, items, cur, pris:Set, fautes, fautif, debut, fini, starts, mode, hOk, nOk }
-  function modeDe(etape) { return ETAPES[etape].chant ? M.opt.chant : "midi"; }
+  function modeDe(etape) { return ETAPES[etape].rythme ? "rythme" : ETAPES[etape].chant ? M.opt.chant : "midi"; }
   async function lancer(p, etape) {
     if (E && !E.fini) clore(false);
-    arreterEcoute();
+    arreterEcoute(); arreterRythme();
     p = +p; if (!PARTIES[p] || !etapesDe(p).includes(etape)) [p, etape] = coachProchain();
     const items = itemsDe(p, etape), [a, b] = PARTIES[p], starts = [];
     for (let m = a; m <= b; m += 2) { const i = items.findIndex((x) => x.t >= (m - DEB) * CPM); if (i >= 0 && !starts.includes(i)) starts.push(i); }
@@ -703,11 +732,15 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     $("#b-suite").textContent = "Suite ▶";
     message("");
     $("#touches").hidden = !(D.chant && (E.mode !== "chant" || Mi.etat === "ko"));
+    $("#rythme").hidden = !D.rythme; $("#curseur").hidden = true;
     dernierMidi = -1e9;
     if (D.chant && E.mode !== "nom" && micOui()) allumerMicro(); else eteindreMicro();
     if (D.chant && E.mode !== "chant") allumerVoix(); else eteindreVoix();
     allumerMidi();
+    const ici = E;
     await dessiner(p);
+    if (E !== ici) return;
+    if (D.rythme) return preparerRythme();
     peindre();
     infoMidi();
   }
@@ -727,6 +760,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     r.querySelectorAll("g.note.pt-att, g.note.pt-cur, g.note.pt-autre, g.note.pt-faux").forEach((g) => g.classList.remove("pt-att", "pt-cur", "pt-autre", "pt-faux"));
     const [a, b] = PARTIES[E.p], mains = ETAPES[E.etape].mains;
     for (const ev of EVTS) if (ev.m >= a && ev.m <= b && !mains.includes(ev.main)) for (const id of ev.ids) { const g = document.getElementById(id); if (g) g.classList.add("pt-autre"); }
+    if (E.R) return peindreRythme();
     const it = E.items[E.cur];
     if (it && !E.fini) {
       if (it.groupe) for (const id of idsDe(it.groupe)) { const g = document.getElementById(id); if (g) g.classList.add("pt-att"); }
@@ -767,7 +801,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (!E || E.comptee) return;
     if (!complete && E.cur === 0) return;
     E.comptee = true;
-    noter({ type: "pt", morceau: MO.id, partie: E.p, etape: E.etape, mode: E.mode, notes: Math.min(E.cur, E.items.length, 5000), fautes: Math.min(E.fautes, 5000), ms: Date.now() - E.debut, complete: !!complete });
+    noter({ type: "pt", morceau: MO.id, partie: E.p, etape: E.etape, mode: E.mode, notes: Math.min(E.cur, E.items.length, 5000), fautes: Math.min(E.fautes, 5000), ms: Date.now() - E.debut, complete: !!complete,
+      ...(E.R ? { tempo: E.R.T, pct: E.R.pct == null ? 0 : E.R.pct } : {}) });
     synchroBientot();
   }
   function finir() {
@@ -798,6 +833,251 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function recommencer() { if (!E) return; clore(false); lancer(E.p, E.etape); }
 
+  // ---------- 10/12 RYTHME : « n'importe quelle touche, en rythme », puis « en mesure » avec la barre qui défile ----------
+  // Le tempo (noire = T) reste FIXE pendant tout un passage ; il ne change qu'entre deux passages :
+  // réussi (≥ 85 % dans les temps) -> +6 %, moins de 50 % -> −5 %, sinon il reste. Gardé par étape (M.v[clé].tempo).
+  // Une frappe (accord plaqué, plusieurs touches dans la fenêtre d'accord) = UN coup. La barre n'attend jamais :
+  // une position ratée passe en gris, la suite continue.
+  let RY = null;
+  const TEMPO_DEB = 40, TEMPO_MIN = 30, TEMPO_MAX = 160;
+  const tempoSuivant = (T, pct) => borne(pct >= 85 ? Math.round(T * 1.06) : pct < 50 ? Math.round(T * 0.95) : T, TEMPO_MIN, TEMPO_MAX);
+  function juger(d, lim) {            // d = écart en ms (négatif = en avance)
+    const a = Math.abs(d);
+    return a <= lim / 2 ? "juste" : a <= lim ? (d < 0 ? "avance" : "retard") : "hors";
+  }
+  const DANS = new Set(["juste", "avance", "retard"]);
+  function tempoDe(p, e) { const v = M.v[cleV(p, e)]; return v && v.tempo >= TEMPO_MIN && v.tempo <= TEMPO_MAX ? v.tempo : TEMPO_DEB; }
+  function preparerRythme() {
+    const D = ETAPES[E.etape], T = tempoDe(E.p, E.etape), croMs = 30000 / T, noireMs = 2 * croMs, [a, b] = PARTIES[E.p];
+    const tol = [12, 20, 30].includes(+M.opt.tol) ? +M.opt.tol : 20;
+    RY = { tap: D.rythme === "tap", T, croMs, noireMs, lim: noireMs * tol / 100, tol, phase: "pret", t0: 0, now: -1e12, dernier: -1e12, trop: 0, idx: -1,
+      att: E.items.map((it, i) => ({ i, t: (it.t - (a - DEB) * CPM) * croMs, notes: it.notes, ev: it.ev, j: null, d: null })),
+      finMs: (b - a + 1) * CPM * croMs, sons: [], gMetro: null, raf: 0, audio: false, geo: null, pct: null, tendance: "", T2: T };
+    E.R = RY;
+    for (const id of idsDe(E.items.flatMap((x) => x.ev))) { const g = document.getElementById(id); if (g) { g.classList.remove("pt-r-juste", "pt-r-leger", "pt-r-hors", "pt-r-manque"); g.querySelectorAll("text.pt-fl").forEach((t) => t.remove()); } }
+    if (!TEST) try { ctxAudio(); } catch (e) { /* pas de son : la barre marche quand même */ }
+    message(RY.tap ? "Tape n'importe quelle touche (ou l'écran) pour lancer le décompte." : "Joue une note ou « ▶ Décompte » : une mesure de tics, puis la barre part.");
+    panneauRythme(); placerCurseur(); peindre();
+  }
+  function versPerf(c, tA) {          // instant audio -> horloge des frappes (performance.now), latence de sortie comprise
+    try { const o = c.getOutputTimestamp && c.getOutputTimestamp(); if (o && o.contextTime > 0 && o.performanceTime > 0) return o.performanceTime + (tA - o.contextTime) * 1000; } catch (e) { /* repli */ }
+    return performance.now() + (tA - c.currentTime + (c.outputLatency || c.baseLatency || 0)) * 1000;
+  }
+  function tic1(c, tA, fort, sortie) {          // un tic discret (même timbre que Lecture à vue)
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "square"; o.frequency.value = fort ? 1760 : 1175;
+    g.gain.setValueAtTime(0.0001, tA); g.gain.exponentialRampToValueAtTime(fort ? 0.22 : 0.13, tA + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, tA + 0.05);
+    o.connect(g).connect(sortie); o.start(tA); o.stop(tA + 0.06);
+    RY.sons.push(o);
+  }
+  function demarrer(q) {
+    const R = RY; if (!R || R.phase !== "pret" || !E || E.fini) return;
+    if (typeof q !== "number") q = performance.now();
+    arreterEcoute();
+    const compte = 6 * R.noireMs;          // une mesure de 3/2 = 6 noires
+    let c = null;
+    if (!TEST) try { c = ctxAudio(); if (c.state !== "running") c = null; } catch (e) { c = null; }
+    if (c) {
+      const tA0 = c.currentTime + 0.3 + compte / 1000, nb = Math.round(6 + R.finMs / R.noireMs);
+      R.t0 = versPerf(c, tA0); R.audio = true;
+      R.gMetro = c.createGain(); R.gMetro.gain.value = M.opt.metro ? 1 : 0; R.gMetro.connect(c.destination);
+      for (let k = 0; k < nb; k++) tic1(c, tA0 + (k - 6) * R.noireMs / 1000, k % 6 === 0, k < 6 ? c.destination : R.gMetro);
+    } else R.t0 = q + 300 + compte;
+    R.phase = "compte"; R.now = q; R.dernier = q;
+    panneauRythme();
+    if (!TEST) { const boucle = () => { if (RY !== R || R.phase === "fin") return; ticRythme(performance.now()); R.raf = requestAnimationFrame(boucle); }; R.raf = requestAnimationFrame(boucle); }
+    ticRythme(q);
+  }
+  function arreterRythme() {
+    const R = RY; RY = null;
+    if (!R) return;
+    cancelAnimationFrame(R.raf);
+    for (const o of R.sons) try { o.stop(); } catch (e) { /* déjà fini */ }
+    R.sons = [];
+    if (R.gMetro) try { R.gMetro.disconnect(); } catch (e) { /* déjà */ }
+    if (R.phase !== "fin") R.phase = "arret";
+    $("#curseur").hidden = true; $("#rythme").hidden = true;
+  }
+  function ticRythme(now) {
+    const R = RY; if (!R || !E || E.R !== R || (R.phase !== "compte" && R.phase !== "jeu")) return;
+    now = R.now = Math.max(R.now, now);
+    const t = now - R.t0;
+    if (t < -R.lim * 2) {
+      const n = Math.min(6, Math.floor((t + 6 * R.noireMs) / R.noireMs) + 1);
+      if (n >= 1) { const m = $("#msg"); const s = "Décompte… " + n; if (m.textContent !== s) message(s); }
+    } else if (R.phase === "compte") { R.phase = "jeu"; message(""); panneauRythme(); }
+    let change = false;
+    for (const x of R.att) if (x.j === null && t > x.t + R.lim) { x.j = "manque"; change = true; }
+    let idx = 0; while (idx < R.att.length && R.att[idx].t + R.lim < t) idx++;
+    if (idx !== R.idx) { R.idx = idx; E.cur = idx; change = true; const x = R.att[Math.min(idx, R.att.length - 1)]; if (x) suivre(idsDe(x.ev)[0]); }
+    if (change) peindre();
+    placerCurseur(t);
+    const der = R.att[R.att.length - 1];
+    if (!der || t > der.t + 2 * R.lim) finirRythme();
+  }
+  function frappeRythme(n, q) {        // n = note MIDI (−1 : écran, espace)
+    const R = RY; if (!R || !E || E.R !== R || E.fini) return;
+    if (typeof q !== "number") q = performance.now();
+    if (R.phase === "pret") return demarrer(q);
+    if (R.phase !== "compte" && R.phase !== "jeu") return;
+    ticRythme(q);
+    if (R.phase === "fin") return;
+    const t = q - R.t0;
+    if (R.tap) {
+      if (q - R.dernier < fenetre()) return;          // accord plaqué = un seul coup
+      R.dernier = q;
+    }
+    let best = null;
+    for (const x of R.att) {
+      if (x.j !== null && x.j !== "manque") continue;
+      if (!R.tap && !x.notes.includes(n)) continue;
+      const d = t - x.t; if (Math.abs(d) > 2 * R.lim) continue;
+      if (!best || Math.abs(d) < Math.abs(best.d)) best = { x, d };
+    }
+    if (!best) {
+      if (!R.tap) return;                              // fausse note, ou une note de l'accord déjà compté : la barre continue
+      if (t > -R.lim * 2) R.trop++;
+      return;
+    }
+    best.x.j = juger(best.d, R.lim); best.x.d = Math.round(best.d);
+    peindre();
+  }
+  function finirRythme() {
+    const R = RY; if (!R || R.phase === "fin") return;
+    R.phase = "fin"; cancelAnimationFrame(R.raf);
+    for (const o of R.sons) try { o.stop(); } catch (e) { /* déjà fini */ }
+    R.sons = [];
+    const n = R.att.length, dans = R.att.filter((x) => DANS.has(x.j)).length, pct = n ? Math.round(100 * dans / n) : 0;
+    const ec = R.att.filter((x) => x.d !== null).map((x) => x.d), moy = ec.length ? ec.reduce((s, d) => s + d, 0) / ec.length : 0;
+    R.pct = pct; R.moy = Math.round(moy);
+    R.tendance = ec.length < 2 ? "" : moy < -0.08 * R.noireMs ? "tu pars en avance" : moy > 0.08 * R.noireMs ? "tu ralentis" : "bien posé";
+    R.T2 = tempoSuivant(R.T, pct);
+    E.fini = true; E.cur = n; E.fautes = n - dans;
+    { const [cp, ce] = coachProchain(); E.front = cp === E.p && ce === E.etape; }
+    const ok = pct >= 85, k = cleV(E.p, E.etape), v = M.v[k] || { ok: false, n: 0, best: null };
+    v.n = (v.n | 0) + 1; if (ok) v.ok = true; v.best = v.best == null ? E.fautes : Math.min(v.best, E.fautes); v.tempo = R.T2;
+    M.v[k] = v; E.reussie = ok; garder();
+    clore(true);
+    const msg = $("#msg"); msg.className = "res";
+    msg.textContent = pct + " % dans les temps" + (R.tendance ? " · " + R.tendance : "") + " · ♩ " + R.T + (R.T2 !== R.T ? " → " + R.T2 : "");
+    $("#b-suite").textContent = ok ? "Suite ▶" : "On la refait ▶";
+    peindre(); panneauRythme(); placerCurseur(R.finMs);
+  }
+  function peindreRythme() {
+    const R = E.R, r = $("#rendu");
+    r.querySelectorAll("text.pt-fl").forEach((x) => x.remove());
+    r.querySelectorAll("g.note.pt-r-juste, g.note.pt-r-leger, g.note.pt-r-hors, g.note.pt-r-manque").forEach((g) => g.classList.remove("pt-r-juste", "pt-r-leger", "pt-r-hors", "pt-r-manque"));
+    for (const x of R.att) {
+      if (!x.j) continue;
+      const cl = x.j === "juste" ? "pt-r-juste" : x.j === "manque" ? "pt-r-manque" : x.j === "hors" ? "pt-r-hors" : "pt-r-leger", ids = idsDe(x.ev);
+      for (const id of ids) { const g = document.getElementById(id); if (g) g.classList.add(cl); }
+      if (x.j === "juste" || x.j === "manque") continue;
+      const g = document.getElementById(ids[0]), tete = g && g.querySelector("g.notehead, use, ellipse");      // petite flèche : ◂ en avance, ▸ en retard
+      let bb = null; try { bb = tete && tete.getBBox(); } catch (e) { bb = null; }
+      if (!bb || !bb.width) continue;
+      const tx = document.createElementNS("http://www.w3.org/2000/svg", "text"), avant = x.d < 0;
+      tx.setAttribute("class", "pt-fl" + (x.j === "hors" ? " hors" : ""));
+      tx.setAttribute("font-size", Math.round(bb.height * 1.6)); tx.setAttribute("text-anchor", "middle");
+      tx.setAttribute("x", avant ? bb.x - bb.width * 0.7 : bb.x + bb.width * 1.7); tx.setAttribute("y", bb.y - bb.height * 0.35);
+      tx.textContent = avant ? "◂" : "▸";
+      g.appendChild(tx);
+    }
+    const n = R.att.length, hors = R.att.filter((x) => x.j && !DANS.has(x.j)).length;
+    $("#e-compte").textContent = "♩ " + R.T + " · " + Math.min(E.cur, n) + " / " + n + (hors ? " · " + hors + " hors temps" : "");
+    $("#prog i").style.width = (n ? 100 * Math.min(E.cur, n) / n : 0) + "%";
+    if (RY === R) placerCurseur(R.phase === "fin" ? R.finMs : R.phase === "pret" ? -1 : R.now - R.t0);
+    rapport();
+  }
+  function panneauRythme() {
+    const R = E && E.R, pan = $("#rythme");
+    pan.hidden = !R || RY !== R;
+    if (pan.hidden) return;
+    const court = R.phase === "compte" || R.phase === "jeu", T = R.phase === "fin" ? R.T2 : R.T;
+    $("#r-val").textContent = "♩ = " + T;
+    $("#r-moins").disabled = court || T <= TEMPO_MIN; $("#r-plus").disabled = court || T >= TEMPO_MAX;
+    $("#r-metro").classList.toggle("on", !!M.opt.metro); $("#r-metro").setAttribute("aria-pressed", M.opt.metro ? "true" : "false");
+    const pad = $("#r-pad");
+    pad.textContent = R.phase === "fin" ? "↺ Encore" : R.tap ? "Tape ici" : R.phase === "pret" ? "▶ Décompte" : "La barre avance…";
+    pad.disabled = !R.tap && court;
+  }
+  function changerTempo(d) {
+    const R = E && E.R; if (!R || RY !== R || R.phase === "compte" || R.phase === "jeu") return;
+    const k = cleV(E.p, E.etape), v = M.v[k] || { ok: false, n: 0, best: null };
+    v.tempo = borne((R.phase === "fin" ? R.T2 : R.T) + d, TEMPO_MIN, TEMPO_MAX); M.v[k] = v; garder();
+    if (R.phase === "fin") { R.T2 = v.tempo; panneauRythme(); } else preparerRythme();
+  }
+  function basculerMetro() {
+    M.opt.metro = !M.opt.metro; garder();
+    if (RY && RY.gMetro) try { RY.gMetro.gain.value = M.opt.metro ? 1 : 0; } catch (e) { /* pas grave */ }
+    if (E && E.R) panneauRythme();
+  }
+  // la barre : entre deux positions de la même ligne, elle glisse ; avant un changement de ligne, elle file au bout de la ligne
+  function geoRythme() {
+    const R = RY; if (R.geo && R.geo.rendu === rendu) return R.geo;
+    const f = $("#feuille"), rf = f.getBoundingClientRect(), pts = [];
+    for (const x of R.att) {
+      const g = document.getElementById(idsDe(x.ev)[0]), tete = g && (g.querySelector("g.notehead, use, ellipse") || g), sys = g && g.closest("g.system");
+      if (!tete || !sys) { pts.push(null); continue; }
+      const r = tete.getBoundingClientRect(), rs = sys.getBoundingClientRect();
+      pts.push({ x: r.left + r.width / 2 - rf.left + f.scrollLeft - f.clientLeft, haut: rs.top - rf.top + f.scrollTop - f.clientTop - 6, h: rs.height + 12,
+        bout: rs.right - rf.left + f.scrollLeft - f.clientLeft, sys });
+    }
+    R.geo = { rendu, pts };
+    return R.geo;
+  }
+  function placerCurseur(t) {
+    const R = RY, c = $("#curseur");
+    if (!R || !E || E.R !== R || !R.att.length) { c.hidden = true; return; }
+    const G = geoRythme().pts;
+    if (typeof t !== "number") t = -1;
+    let k = -1; while (k + 1 < R.att.length && R.att[k + 1].t <= t) k++;
+    let p = null, x = 0;
+    if (k < 0) { p = G.find(Boolean); x = p ? p.x : 0; }
+    else {
+      p = G[k];
+      const suiv = R.att[k + 1], q = k + 1 < G.length ? G[k + 1] : null, fin = suiv ? suiv.t : Math.max(R.att[k].t + R.noireMs, R.finMs);
+      const f = borne((t - R.att[k].t) / Math.max(1, fin - R.att[k].t), 0, 1);
+      if (p) x = q && q.sys === p.sys ? p.x + (q.x - p.x) * f : p.x + (p.bout - 8 - p.x) * f;
+    }
+    if (!p) { c.hidden = true; return; }
+    c.hidden = false;
+    c.style.height = p.h + "px"; c.style.transform = "translate(" + Math.round(x * 10) / 10 + "px," + Math.round(p.haut) + "px)";
+  }
+  function rythmeSimuler(ecarts, opts) {      // pour les essais : un passage entier joué en temps simulé (null = position sautée)
+    const R = RY; if (!R) return null;
+    opts = opts || {};
+    const q0 = performance.now();
+    if (R.phase === "pret") demarrer(q0);
+    R.att.forEach((x, i) => {
+      const d = ecarts && i < ecarts.length ? ecarts[i] : 0;
+      if (d === null || d === undefined) return;
+      const q = R.t0 + x.t + d, notes = R.tap ? (opts.accord ? [60, 64, 67] : [60]) : x.notes;
+      notes.forEach((n, k) => noteOn(n, q + k * (opts.etale || 0)));
+    });
+    ticRythme(R.t0 + R.finMs + 4 * R.lim + 10);
+    return etatRythme();
+  }
+  function etatRythme() {
+    const R = E && E.R; if (!R) return null;
+    const c = $("#curseur");
+    return { phase: R.phase, tap: R.tap, T: R.T, T2: R.T2, lim: R.lim, tol: R.tol, croMs: R.croMs, noireMs: R.noireMs, t0: R.t0, trop: R.trop, pct: R.pct, moy: R.moy, tendance: R.tendance,
+      att: R.att.map((x) => ({ t: x.t, notes: x.notes, j: x.j, d: x.d })), finMs: R.finMs, audio: R.audio, actif: RY === R,
+      curseur: { visible: !c.hidden, transform: c.style.transform, h: c.style.height }, pad: $("#r-pad").textContent, padOff: $("#r-pad").disabled,
+      val: $("#r-val").textContent, moinsOff: $("#r-moins").disabled, plusOff: $("#r-plus").disabled, panneau: !$("#rythme").hidden,
+      verts: document.querySelectorAll("#rendu g.note.pt-r-juste").length, jaunes: document.querySelectorAll("#rendu g.note.pt-r-leger").length,
+      oranges: document.querySelectorAll("#rendu g.note.pt-r-hors").length, gris: document.querySelectorAll("#rendu g.note.pt-r-manque").length,
+      fleches: [...document.querySelectorAll("#rendu text.pt-fl")].map((x) => x.textContent).join("") };
+  }
+  $("#r-moins").addEventListener("click", (e) => { e.currentTarget.blur(); changerTempo(-2); });
+  $("#r-plus").addEventListener("click", (e) => { e.currentTarget.blur(); changerTempo(2); });
+  $("#r-metro").addEventListener("click", (e) => { e.currentTarget.blur(); basculerMetro(); });
+  $("#r-pad").addEventListener("pointerdown", (e) => {
+    e.preventDefault(); const R = E && E.R; if (!R || RY !== R) return;
+    if (R.phase === "fin") return recommencer();
+    if (R.tap) frappeRythme(-1, performance.now()); else if (R.phase === "pret") demarrer(performance.now());
+  });
+  $("#feuille").addEventListener("pointerdown", () => { const R = E && E.R; if (R && RY === R && R.tap && !E.fini) frappeRythme(-1, performance.now()); });
+
   // ----- au clavier MIDI -----
   // 10/12 accords : un accord (toutes les notes d'une même position) se plaque, dans n'importe quel ordre.
   // Une note de l'accord compte tant qu'elle est TENUE (pas de note-off depuis son appui) ou si elle a été jouée
@@ -817,6 +1097,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (!E || $("#exo").hidden) return;
     if (n === 21) return recommencer();
     if (E.fini) return;
+    if (E.R) return frappeRythme(n, q);
     if (E.mode !== "midi") { if (ETAPES[E.etape].chant) chantMidi(n, q); return; }
     dernierMidi = q;
     const it = E.items[E.cur];
@@ -1120,8 +1401,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     boutonsEcoute();
   }
   // les notes de m. a à b (mains : "DG", "D" ou "G"), en secondes ; une note liée sonne jusqu'au bout de sa liaison
-  function notesDe(a, b, mains) {
-    const l = [], tenue = new Map(), cr = MO.croche;
+  function notesDe(a, b, mains, crS) {
+    const l = [], tenue = new Map(), cr = crS > 0 ? crS : MO.croche;
     for (const ev of [...EVTS].sort((x, y) => x.t - y.t)) {
       if (ev.m < a || ev.m > b || !mains.includes(ev.main)) continue;
       const k = ev.p + ":" + ev.midi;
@@ -1169,8 +1450,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function ecouterPartie() {          // dans l'exercice : la partie, avec les mains de l'étape
     if (!E) return;
     if (EC.on && EC.quoi === "partie") return arreterEcoute();
+    if (E.R && (E.R.phase === "compte" || E.R.phase === "jeu")) return;      // pendant un passage en rythme : rien par-dessus les tics
     const [a, b] = PARTIES[E.p];
-    jouerNotes(notesDe(a, b, ETAPES[E.etape].mains), "partie");
+    jouerNotes(notesDe(a, b, ETAPES[E.etape].mains, E.R ? E.R.croMs / 1000 : 0), "partie");      // en rythme : au tempo de l'exercice
   }
   function ecouterMenu(p) {           // au menu : p = numéro de partie, ou « tout » = le morceau entier
     const quoi = p === "tout" ? "morceau" : "p" + p;
@@ -1198,7 +1480,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
   // ---------- menu ----------
   function montrer(q) {
-    arreterEcoute();
+    arreterEcoute(); if (q !== "exo") arreterRythme();
     $("#menu").hidden = q !== "menu"; $("#exo").hidden = q !== "exo"; $("#b-retour").hidden = q === "menu";
     $("#b-doigts").hidden = q !== "exo" || !DOIGTS || !DOIGTS.morceaux || !DOIGTS.morceaux[MO.id]; marquerDoigts();
     if (q === "menu") { eteindreMicro(); eteindreVoix(); menu(); }
@@ -1214,7 +1496,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     boutonsEcoute();
     document.querySelectorAll(".choix").forEach((b) => {
       const o = b.dataset.o, v = b.dataset.v;
-      b.classList.toggle("on", o === "chant" ? M.opt.chant === v : (!!M.opt[o]) === (v === "1"));
+      b.classList.toggle("on", o === "chant" ? M.opt.chant === v : o === "tol" ? +M.opt.tol === +v : (!!M.opt[o]) === (v === "1"));
     });
     rapport();
   }
@@ -1264,7 +1546,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   });
   function choisirMorceau(id) {
     if (!MORCEAUX[id]) return;
-    arreterEcoute();
+    arreterEcoute(); arreterRythme();
     if (E && !E.fini) clore(false);
     E = null; construire(id); refaireSeq(); M.morceau = MO.id; garder();
     if ($("#menu").hidden) montrer("menu"); else menu();
@@ -1275,7 +1557,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   $("#options").addEventListener("click", (e) => {
     const b = e.target.closest(".choix"); if (!b) return;
     const o = b.dataset.o, v = b.dataset.v;
-    M.opt[o] = o === "chant" ? v : v === "1"; garder(); menu();
+    M.opt[o] = o === "chant" ? v : o === "tol" ? +v : v === "1"; garder(); menu();
   });
   $("#b-retour").addEventListener("click", () => { fermerSelecteur(); if (E && !E.fini) clore(false); E = null; montrer("menu"); });
   $("#b-suite").addEventListener("click", () => suite());
@@ -1293,7 +1575,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (e.repeat) return;
     if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); return ouvrirSelecteur(); }
     const T = { d: "do", r: "ré", m: "mi", f: "fa", s: "sol", l: "la", i: "si" }, k = e.key.toLowerCase();
-    if (k === "enter" || k === " ") { e.preventDefault(); suite(); }
+    if (k === " " && E && E.R && RY === E.R && !E.fini) { e.preventDefault(); if (E.R.tap) frappeRythme(-1, performance.now()); else demarrer(performance.now()); }
+    else if (k === "enter" || k === " ") { e.preventDefault(); suite(); }
     else if (k === "c" || (k === "m" && e.shiftKey)) basculerMicro();
     else if (T[k]) nomDit(T[k], "bouton");
   });
@@ -1346,6 +1629,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     doigtes: () => ({ charge: !!DOIGTS, on: doigtesOn(), bouton: !$("#b-doigts").hidden, classe: $("#b-doigts").className, n: document.querySelectorAll("#rendu g.fing").length,
       textes: [...document.querySelectorAll("#rendu g.fing")].map((g) => g.textContent.trim()) }),
     basculerDoigts, boutonDoigts: () => $("#b-doigts").click(),
+    rythme: etatRythme, tap: (q) => frappeRythme(-1, q), rythmeTic: (t) => ticRythme(t), demarrer, juger, tempoSuivant, rythmeSimuler,
+    rythmeParfait: () => rythmeSimuler([]), tempo: changerTempo, metro: basculerMetro, padClic: () => $("#r-pad").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
   };
   const mo0 = params.get("morceau");
   construire(MORCEAUX[mo0] ? mo0 : MORCEAUX[M.morceau] ? M.morceau : LISTE_MO[0]); refaireSeq();
