@@ -88,6 +88,12 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 #b-suite{flex:1;background:var(--accent)!important;border-color:var(--accent)!important;color:#fff;font-size:clamp(19px,3vh,26px)!important}
 #b-suite:active,#bas button:active{transform:scale(.98)}
 #b-noms.on{background:#2b2160;border-color:var(--accent)}
+#b-micro{display:flex;align-items:center;gap:6px}
+#b-micro svg{width:22px;height:22px;flex:none}
+#b-micro.on{border-color:#3ee07f!important;color:#c9f5da}
+#b-micro.off{border-color:#7a2a36!important;color:#ff9d9d;background:#2a1020!important}
+#b-micro .barre-mic{display:none}
+#b-micro.off .barre-mic{display:inline}
 #morceaux{display:flex;gap:8px;flex-wrap:wrap;flex:none}
 .mo{background:#1b1340;border:1px solid #43378a;border-radius:999px;padding:6px 14px;font-size:14px;font-weight:700;color:#d9d0ff;min-height:36px}
 .mo.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -100,7 +106,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 #rendu svg g.note.pt-son, #rendu svg g.note.pt-son :not(text){fill:#e08a1e !important;stroke:#e08a1e !important}
 #test-sortie{display:none}
 @media (orientation:landscape) and (max-height:600px){ #coach{min-height:64px} #bas button{min-height:52px} }
-@media (max-width:520px){ #bas{gap:6px} #bas button{min-width:0;padding:0 9px;font-size:15px} #b-suite{min-width:96px;font-size:20px!important} }
+@media (max-width:520px){ #bas{gap:6px} #bas button{min-width:0;padding:0 9px;font-size:15px} #b-suite{min-width:96px;font-size:20px!important}  #b-micro span{display:none} }
 </style>
 </head>
 <body>
@@ -135,7 +141,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <div id="feuille"><div id="rendu"><div class="attente">Chargement de la partition…</div></div></div>
   <div id="msg"></div>
   <div id="touches" hidden></div>
-  <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-partie" aria-label="Écouter la partie">Écouter</button><button id="b-suite">Suite ▶</button></div>
+  <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-micro" class="on" aria-pressed="true" title="Micro oui / non (touche C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="barre-mic" d="M4 4l16 16"/></svg><span>Micro</span></button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-partie" aria-label="Écouter la partie">Écouter</button><button id="b-suite">Suite ▶</button></div>
 </section>
 <pre id="test-sortie"></pre>
 
@@ -647,7 +653,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     p = +p; if (!PARTIES[p] || !etapesDe(p).includes(etape)) [p, etape] = coachProchain();
     const items = itemsDe(p, etape), [a, b] = PARTIES[p], starts = [];
     for (let m = a; m <= b; m += 2) { const i = items.findIndex((x) => x.t >= (m - DEB) * CPM); if (i >= 0 && !starts.includes(i)) starts.push(i); }
-    E = { p, etape, items, cur: 0, pris: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false };
+    E = { p, etape, items, cur: 0, pris: new Map(), faits: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false };
     montrer("exo");
     const D = ETAPES[etape];
     $("#e-titre").textContent = (p ? "Partie " + p : "Enchaînement") + " · m. " + a + "-" + b + " — " + D.court;
@@ -659,7 +665,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     $("#b-suite").textContent = "Suite ▶";
     message("");
     $("#touches").hidden = !(D.chant && (E.mode !== "chant" || Mi.etat === "ko"));
-    if (D.chant && E.mode !== "nom") allumerMicro(); else eteindreMicro();
+    dernierMidi = -1e9;
+    if (D.chant && E.mode !== "nom" && micOui()) allumerMicro(); else eteindreMicro();
     if (D.chant && E.mode !== "chant") allumerVoix(); else eteindreVoix();
     allumerMidi();
     await dessiner(p);
@@ -701,7 +708,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (r.top < rf.top + rf.height * 0.12 || r.bottom > rf.bottom - rf.height * 0.25) f.scrollTo({ top: Math.max(0, y - rf.height * 0.3), behavior: TEST ? "auto" : "smooth" });
   }
   function avancer() {
-    E.cur++; E.pris = new Set(); E.fautif = false; E.hOk = false; E.nOk = false;
+    E.cur++; E.pris = new Map(); E.fautif = false; E.hOk = false; E.nOk = false;
+    while (E.faits.has(E.cur)) E.cur++;           // notes d'un accord déjà jouées au clavier (étapes chantées)
     if ($("#msg").className === "err") message("");
     if (E.cur >= E.items.length) return finir();
     peindre();
@@ -746,18 +754,34 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function recommencer() { if (!E) return; clore(false); lancer(E.p, E.etape); }
 
   // ----- au clavier MIDI -----
-  function noteOn(n) {
+  // 10/12 accords : un accord (toutes les notes d'une même position) se plaque, dans n'importe quel ordre.
+  // Une note de l'accord compte tant qu'elle est TENUE (pas de note-off depuis son appui) ou si elle a été jouée
+  // dans la fenêtre (M.opt.fenetre ms, 150 par défaut) de la dernière note juste ; sinon elle est à rejouer.
+  // Une note tenue depuis l'accord d'avant ne compte jamais pour le nouveau (il faut la rejouer).
+  const TOUCHES = new Map();                 // note -> instant de l'appui, tant qu'elle est tenue
+  let dernierMidi = -1e9;                    // dernier appui MIDI (le micro se tait juste après : il entendrait le piano)
+  const fenetre = () => { const f = +M.opt.fenetre; return f >= 20 && f <= 2000 ? f : 150; };
+  function accordCompte(pris, q) {           // pris : Map clé -> { n, q } ; retire ce qui ne compte plus
+    for (const [k, x] of pris) if (TOUCHES.get(x.n) !== x.q && q - x.q > fenetre()) pris.delete(k);
+  }
+  function noteOff(n) { TOUCHES.delete(n); }
+  function noteOn(n, q) {
+    if (typeof q !== "number") q = performance.now();
+    TOUCHES.set(n, q);
     if (n === 108) return suite();
     if (!E || $("#exo").hidden) return;
     if (n === 21) return recommencer();
-    if (E.fini || E.mode !== "midi") return;
+    if (E.fini) return;
+    if (E.mode !== "midi") { if (ETAPES[E.etape].chant) chantMidi(n, q); return; }
+    dernierMidi = q;
     const it = E.items[E.cur];
     if (it.notes.includes(n)) {
-      E.pris.add(n); E.rep = null;
+      E.pris.set(n, { n, q }); E.rep = null;
+      accordCompte(E.pris, q);
       if (it.notes.every((x) => E.pris.has(x))) avancer(); else peindre();
       return;
     }
-    if (M.opt.cont && E.fautif && E.cur + 1 < E.items.length && E.items[E.cur + 1].notes.includes(n)) { avancer(); return noteOn(n); }
+    if (M.opt.cont && E.fautif && E.cur + 1 < E.items.length && E.items[E.cur + 1].notes.includes(n)) { avancer(); return noteOn(n, q); }
     if (E.rep && suivreReprise(n)) return;
     const ps = phraseDe(E.cur);
     let recent = false;                                            // rejouer ce qui vient d'être réussi : aucune pénalité
@@ -781,7 +805,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     R.pris.add(n);
     if (it.notes.every((x) => R.pris.has(x))) { R.i++; R.pris = new Set(); R.ok++; }
     if (R.ok >= 2 || R.i >= E.cur) {
-      E.cur = R.i; E.pris = new Set(R.pris); E.fautif = false; E.rep = null;
+      E.cur = R.i; E.pris = new Map([...R.pris].map((x) => [x, { n: x, q: TOUCHES.has(x) ? TOUCHES.get(x) : performance.now() }])); E.fautif = false; E.rep = null;
       if ($("#msg").className === "err") message("");
       if (E.cur >= E.items.length) return finir(), true;
       peindre();
@@ -810,8 +834,25 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (E.mode === "chant-nom" && !secours) { E.nOk = true; if (E.hOk) avancer(); return; }
     avancer();
   }
+  // 10/12 : dans une étape chantée, le clavier MIDI compte aussi (mode « Hauteur ») : un accord se plaque,
+  // ses notes dans n'importe quel ordre (et aussi une par une) ; une note de l'accord d'avant ne compte pas en faute.
+  function chantMidi(n, q) {
+    if (E.mode !== "chant") return;
+    dernierMidi = q;
+    const pc = n % 12, it = E.items[E.cur];
+    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) {
+      if (E.items[j].pc !== pc || E.faits.has(j)) continue;
+      if (j === E.cur) return avancer();
+      E.faits.add(j); return peindre();
+    }
+    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) if (E.items[j].pc === pc) return;   // déjà jouée
+    const av = E.items[E.cur - 1];
+    if (av) for (let j = E.cur - 1; j >= 0 && E.items[j].t === av.t; j--) if (E.items[j].pc === pc) return;   // l'accord d'avant
+    chantFaux(pc);
+  }
   function hauteurStable(pc) {          // une hauteur tenue (assez longtemps) a été entendue
     if (!E || E.fini || !E.items[E.cur]) return;
+    if (!micOui() || performance.now() - dernierMidi < 1500) return;   // micro coupé, ou il entendrait le piano qu'on joue
     const it = E.items[E.cur], av = E.items[E.cur - 1];
     if (pc === it.pc) return chantJuste();
     if (av && av.pc === pc) return;                       // la note d'avant qui sonne encore
@@ -852,11 +893,12 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   const Mi = { ctx: null, an: null, flux: null, buf: null, t: 0, plancher: 0.003, dernier: null, compte: 0, arme: true, etat: "eteint" };
   async function allumerMicro() {
-    if (Mi.etat === "on" || Mi.etat === "attente") return;
+    if (Mi.etat === "on" || Mi.etat === "attente" || !micOui()) return;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { Mi.etat = "ko"; return micro(); }
     Mi.etat = "attente";
     try {
       Mi.flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (Mi.etat !== "attente") { Mi.flux.getTracks().forEach((x) => x.stop()); Mi.flux = null; return; }   // coupé entre-temps
       Mi.ctx = new (window.AudioContext || window.webkitAudioContext)();
       if (Mi.ctx.state === "suspended") await Mi.ctx.resume().catch(() => null);
       const src = Mi.ctx.createMediaStreamSource(Mi.flux);
@@ -877,10 +919,20 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     Object.assign(Mi, { ctx: null, an: null, flux: null, etat: "eteint", arme: true, dernier: null, compte: 0 });
     micro();
   }
+  const micOui = () => M.opt.micro !== false;
+  function basculerMicro(v) {               // bouton Micro (et touche C) : coupé = le micro est vraiment rendu
+    M.opt.micro = typeof v === "boolean" ? v : !micOui(); garder();
+    if (!micOui()) eteindreMicro();
+    else if (E && !E.fini && ETAPES[E.etape].chant && E.mode !== "nom") allumerMicro();
+    micro();
+  }
   function micro() {
+    const b = $("#b-micro"); b.classList.toggle("on", micOui()); b.classList.toggle("off", !micOui());
+    b.setAttribute("aria-pressed", String(micOui())); b.querySelector("span").textContent = micOui() ? "Micro" : "Micro coupé";
     const p = $("#p-micro"), chant = E && !E.fini && ETAPES[E.etape].chant && E.mode !== "nom";
-    p.hidden = !chant; p.classList.toggle("on", Mi.etat === "on"); p.classList.toggle("ko", Mi.etat === "ko");
-    if (chant && Mi.etat === "ko") {
+    p.hidden = !chant || !micOui(); p.classList.toggle("on", Mi.etat === "on"); p.classList.toggle("ko", Mi.etat === "ko");
+    if (chant && (Mi.etat === "ko" || !micOui())) $("#touches").hidden = false;
+    if (chant && Mi.etat === "ko" && micOui()) {
       $("#touches").hidden = false;
       if (!$("#msg").textContent) message("Micro indisponible : touche le nom des notes.");
     }
@@ -923,14 +975,24 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function pastilleMidi() { const p = $("#p-midi"); p.classList.toggle("on", MI.etat === "on"); p.classList.toggle("ko", MI.etat === "ko" || MI.etat === "absent"); }
   function midi(e) {
     const d = e && e.data; if (!d || d.length < 3) return;
-    const type = d[0] & 0xf0, n = d[1], q = performance.now();
-    if (type === 0x80 || (type === 0x90 && !d[2])) { MI.tenues.delete(n); return; }
-    if (type !== 0x90) return;
+    const q = performance.now();
+    let st = 0;                                // plusieurs messages d'un coup (et « running status ») : chacun compte
+    for (let i = 0; i < d.length;) {
+      if (d[i] & 0x80) st = d[i++];
+      if (!st || st >= 0xf0) break;            // messages système : rien pour nous
+      const type = st & 0xf0, lg = type === 0xc0 || type === 0xd0 ? 1 : 2;
+      if (i + lg > d.length) break;
+      if (type === 0x80 || type === 0x90) noteMidi(type, d[i], d[i + 1], q);
+      i += lg;
+    }
+  }
+  function noteMidi(type, n, vel, q) {
+    if (type === 0x80 || !vel) { MI.tenues.delete(n); noteOff(n); return; }
     const tenue = MI.tenues.get(n);
     if (tenue !== undefined && q - tenue < 1500) return;
     if (q - (MI.derniere.has(n) ? MI.derniere.get(n) : -1e9) < 70) return;
     MI.tenues.set(n, q); MI.derniere.set(n, q);
-    noteOn(n);
+    noteOn(n, q);
   }
 
   // ---------- noms dits à la voix ----------
@@ -1107,6 +1169,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   $("#b-suite").addEventListener("click", () => suite());
   $("#b-debut").addEventListener("click", () => recommencer());
   $("#b-ecoute").addEventListener("click", ecouterAttendu);
+  $("#b-micro").addEventListener("click", (e) => { e.currentTarget.blur(); basculerMicro(); });
   $("#b-noms").addEventListener("click", () => { M.opt.noms = !M.opt.noms; garder(); peindre(); });
   $("#touches").innerHTML = NOMS.map((n) => '<button type="button" data-nom="' + n + '">' + n + "</button>").join("");
   $("#touches").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b) { e.preventDefault(); nomDit(b.dataset.nom, "bouton"); } });
@@ -1114,6 +1177,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (e.repeat || $("#exo").hidden) return;
     const T = { d: "do", r: "ré", m: "mi", f: "fa", s: "sol", l: "la", i: "si" }, k = e.key.toLowerCase();
     if (k === "enter" || k === " ") { e.preventDefault(); suite(); }
+    else if (k === "c" || (k === "m" && e.shiftKey)) basculerMicro();
     else if (T[k]) nomDit(T[k], "bouton");
   });
   let largeur = 0;
@@ -1144,7 +1208,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   // ---------- pour les essais (aucun effet en usage normal) ----------
   function rapport() { if (TEST) $("#test-sortie").textContent = JSON.stringify(PT.etat()); }
   window.PT = {
-    lancer, noteOn, midi: (n) => noteOn(n), chante: (m) => hauteurStable(((m % 12) + 12) % 12), dit: (nom) => nomDit(nom, "voix"), bouton: (nom) => nomDit(nom, "bouton"),
+    lancer, noteOn, midi: (n) => noteOn(n), midiOn: (n, q) => noteOn(n, q), midiOff: (n) => noteOff(n),
+    midiBrut: (octets) => midi({ data: Uint8Array.from(octets) }), micro: basculerMicro, flux: () => Mi.flux, mic: () => ({ oui: micOui(), etat: Mi.etat, flux: !!Mi.flux,
+      bouton: $("#b-micro").className, texte: $("#b-micro").textContent, pastille: !$("#p-micro").hidden, touches: !$("#touches").hidden }), chante: (m) => hauteurStable(((m % 12) + 12) % 12), dit: (nom) => nomDit(nom, "voix"), bouton: (nom) => nomDit(nom, "bouton"),
     suite, recommencer, coachProchain, xml: xmlExtrait, dessiner, morceau: choisirMorceau, mo: () => MO.id, moInfo: () => MO, parties: () => PARTIES,
     notesDe, ecouterPartie, ecouterMenu, arreterEcoute, ecoute: () => ({ on: EC.on, quoi: EC.quoi, notes: EC.notes, charges: EC.charges, err: EC.err, duree: EC.duree,
       son: document.querySelectorAll("#rendu g.note.pt-son").length }),
