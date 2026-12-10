@@ -162,6 +162,28 @@
     if (s) C.ecoute.ouvrir(o, sup, ol, oh); else C.ecoute.fermer();
     return true;
   };
+  // 10/12 l'écoute continue passe à la page suivante : la feuille ouverte change de page SUR PLACE (sans se reposer), le son continue
+  F.remplacer = function (page) {
+    if (!ouvert || anime || !page || page === o) return false;
+    if (C.partition && C.partition.estPartition && C.partition.estPartition(page)) return false;
+    if (trait) finTrait();
+    const avant = o;
+    if (change && opt && opt.avantRetour) { try { Promise.resolve(opt.avantRetour(avant, change)).catch(() => {}); } catch (e) { /* vignette : tant pis */ } }
+    o = page; change = false;
+    if (!o.traits) o.traits = [];
+    pile = []; refaits = []; trait = null; pince = null; ptrs.clear();
+    cacherNet(); eclat.hidden = true;
+    mesurer(); vueInitiale(); peindreTout(); majOutils(); appliquer();
+    if (C.ecoute) { if (o.zones) C.ecoute.ouvrir(o, sup, ol, oh, { garder: true }); else C.ecoute.fermer(); }
+    sigEcoute = signatureEcoute(o);
+    if (o.image && !T.image(o.image).pret) T.imagePrete(o).then(() => { if (o === page) { peindrePapier(); planifierNet(0); } });
+    if (o.propre && o.propre.v === 2 && C.propre) C.propre.preparer(o).then(() => { if (o === page) dessinerPropre(); });
+    if (o.propre && o.propre.calque && !o.propre.calqueImg) T.image(o.propre.calque).promesse.then((im) => { if (o === page && im) { o.propre.calqueImg = im; dessinerPropre(); } });
+    try { sup.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 280, easing: "ease-out" }); } catch (e) { /* pas d'animation : tant pis */ }
+    S.jouer && S.jouer("page", 0.5);
+    if (C.classeur && C.classeur.suivrePage) C.classeur.suivrePage(page);
+    return true;
+  };
   F.fermer = function () {
     if (!ouvert || anime) return;
     if (C.ecoute) C.ecoute.fermer();                                                // changer de page ou reposer la feuille : le son s'arrête

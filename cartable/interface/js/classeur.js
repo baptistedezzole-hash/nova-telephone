@@ -966,6 +966,9 @@
       fini() { if (ouvert) majStatiques(); },
     });
   }
+  // 10/12 l'écoute continue a tourné la page toute seule (feuille ouverte) : le classeur se met à cette page, pour le retour
+  K.toutesPages = () => (k ? k.pages : []);
+  K.suivrePage = (pg) => { if (!k || !pg) return false; const i = indexDe(pg); if (i < 0) return false; sauter(placeDe(i)); return true; };
   K.pageCourante = () => (k ? pages()[double ? Math.min(nb() - 1, 2 * s) : s] || null : null);
   el.addEventListener("wheel", (e) => {
     if (!fouille.hidden) return;

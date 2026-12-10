@@ -19,7 +19,10 @@
   E.estEcoutable = (p) => zonesDe(p).length > 0;
 
   // ------------------------------------------------------------ la couche : signe d'écoute + repère, dans le support de la feuille (donc zoom et taille suivis)
-  E.ouvrir = function (p, support, largeur, hauteur) {
+  // options.garder (10/12) : la page change pendant l'écoute continue (page suivante) ; le son continue et le repère passe sur la nouvelle page
+  E.ouvrir = function (p, support, largeur, hauteur, options) {
+    const garde = options && options.garder && joue ? joue : null, xGarde = garde ? xmls.get(garde.zone.sha) : "";
+    if (garde) joue = null;                                 // fermer() ne coupe pas le son
     E.fermer();
     zones = zonesDe(p);
     if (!zones.length) return false;
@@ -36,6 +39,11 @@
     const bande = U.el("i", "ecoute-mesure", couche); bande.hidden = true;
     couche.__rep = rep; couche.__bande = bande;
     if (!barre) construireBarre();
+    if (garde) {
+      const k = zones.findIndex((z) => z.sha === garde.zone.sha);
+      if (k >= 0) { garde.zone = zones[k]; garde.k = k; joue = garde; if (xGarde) xmls.set(garde.zone.sha, xGarde); marquer(garde.zone, "joue"); barreEtat(garde.zone, "joue"); }
+      else { try { P.arreterEcoute(); } catch (e) { /* rien */ } }
+    }
     return true;
   };
   E.fermer = function () {
@@ -108,8 +116,8 @@
     const ma = { zone: z, k, mon };
     const r = await P.ecouterXml(xml, {
       mesure, bpm: bpmVoulu || bpm || 0,
-      suivre: (ms) => { if (joue === ma) suivre(z, ms); },
-      surArret: () => { if (joue === ma) { joue = null; repos(z); } },
+      suivre: (ms) => { if (joue === ma) suivre(ma.zone, ms); },             // ma.zone change quand la page tourne toute seule
+      surArret: () => { if (joue === ma) { joue = null; repos(ma.zone); } },
     });
     if (mon !== jeton) { if (r && r.ok) P.arreterEcoute(); return { ok: false, erreur: "annulé" }; }
     if (!r.ok) { marquer(z, ""); barreEtat(null); C.dire && C.dire("Je n'arrive pas à jouer cet exercice (" + String(r.erreur || "").slice(0, 60) + ")."); return r; }
@@ -145,7 +153,7 @@
     let k = 0; for (let j = 0; j < mesT.length; j++) { if (mesT[j] <= ms + 1) k = j; else break; }     // mesure jouée (ordre du MusicXML)
     const i = (mesO.length ? mesO[k] : k) - ((z.debut || 1) - 1);
     const rep = couche.__rep, bande = couche.__bande;
-    if (i < 0 || i >= z.m.length) { rep.hidden = true; bande.hidden = true; return; }             // la suite est sur une autre page
+    if (i < 0 || i >= z.m.length) { rep.hidden = true; bande.hidden = true; tournerVers(z, mesO.length ? mesO[k] : k); return; }   // la suite est sur une autre page : on y va
     const m = z.m[i], s = z.s[m[0]];
     const q = Math.max(0, (ms - mesT[k]) * bpmBase / 60000);
     const x = xDe(m, q);
@@ -154,6 +162,28 @@
     bande.style.left = (m[1] * 100).toFixed(3) + "%"; bande.style.width = ((m[2] - m[1]) * 100).toFixed(3) + "%"; bande.style.top = (s[1] * 100).toFixed(3) + "%"; bande.style.height = (s[3] * 100).toFixed(3) + "%";
     E.dernier = { zone: z.id, mesure: (mesO.length ? mesO[k] : k) + 1, x: +x.toFixed(4), q: +q.toFixed(3) };
   }
+
+  // 10/12 l'écoute continue sort de la page : la page qui porte la mesure jouée (même MusicXML) s'affiche toute seule, le son continue.
+  // Cherchée dans le classeur ouvert, d'abord les pages voisines (après, puis avant) ; une page déjà essayée pour cette mesure n'est pas refaite.
+  let tourne = "";
+  function tournerVers(z, abs) {
+    const F = C.feuille, K = C.classeur;
+    if (!joue || !page || !F || !F.remplacer || !K || !K.toutesPages) return;
+    const cle = page.id + ":" + abs; if (tourne === cle) return; tourne = cle;
+    const cible = E.pageDeMesure(K.toutesPages(), page, z.sha, abs);
+    if (cible) setTimeout(() => { if (joue && F.page && F.page() === page) F.remplacer(cible); }, 0);
+  }
+  E.pageDeMesure = function (liste, actuelle, sha, abs) {        // abs : rang de la mesure (0 = première du MusicXML)
+    const i0 = Math.max(0, liste.indexOf(actuelle)), doc = actuelle && actuelle.doc && actuelle.doc.id;
+    let best = null, bd = Infinity;
+    liste.forEach((p, i) => {
+      if (p === actuelle) return;
+      if (!zonesDe(p).some((o) => o.sha === sha && abs >= (o.debut || 1) - 1 && abs < (o.debut || 1) - 1 + (o.m ? o.m.length : 0))) return;
+      const d = (i > i0 ? i - i0 : 1000 + i0 - i) + (doc && !(p.doc && p.doc.id === doc) ? 5000 : 0);
+      if (d < bd) { bd = d; best = p; }
+    });
+    return best;
+  };
 
   // ------------------------------------------------------------ la barre : arrêter, tempo
   function construireBarre() {
@@ -178,6 +208,6 @@
     barre.querySelector(".val").textContent = "♩ = " + (bpm || (joue && P.ecoute().bpm) || BPM_DEFAUT);
   }
   E.regler = (b) => { bpm = Number(b) || 0; };                  // essais : tempo imposé (noires par minute)
-  E.etat = () => ({ ouverte: !!couche, zones: zones.map((z) => ({ id: z.id, debut: z.debut, fin: z.fin, systemes: z.s.length, mesures: z.m.length, sha: z.sha })), joue: joue ? joue.zone.id : null, dernier: E.dernier || null, barre: !!(barre && !barre.hidden), bpm: P && P.ecoute ? P.ecoute().bpm || 0 : 0 });
+  E.etat = () => ({ page: page ? page.id : null, ouverte: !!couche, zones: zones.map((z) => ({ id: z.id, debut: z.debut, fin: z.fin, systemes: z.s.length, mesures: z.m.length, sha: z.sha })), joue: joue ? joue.zone.id : null, dernier: E.dernier || null, barre: !!(barre && !barre.hidden), bpm: P && P.ecoute ? P.ecoute().bpm || 0 : 0 });
   E.zones = () => zones;
 })(window.Cartable);
