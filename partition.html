@@ -676,7 +676,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
         g.appendChild(tx);
       }
     }
-    rendu = { mo: MO.id, p, L, manque };
+    rendu = { mo: MO.id, p, L, manque, dg: doigtesOn() + ":" + !!DOIGTS };
     return true;
   }
 
@@ -1184,10 +1184,23 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     document.querySelectorAll("#liste .ec").forEach((x) => { const on = EC.on && EC.quoi === "p" + x.dataset.p; x.textContent = on ? "■" : "▶"; x.classList.toggle("on", on); });
   }
 
+  // doigtés : interrupteur 1·2·3 (même réglage que l'option du menu, gardé dans l'appareil)
+  function marquerDoigts() { const b = $("#b-doigts"), on = doigtesOn(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+  function basculerDoigts(v) {
+    M.opt.doigts = v === undefined ? !doigtesOn() : !!v; garder(); marquerDoigts();
+    if (E && !$("#exo").hidden) return dessiner(E.p, true).then(peindre);
+    return Promise.resolve();
+  }
+  fetch("doigtes-partition.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || !j.morceaux) return; DOIGTS = j;
+    if (E && !$("#exo").hidden) { $("#b-doigts").hidden = !DOIGTS.morceaux[MO.id]; dessiner(E.p, true).then(peindre); }
+  }).catch(() => {});
+
   // ---------- menu ----------
   function montrer(q) {
     arreterEcoute();
     $("#menu").hidden = q !== "menu"; $("#exo").hidden = q !== "exo"; $("#b-retour").hidden = q === "menu";
+    $("#b-doigts").hidden = q !== "exo" || !DOIGTS || !DOIGTS.morceaux || !DOIGTS.morceaux[MO.id]; marquerDoigts();
     if (q === "menu") { eteindreMicro(); eteindreVoix(); menu(); }
   }
   function menu() {
@@ -1269,6 +1282,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   $("#b-debut").addEventListener("click", () => recommencer());
   $("#b-ecoute").addEventListener("click", ecouterAttendu);
   $("#b-micro").addEventListener("click", (e) => { e.currentTarget.blur(); basculerMicro(); });
+  $("#b-doigts").addEventListener("click", (e) => { e.currentTarget.blur(); basculerDoigts(); });
   $("#b-noms").addEventListener("click", () => { M.opt.noms = !M.opt.noms; garder(); peindre(); });
   $("#touches").innerHTML = NOMS.map((n) => '<button type="button" data-nom="' + n + '">' + n + "</button>").join("");
   $("#touches").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b) { e.preventDefault(); nomDit(b.dataset.nom, "bouton"); } });
@@ -1329,6 +1343,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     evts: () => EVTS.map((e) => ({ p: e.p, m: e.m, t: e.t, midi: e.midi, nom: e.nom, main: e.main, fin: e.fin, ids: e.ids.length })),
     file: () => fileLire(), opt: (o) => { Object.assign(M.opt, o); garder(); if ($("#exo").hidden) menu(); else peindre(); }, menu: () => { E = null; montrer("menu"); },
     sy: () => Object.assign({}, SY),
+    doigtes: () => ({ charge: !!DOIGTS, on: doigtesOn(), bouton: !$("#b-doigts").hidden, classe: $("#b-doigts").className, n: document.querySelectorAll("#rendu g.fing").length,
+      textes: [...document.querySelectorAll("#rendu g.fing")].map((g) => g.textContent.trim()) }),
+    basculerDoigts, boutonDoigts: () => $("#b-doigts").click(),
   };
   const mo0 = params.get("morceau");
   construire(MORCEAUX[mo0] ? mo0 : MORCEAUX[M.morceau] ? M.morceau : LISTE_MO[0]); refaireSeq();
