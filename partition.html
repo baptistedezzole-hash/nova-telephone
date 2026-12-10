@@ -903,7 +903,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     now = R.now = Math.max(R.now, now);
     const t = now - R.t0;
     if (t < -R.lim * 2) {
-      const n = Math.min(6, Math.floor((t + 6 * R.noireMs) / R.noireMs) + 1);
+      const n = borne(Math.floor((t + 6 * R.noireMs) / R.noireMs) + 1, 1, 6);
       if (n >= 1) { const m = $("#msg"); const s = "Décompte… " + n; if (m.textContent !== s) message(s); }
     } else if (R.phase === "compte") { R.phase = "jeu"; message(""); panneauRythme(); }
     let change = false;
