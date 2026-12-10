@@ -29,6 +29,9 @@ header h1{flex:1;min-width:0;margin:0;font-size:13px;font-weight:600;letter-spac
 .pas{font-size:11px;font-weight:700;letter-spacing:.06em;border:1px solid var(--ligne);border-radius:999px;padding:3px 9px;color:#5b537d;flex:none}
 .pas.on{color:#8fd8a8;border-color:#1f5c3a}
 .pas.ko{color:#ff9d9d;border-color:#5c1f2a}
+#b-doigts{background:none;cursor:pointer;font-family:inherit;padding:5px 10px;color:var(--doux)}
+#b-doigts.on{color:#cfc6ff;border-color:var(--accent)}
+#b-doigts[hidden]{display:none}
 #hl{font-size:12px;color:#8fd8a8;border:1px solid #1f5c3a;border-radius:999px;padding:3px 10px;flex:none}
 section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-height:0}
 /* ----- menu ----- */
@@ -62,6 +65,21 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 .barre{display:flex;align-items:center;gap:10px;flex:none}
 .barre b{flex:1;min-width:0;font-size:clamp(15px,2.3vh,19px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .barre small{color:var(--doux);font-weight:600;font-variant-numeric:tabular-nums;flex:none}
+/* 10/12 : changer de partie (‹ ›) et le sélecteur des parties */
+.barre .rond:disabled{opacity:.25;cursor:default}
+#b-sel{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:transparent;padding:6px 2px;text-align:left;border-radius:12px}
+#b-sel b{flex:0 1 auto}
+#b-sel i{font-style:normal;color:var(--doux);font-size:.8em;flex:none}
+#b-sel:active{background:#1b1340}
+#selecteur{position:fixed;inset:0;z-index:30;background:#07041acc;display:flex;align-items:center;justify-content:center;padding:clamp(10px,3vh,28px) clamp(10px,3vw,28px)}
+#selecteur .feuillet{width:min(760px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px;background:var(--fond);border:1px solid var(--ligne);border-radius:22px;padding:clamp(12px,2vh,18px);box-shadow:0 10px 40px #000a}
+#selecteur .haut{display:flex;align-items:center;gap:10px;flex:none}
+#selecteur .haut b{flex:1;font-size:clamp(17px,2.4vh,21px)}
+#sel-liste{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:clamp(6px,1.1vh,10px);scrollbar-width:thin;scrollbar-color:var(--ligne) transparent;padding-right:4px}
+#sel-liste .tete{cursor:pointer}
+.partie.ici{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.partie.ici .tete b::after{content:" · en cours";color:var(--accent);font-weight:600;font-size:.8em}
+.puce.ici{background:var(--accent);border-color:var(--accent);color:#fff}
 #e-consigne{flex:none;color:#cfc4ff;font-size:clamp(14px,2vh,17px);margin-top:-4px}
 #prog{height:6px;border-radius:3px;background:#1b1340;flex:none;overflow:hidden}
 #prog i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .2s}
@@ -114,6 +132,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <button class="rond" id="b-retour" hidden aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
   <h1 id="h-titre">Apprentissage partition</h1>
   <span id="hl" hidden>hors ligne</span>
+  <button class="pas" id="b-doigts" hidden aria-pressed="true" title="Doigtés proposés : affichés / cachés">1·2·3</button>
   <span class="pas" id="p-midi" title="Clavier MIDI">MIDI</span>
   <span class="pas" id="p-micro" title="Micro" hidden>micro</span>
   <button class="rond" id="b-plein" aria-label="Plein écran"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -130,12 +149,13 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     <div class="ligne"><span>Chant</span><button class="choix" data-o="chant" data-v="chant">Hauteur</button><button class="choix" data-o="chant" data-v="nom">Nom dit</button><button class="choix" data-o="chant" data-v="chant-nom">Les deux</button></div>
     <div class="ligne"><span>Une faute</span><button class="choix" data-o="cont" data-v="0">Bloque</button><button class="choix" data-o="cont" data-v="1">Continuer malgré la faute</button></div>
     <div class="ligne"><span>Noms des notes</span><button class="choix" data-o="noms" data-v="0">Masqués</button><button class="choix" data-o="noms" data-v="1">Affichés</button></div>
+    <div class="ligne"><span>Doigtés (proposés)</span><button class="choix" data-o="doigts" data-v="0">Masqués</button><button class="choix" data-o="doigts" data-v="1">Affichés</button></div>
     <div class="ligne"><span>Deux mains</span><button class="choix" data-o="chmd" data-v="0">Juste jouer</button><button class="choix" data-o="chmd" data-v="1">Chanter la MD</button></div>
   </div>
 </section>
 
 <section id="exo" hidden>
-  <div class="barre"><b id="e-titre"></b><small id="e-compte"></small></div>
+  <div class="barre"><button class="rond" id="b-prec" aria-label="Partie précédente" title="Partie précédente (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button id="b-sel" aria-label="Choisir la partie" title="Choisir la partie (P)"><b id="e-titre"></b><i>▾</i></button><button class="rond" id="b-suiv" aria-label="Partie suivante" title="Partie suivante (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><small id="e-compte"></small></div>
   <div id="e-consigne"></div>
   <div id="prog"><i></i></div>
   <div id="feuille"><div id="rendu"><div class="attente">Chargement de la partition…</div></div></div>
@@ -143,6 +163,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <div id="touches" hidden></div>
   <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-micro" class="on" aria-pressed="true" title="Micro oui / non (touche C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="barre-mic" d="M4 4l16 16"/></svg><span>Micro</span></button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-partie" aria-label="Écouter la partie">Écouter</button><button id="b-suite">Suite ▶</button></div>
 </section>
+<div id="selecteur" hidden><div class="feuillet" role="dialog" aria-label="Les parties"><div class="haut"><b>Les parties</b><button class="rond" id="sel-fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="sel-liste"></div></div></div>
 <pre id="test-sortie"></pre>
 
 <script>
@@ -155,7 +176,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
   // ---------- mémoire de l'appareil ----------
   const CLE = "nova-partition-1";
-  let M = { v: {}, opt: { chant: "chant", cont: false, noms: false, chmd: false } };
+  let M = { v: {}, opt: { chant: "chant", cont: false, noms: false, chmd: false, doigts: true } };
   let stockOk = true;
   try { const l = JSON.parse(localStorage.getItem(CLE) || "{}"); if (l && typeof l === "object") { if (l.v && typeof l.v === "object") M.v = l.v; if (l.opt) Object.assign(M.opt, l.opt); if (l.dev) M.dev = l.dev; if (l.cpt) M.cpt = l.cpt; } } catch (e) { stockOk = false; }
   if (params.get("stock") === "memoire") stockOk = false;
@@ -466,6 +487,20 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const DUREES = { 1: ["eighth", 0], 2: ["quarter", 0], 3: ["quarter", 1], 4: ["half", 0], 6: ["half", 1], 7: ["half", 2], 8: ["whole", 0], 12: ["whole", 1] };
   const typeXml = (d) => "<type>" + DUREES[d][0] + "</type>" + "<dot/>".repeat(DUREES[d][1]);
   const CLES = { G: "<sign>G</sign><line>2</line>", F: "<sign>F</sign><line>4</line>" };
+  // 10/12 : doigtés proposés (doigtes-partition.json) : portees[p][mesure].voix[v][jeton] = « 5p 2 1 » (accord, du grave à l'aigu), « 3-4 » = substitution, p = pédale (non affiché)
+  let DOIGTS = null;
+  const doigtesOn = () => M.opt.doigts !== false;
+  function doigtsDe(p, m, v, i, j) {
+    if (!DOIGTS || !doigtesOn()) return null;
+    const mo = DOIGTS.morceaux && DOIGTS.morceaux[MO.id], P = mo && mo.portees && mo.portees[p], me = P && P[m], vx = me && me.voix && me.voix[v];
+    const s = vx && vx[i]; if (typeof s !== "string" || !s.trim()) return null;
+    const l = s.trim().split(/\s+/).map((d) => d.replace(/p/g, ""));
+    if (l.length !== j.h.length) return null;
+    const rang = j.h.map((h, k) => k).sort((x, y) => j.h[x].midi - j.h[y].midi);      // ordre écrit -> ordre grave vers aigu
+    const out = []; rang.forEach((k, r) => { out[k] = l[r]; });
+    return out;
+  }
+  const doigtXml = (d, haut) => (d && /^[1-5](-[1-5])?$/.test(d) ? '<technical><fingering placement="' + (haut ? "above" : "below") + '">' + d + "</fingering></technical>" : "");
   function xmlExtrait(a, b) {
     let x = '<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1"><part-list><part-group type="start" number="1"><group-symbol>brace</group-symbol><group-barline>yes</group-barline></part-group>';
     for (let p = 0; p < PORTEES.length; p++) x += '<score-part id="P' + (p + 1) + '"><part-name print-object="no"></part-name></score-part>';
@@ -500,6 +535,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
               const av = croche(i - 1) && Math.floor(posDe[i - 1] / MO.ligature) === temps, ap = croche(i + 1) && Math.floor(posDe[i + 1] / MO.ligature) === temps;
               beam = av && ap ? "continue" : av ? "end" : ap ? "begin" : "";
             }
+            const dg = doigtsDe(p, m, v, i, j), haut = (j.main || MAIN_DEF[p]) === "D";
             j.h.forEach((h, k) => {
               let acc = "";
               if (!j.fin) {
@@ -511,7 +547,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
                 "<duration>" + j.d + "</duration>" + (j.fin ? '<tie type="stop"/>' : "") + (j.lie ? '<tie type="start"/>' : "") +
                 "<voice>" + (v + 1) + "</voice>" + typeXml(j.d) + (acc ? "<accidental>" + acc + "</accidental>" : "") +
                 (deux ? "<stem>" + (v ? "down" : "up") + "</stem>" : "") + (beam && !k ? '<beam number="1">' + beam + "</beam>" : "") +
-                (j.fin || j.lie ? "<notations>" + (j.fin ? '<tied type="stop"/>' : "") + (j.lie ? '<tied type="start"/>' : "") + "</notations>" : "") + "</note>";
+                ((j.fin || j.lie || (dg && dg[k])) ? "<notations>" + (j.fin ? '<tied type="stop"/>' : "") + (j.lie ? '<tied type="start"/>' : "") + doigtXml(dg && dg[k], haut) + "</notations>" : "") + "</note>";
             });
             pos += j.d;
           });
@@ -592,7 +628,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   let rendu = { p: null, L: 0, manque: 0 };
   async function dessiner(p, force) {
     const feuille = $("#feuille"), L = Math.max(280, feuille.clientWidth - 8);
-    if (!force && rendu.mo === MO.id && rendu.p === p && Math.abs(rendu.L - L) < 40) return true;
+    if (!force && rendu.mo === MO.id && rendu.p === p && rendu.dg === doigtesOn() + ":" + !!DOIGTS && Math.abs(rendu.L - L) < 40) return true;
     try { await chargerVerovio(); } catch (e) { $("#rendu").innerHTML = '<div class="attente">La partition ne se charge pas (Verovio absent). Reviens avec du réseau une fois.</div>'; return false; }
     const [a, b] = PARTIES[p];
     const large = L > 700;
@@ -657,6 +693,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     montrer("exo");
     const D = ETAPES[etape];
     $("#e-titre").textContent = (p ? "Partie " + p : "Enchaînement") + " · m. " + a + "-" + b + " — " + D.court;
+    fermerSelecteur();
+    const io = ORDRE.indexOf(p); $("#b-prec").disabled = io <= 0; $("#b-suiv").disabled = io < 0 || io >= ORDRE.length - 1;
     let cons = D.titre;
     if (D.chant) cons += E.mode === "nom" ? " (dis leur nom)" : E.mode === "chant-nom" ? " (chante en disant leur nom)" : "";
     if (etape === "deux" && M.opt.chmd) cons += " · chante la main droite";
@@ -734,6 +772,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function finir() {
     E.fini = true;
+    { const [cp, ce] = coachProchain(); E.front = cp === E.p && ce === E.etape; }   // l'étape la plus loin où il en était ?
     const ok = E.fautes <= seuilFautes(E.items.length), k = cleV(E.p, E.etape), v = M.v[k] || { ok: false, n: 0, best: null };
     v.n = (v.n | 0) + 1; if (ok) v.ok = true; v.best = v.best == null ? E.fautes : Math.min(v.best, E.fautes);
     M.v[k] = v; E.reussie = ok; garder();
@@ -746,7 +785,13 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function suite() {
     if (!E) return coachDemarrer();
-    if (E.fini) { if (E.reussie) { const [p, e] = coachProchain(); return lancer(p, e); } return lancer(E.p, E.etape); }
+    if (E.fini) {
+      if (!E.reussie) return lancer(E.p, E.etape);
+      // 10/12 : réussie là où il en était -> la suite du coach ; réussie en révision (revenu en arrière) -> l'étape juste après, pas plus loin
+      const i = SEQ.findIndex((x) => x[0] === E.p && x[1] === E.etape);
+      const [p, e] = !E.front && i >= 0 && i + 1 < SEQ.length ? SEQ[i + 1] : coachProchain();
+      return lancer(p, e);
+    }
     clore(false);
     const [p, e] = sequenceApres(E.p, E.etape);
     return lancer(p, e);
@@ -775,10 +820,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (E.mode !== "midi") { if (ETAPES[E.etape].chant) chantMidi(n, q); return; }
     dernierMidi = q;
     const it = E.items[E.cur];
+    if (consommee(n, q)) return;                                   // 10/12 : une note de la frappe qui vient de valider : rien de plus
     if (it.notes.includes(n)) {
       E.pris.set(n, { n, q }); E.rep = null;
       accordCompte(E.pris, q);
-      if (it.notes.every((x) => E.pris.has(x))) avancer(); else peindre();
+      if (it.notes.every((x) => E.pris.has(x))) { marquerFrappe(it.t, it.notes, q); avancer(); } else peindre();
       return;
     }
     if (M.opt.cont && E.fautif && E.cur + 1 < E.items.length && E.items[E.cur + 1].notes.includes(n)) { avancer(); return noteOn(n, q); }
@@ -843,8 +889,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     dernierMidi = q;
     // 10/12 : au clavier, l'octave compte (une note de la portée, à sa vraie hauteur) ; seul le micro (la voix) garde le nom de note
     const pc = n % 12, it = E.items[E.cur], vraie = (x) => (x.oct || x.notes).includes(n);
+    if (consommee(n, q)) return;                                   // 10/12 : l'octave plaquée valide UNE position, pas la suivante
     for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) {
       if (!vraie(E.items[j]) || E.faits.has(j)) continue;
+      const grp = []; for (let k = E.cur; k < E.items.length && E.items[k].t === it.t; k++) grp.push(...(E.items[k].oct || E.items[k].notes));
+      marquerFrappe(it.t, grp, q);
       if (j === E.cur) return avancer();
       E.faits.add(j); return peindre();
     }
@@ -856,6 +905,18 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (oct.length) { faute(octaveFausse(n, oct)); if (M.opt.cont) avancer(); return; }
     chantFaux(pc);
   }
+  // 10/12 : UNE frappe (un appui, accord ou octave plaqués ensemble) ne valide qu'UNE position. Les notes de la position
+  // qui vient d'être validée, jouées dans la fenêtre de cette frappe, sont « consommées » : ni validation de la suivante, ni faute.
+  // Il faut un nouvel appui pour la position suivante (même si c'est la même note).
+  function marquerFrappe(t, notes, q) {
+    if (new Set(notes).size < 2) { E.frappe = null; return; }      // une seule note : rien à consommer (notes répétées rapides libres)
+    if (E.frappe && E.frappe.t === t && q - E.frappe.q <= fenetre()) { for (const x of notes) E.frappe.notes.add(x); return; }
+    E.frappe = { t, notes: new Set(notes), q };
+  }
+  function consommee(n, q) {
+    const F = E.frappe, it = E.items[E.cur];
+    return !!F && !!it && F.t !== it.t && F.notes.has(n) && q >= F.q && q - F.q <= fenetre();
+  }
   function octaveFausse(n, attendues) {     // « Bonne note, mauvaise octave : trop grave »
     const proche = attendues.filter((x) => x % 12 === n % 12).sort((x, y) => Math.abs(x - n) - Math.abs(y - n))[0];
     return "Faux : " + NOM_PC[n % 12] + " à la mauvaise octave (trop " + (n < proche ? "grave" : "aigu") + ")";
@@ -866,14 +927,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const it = E.items[E.cur], av = E.items[E.cur - 1];
     if (pc === it.pc) return chantJuste();
     if (av && av.pc === pc) return;                       // la note d'avant qui sonne encore
-    const oct = [];
-    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) if (E.items[j].pc === pc && !E.faits.has(j)) oct.push(...(E.items[j].oct || E.items[j].notes));
-    if (oct.length) { faute(octaveFausse(n, oct)); if (M.opt.cont) avancer(); return; }
     chantFaux(pc);
-  }
-  function octaveFausse(n, attendues) {     // « Bonne note, mauvaise octave : trop grave »
-    const proche = attendues.filter((x) => x % 12 === n % 12).sort((x, y) => Math.abs(x - n) - Math.abs(y - n))[0];
-    return "Faux : " + NOM_PC[n % 12] + " à la mauvaise octave (trop " + (n < proche ? "grave" : "aigu") + ")";
   }
 
   // ---------- micro (même méthode que Lecture à vue) ----------
@@ -1143,17 +1197,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     $("#m-sous").textContent = MO.sous + " — m. " + PARTIES[0][0] + "-" + PARTIES[0][1];
     $("#coach-titre").textContent = "Continuer : " + (cp ? "Partie " + cp : "Enchaînement");
     $("#coach-sous").textContent = ETAPES[ce].titre;
-    let h = "";
-    for (const p of ORDRE) {
-      const [a, b] = PARTIES[p];
-      h += '<div class="partie"><div class="tete"><b>' + (p ? "Partie " + p : "Enchaînement") + "</b><small>m. " + a + "-" + b + '</small><button class="ec" data-p="' + p + '" aria-label="Écouter">▶</button></div><div class="puces">';
-      for (const e of etapesDe(p)) {
-        const v = M.v[cleV(p, e)], cl = v && v.ok ? "ok" : v && v.n ? "essai" : "";
-        h += '<button class="puce ' + cl + (p === cp && e === ce ? " prochaine" : "") + '" data-p="' + p + '" data-e="' + e + '">' + ETAPES[e].court + "</button>";
-      }
-      h += "</div></div>";
-    }
-    $("#liste").innerHTML = h;
+    $("#liste").innerHTML = listeParties(cp, ce, null);
     boutonsEcoute();
     document.querySelectorAll(".choix").forEach((b) => {
       const o = b.dataset.o, v = b.dataset.v;
@@ -1161,6 +1205,44 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     });
     rapport();
   }
+  function listeParties(cp, ce, ici) {       // le menu et le sélecteur : mêmes parties, mêmes puces (ici = [partie, étape] en cours)
+    let h = "";
+    for (const p of ORDRE) {
+      const [a, b] = PARTIES[p], la = ici && ici[0] === p;
+      h += '<div class="partie' + (la ? " ici" : "") + '" data-p="' + p + '"><div class="tete"><b>' + (p ? "Partie " + p : "Enchaînement") + "</b><small>m. " + a + "-" + b + "</small>" +
+        (ici ? "" : '<button class="ec" data-p="' + p + '" aria-label="Écouter">▶</button>') + '</div><div class="puces">';
+      for (const e of etapesDe(p)) {
+        const v = M.v[cleV(p, e)], cl = v && v.ok ? "ok" : v && v.n ? "essai" : "";
+        h += '<button class="puce ' + cl + (p === cp && e === ce ? " prochaine" : "") + (la && ici[1] === e ? " ici" : "") + '" data-p="' + p + '" data-e="' + e + '">' + ETAPES[e].court + "</button>";
+      }
+      h += "</div></div>";
+    }
+    return h;
+  }
+  // 10/12 : changer de partie sans rien effacer (les étapes validées et le suivi restent) ; ‹ › et le sélecteur
+  function etapeCible(p) { const l = etapesDe(p); return l.find((e) => !valide(p, e)) || l[l.length - 1]; }
+  function allerPartie(d) {
+    if (!E) return;
+    const i = ORDRE.indexOf(E.p) + d; if (i < 0 || i >= ORDRE.length) return;
+    lancer(ORDRE[i], etapeCible(ORDRE[i]));
+  }
+  function ouvrirSelecteur() {
+    if (!E || $("#exo").hidden) return;
+    const [cp, ce] = coachProchain();
+    $("#sel-liste").innerHTML = listeParties(cp, ce, [E.p, E.etape]);
+    $("#selecteur").hidden = false;
+    const ici = $("#sel-liste .partie.ici"); if (ici) ici.scrollIntoView({ block: "center" });
+  }
+  function fermerSelecteur() { $("#selecteur").hidden = true; }
+  $("#b-prec").addEventListener("click", (e) => { e.currentTarget.blur(); allerPartie(-1); });
+  $("#b-suiv").addEventListener("click", (e) => { e.currentTarget.blur(); allerPartie(1); });
+  $("#b-sel").addEventListener("click", (e) => { e.currentTarget.blur(); ouvrirSelecteur(); });
+  $("#sel-fermer").addEventListener("click", fermerSelecteur);
+  $("#selecteur").addEventListener("click", (e) => {
+    if (e.target.id === "selecteur") return fermerSelecteur();
+    const b = e.target.closest(".puce"); if (b) return lancer(+b.dataset.p, b.dataset.e);
+    const t = e.target.closest(".tete"); if (t) { const p = +t.parentNode.dataset.p; return lancer(p, etapeCible(p)); }
+  });
   function coachDemarrer() { const [p, e] = coachProchain(); lancer(p, e); }
   $("#coach").addEventListener("click", coachDemarrer);
   $("#liste").addEventListener("click", (e) => {
@@ -1182,7 +1264,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const o = b.dataset.o, v = b.dataset.v;
     M.opt[o] = o === "chant" ? v : v === "1"; garder(); menu();
   });
-  $("#b-retour").addEventListener("click", () => { if (E && !E.fini) clore(false); E = null; montrer("menu"); });
+  $("#b-retour").addEventListener("click", () => { fermerSelecteur(); if (E && !E.fini) clore(false); E = null; montrer("menu"); });
   $("#b-suite").addEventListener("click", () => suite());
   $("#b-debut").addEventListener("click", () => recommencer());
   $("#b-ecoute").addEventListener("click", ecouterAttendu);
@@ -1191,7 +1273,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   $("#touches").innerHTML = NOMS.map((n) => '<button type="button" data-nom="' + n + '">' + n + "</button>").join("");
   $("#touches").addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b) { e.preventDefault(); nomDit(b.dataset.nom, "bouton"); } });
   addEventListener("keydown", (e) => {
-    if (e.repeat || $("#exo").hidden) return;
+    if ($("#exo").hidden) return;
+    if (!$("#selecteur").hidden) { if (e.key === "Escape" || e.key.toLowerCase() === "p") { e.preventDefault(); fermerSelecteur(); } return; }   // ouvert : rien d'autre
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); if (!e.repeat) allerPartie(e.key === "ArrowLeft" ? -1 : 1); return; }
+    if (e.repeat) return;
+    if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); return ouvrirSelecteur(); }
     const T = { d: "do", r: "ré", m: "mi", f: "fa", s: "sol", l: "la", i: "si" }, k = e.key.toLowerCase();
     if (k === "enter" || k === " ") { e.preventDefault(); suite(); }
     else if (k === "c" || (k === "m" && e.shiftKey)) basculerMicro();
@@ -1228,7 +1314,12 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     lancer, noteOn, midi: (n) => noteOn(n), midiOn: (n, q) => noteOn(n, q), midiOff: (n) => noteOff(n),
     midiBrut: (octets) => midi({ data: Uint8Array.from(octets) }), micro: basculerMicro, flux: () => Mi.flux, mic: () => ({ oui: micOui(), etat: Mi.etat, flux: !!Mi.flux,
       bouton: $("#b-micro").className, texte: $("#b-micro").textContent, pastille: !$("#p-micro").hidden, touches: !$("#touches").hidden }), chante: (m) => hauteurStable(((m % 12) + 12) % 12), dit: (nom) => nomDit(nom, "voix"), bouton: (nom) => nomDit(nom, "bouton"),
-    suite, recommencer, coachProchain, xml: xmlExtrait, dessiner, morceau: choisirMorceau, mo: () => MO.id, moInfo: () => MO, parties: () => PARTIES,
+    suite, recommencer, coachProchain, prec: () => allerPartie(-1), suiv: () => allerPartie(1), selecteur: ouvrirSelecteur, fermerSelecteur,
+    selOuvert: () => !$("#selecteur").hidden, nav: () => ({ prec: !$("#b-prec").disabled, suiv: !$("#b-suiv").disabled, titre: $("#e-titre").textContent,
+      parties: [...document.querySelectorAll("#sel-liste .partie")].length, ici: [...document.querySelectorAll("#sel-liste .partie.ici")].map((x) => +x.dataset.p),
+      puceIci: [...document.querySelectorAll("#sel-liste .puce.ici")].map((x) => x.dataset.p + ":" + x.dataset.e) }),
+    choisirPuce: (p, e) => { const b = document.querySelector('#sel-liste .puce[data-p="' + p + '"][data-e="' + e + '"]'); if (b) b.click(); return !!b; },
+    choisirPartie: (p) => { const t = document.querySelector('#sel-liste .partie[data-p="' + p + '"] .tete'); if (t) t.click(); return !!t; }, xml: xmlExtrait, dessiner, morceau: choisirMorceau, mo: () => MO.id, moInfo: () => MO, parties: () => PARTIES,
     notesDe, ecouterPartie, ecouterMenu, arreterEcoute, ecoute: () => ({ on: EC.on, quoi: EC.quoi, notes: EC.notes, charges: EC.charges, err: EC.err, duree: EC.duree,
       son: document.querySelectorAll("#rendu g.note.pt-son").length }),
     attendu: () => (E && E.items[E.cur] ? E.items[E.cur].notes.slice() : null),
