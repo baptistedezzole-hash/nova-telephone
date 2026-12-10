@@ -172,6 +172,14 @@ body.porte #corbeille { transform: translate(-50%, 0); opacity: 1; }
 #classeur.la .pastille { opacity: 1; pointer-events: auto; }
 #classeur .pastille .plus { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; color: #5a4632; background: rgba(250, 244, 232, 0.55); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
   opacity: 0.45; cursor: pointer; transition: opacity 0.15s, background 0.15s, transform 0.1s; }
+/* 10/12 le rond « ♪ » (photo de partition pas encore écoutable) : même rond que « ⋯ », posé juste à côté, vers l'intérieur de la page */
+#classeur .pastille .ecou { position: absolute; top: 0; right: calc(100% + 8px); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #5a4632; background: rgba(250, 244, 232, 0.55);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); opacity: 0.6; cursor: pointer; transition: opacity 0.15s, background 0.15s, transform 0.1s; }
+#classeur .pastille.a-gauche .ecou { right: auto; left: calc(100% + 8px); }
+#classeur .pastille .ecou[hidden] { display: none; }
+#classeur .pastille .ecou svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#classeur .pastille .ecou:hover { opacity: 1; background: rgba(250, 244, 232, 0.95); }
+#classeur .pastille .ecou:active { transform: scale(0.9); }
 #classeur .pastille .plus::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; }   /* zone de toucher plus grande que le rond */
 #classeur .pastille .plus svg { width: 18px; height: 18px; fill: currentColor; }
 #classeur .pastille .plus:hover, #classeur .pastille.ouvert .plus { opacity: 1; background: rgba(250, 244, 232, 0.95); }

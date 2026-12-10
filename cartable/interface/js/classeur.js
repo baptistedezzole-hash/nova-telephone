@@ -484,6 +484,10 @@
     const e = U.el("div", "pastille", el); e.hidden = true;
     const plus = U.el("button", "plus", e); plus.title = "Options de la page"; plus.setAttribute("aria-label", "Options de la page"); plus.setAttribute("aria-haspopup", "menu");
     plus.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>`;
+    // 10/12 un petit rond « ♪ » à côté du « ⋯ », sur une photo de partition PAS encore écoutable : un toucher = la (re)lire
+    // (sa MusicXML source d'abord, notes exactes ; sinon lecture de la photo), même chemin que « Lire comme partition »
+    const ecou = U.el("button", "ecou", e); ecou.title = "Rendre cette partition écoutable"; ecou.setAttribute("aria-label", "Rendre cette partition écoutable"); ecou.hidden = true;
+    ecou.innerHTML = `<svg viewBox="0 0 24 24"><path d="${IC_PART}"/></svg>`;
     const menu = U.el("div", "menu-page", e); menu.setAttribute("role", "menu");
     for (const [quoi, nom, aide, ic] of [["sortir", "Sortir", "Sortir sur le bureau", IC_P.sortir], ["jeter", "Jeter", "Jeter à la corbeille (Suppr)", IC_P.jeter], ["ranger", "Ranger, trier", "Ranger et trier les pages (Espace)", IC_R], ["inter", "Intercalaire…", "Mettre cette page dans un intercalaire", "M5 4h11v16H5z M16 7h4v5h-4"],
       ["partition", "Lire comme partition", "Photo de partition : en faire une page Partition jouable, à la même place", IC_PART]]) {
@@ -496,6 +500,7 @@
     e.addEventListener("click", (ev) => {
       const b = ev.target.closest("button"); if (!b || x.i < 0) return;
       choix = c;
+      if (b === ecou) { fermerMenus(); K.lirePartition(x.i); return; }
       if (b === plus) { const o = !x.ouvert; fermerMenus(); x.ouvert = o; e.classList.toggle("ouvert", o); S.jouer("pose", 0.35); return; }
       fermerMenus();
       if (b.dataset.quoi === "jeter") K.jeterPage(x.i); else if (b.dataset.quoi === "sortir") K.sortirPage(x.i); else if (b.dataset.quoi === "partition") K.lirePartition(x.i); else if (b.dataset.quoi === "inter") C.intercalaires.menuPage(x.i, plus); else K.fouiller();
@@ -520,6 +525,7 @@
       p.i = j; p.el.hidden = j < 0 || !!(k && k.livre);          // un livre : pas de menu « Sortir / Jeter / Ranger »
       if (j < 0) return;
       const bp = p.el.querySelector('button[data-quoi="partition"]'); if (bp) bp.hidden = !lisible(pages()[j]);
+      const be = p.el.querySelector('button.ecou'); if (be) be.hidden = !lisible(pages()[j]) || !!(C.ecoute && C.ecoute.estEcoutable(pages()[j]));
       const bi = p.el.querySelector('button[data-quoi="inter"]'); if (bi) bi.hidden = !!docOuv;
       const photo = !!pages()[j].image, enHaut = !double || (photo && pw < 470);       // téléphone (une seule page) : en haut, loin des messages et de la pastille photo
       p.el.classList.toggle("a-gauche", !c); p.el.classList.toggle("en-haut", enHaut);
