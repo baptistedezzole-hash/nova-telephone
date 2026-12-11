@@ -4,11 +4,11 @@
 //  - ne touche JAMAIS une autre adresse (le PC, la boîte aux lettres, les images) : appli.js s'en occupe.
 // Publié par outils/telephone_pages.py sous le nom « sw.js » (portée = le dossier de l'appli).
 const VERSION = "nova-pages-1";
-const REVISION = "2026-12-10-rythme";   // changer cette ligne = les téléphones reprennent la coquille (le cache garde son nom)
+const REVISION = "2026-12-11-modes";   // changer cette ligne = les téléphones reprennent la coquille (le cache garde son nom)
 const RACINE = new URL("./", self.location.href).pathname;
 const COQUILLE = ["", "index.html", "appli.js", "reveil.html", "video.js", "bureau.js", "montrer.js", "manifest.webmanifest",
   "icone-180.png", "icone-192.png", "icone-512.png", "icone-masquable-192.png", "icone-masquable-512.png",
-  "cartable-tel.js", "applis.js", "lecture.html", "lecture-vue.html", "sans-piano.html", "partition.html", "doigtes-partition.json", "labo.html"].map(f => RACINE + f);   // 25/11 (5) : tiroir Applis + Lecture de notes hors ligne
+  "cartable-tel.js", "applis.js", "mode-coach.js", "lecture.html", "lecture-vue.html", "sans-piano.html", "partition.html", "doigtes-partition.json", "labo.html"].map(f => RACINE + f);   // 25/11 (5) : tiroir Applis + Lecture de notes hors ligne
 // 25/11 : le Cartable (cartable/…) est gardé en entier pour s'ouvrir hors ligne ; sa liste est dans cartable/liste.json.
 const CARTABLE = RACINE + "cartable/";
 
