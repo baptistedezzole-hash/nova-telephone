@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="84fd58ee14c085c4">
+<meta name="nova-version" content="50b9e645d20f7d27">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -2179,7 +2179,10 @@ const Sortie = (() => {
         // 2026-12-12 : seulement une VRAIE dictée, et jamais plus d'une minute d'affilée (un micro coincé ne bloque plus la file)
         let dicte = dicteeVraie();
         if (dicte) { if (!retenuDepuis) retenuDepuis = Date.now(); else if (Date.now() - retenuDepuis > 60000) dicte = false; } else retenuDepuis = 0;
-        const it = trier().find(x => !x.pret && !(x.enPanne > Date.now()) && (!dicte || x.kind === "voix"));
+        // 2026-12-12 : un audio ancien (gardé d'avant un rechargement ou une coupure, ou déjà raté une fois) ne passe plus devant
+        // les messages écrits : sa transcription peut prendre 1 min 30, eux partent tout de suite
+        const cands = trier().filter(x => !x.pret && !(x.enPanne > Date.now()) && (!dicte || x.kind === "voix"));
+        const it = cands.find(x => !(x.kind === "voix" && (x.avise || (x.blobs || []).some(b => b && b.rates)))) || cands[0];
         // dictées gardées pendant la coupure : transcrites dans l'ordre puis envoyées en UN seul message (pas de bouts de phrases)
         const prets = dicte ? [] : trier().filter(x => x.pret);
         if (prets.length && !(it && it.kind === "voix" && it.fini && it.avise)) {
@@ -2206,6 +2209,10 @@ const Sortie = (() => {
               if (local === "envoi") { local = ""; toi(""); maj(); }
               const premiere = it.fini && !it.toast; for (const x of mem.values()) if (x.kind === "voix" && x.fini) x.avise = true;   // hors ligne : à leur retour elles partent ensemble
               if (premiere) { it.toast = true; it.avise = true; toast((coupure ? "Pas de connexion" : "Le PC ne répond pas") + " : ton audio est gardé, il partira tout seul.", 4500); if (mainsLibres) { reecouter = true; setTimeout(suite, 3000); } }
+              // 2026-12-12 file bloquée (le vrai cas) : un audio dont la transcription échoue alors que le réseau marche (requête
+              // coupée quand il passe sur une autre appli, transcription trop lente) bloquait TOUS les messages derrière lui, pour
+              // toujours. Maintenant il est mis de côté un moment (gardé, jamais détruit) et les messages suivants partent.
+              if (!coupure) { bl.rates = (bl.rates || 0) + 1; it.enPanne = Date.now() + Math.min(120000, 15000 * bl.rates); planifier(ms); break; }
               planifier(ms); return;
             }
             reussi();
