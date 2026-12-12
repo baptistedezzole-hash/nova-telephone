@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="0dd824b24879f3dc">
+<meta name="nova-version" content="70f854464db31051">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -2230,9 +2230,9 @@ const Sortie = (() => {
         // au plus 20 s (cas normal : 3 à 5 s, l'ordre est respecté) ; au-delà, ou s'il a déjà raté, les suivants passent.
         const cands = trier().filter(x => !x.pret && !(x.enPanne > Date.now()) && (!dicte || x.kind === "voix"));
         let it = null, attendre = false;
+        for (const x of cands) if (x.kind === "voix" && !x.annule) for (const bl of x.blobs) if (bl.texte == null) lancerTranscription(x, bl);   // tous les vocaux en route en même temps
         for (const x of cands) {
           if (x.kind !== "voix") { it = x; break; }
-          if (!x.annule) for (const bl of x.blobs) if (bl.texte == null) lancerTranscription(x, bl);
           const manque = x.blobs.some(bl => bl.texte == null);
           if (!x.fini) {   // encore en train de parler : les morceaux déjà finis sont transcrits en avance
             // 2026-12-12 : dictée restée « pas finie » alors que plus rien n'écoute (coupure du micro, écran éteint…) : au bout de 20 s
