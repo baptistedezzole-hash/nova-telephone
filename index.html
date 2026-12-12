@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="9ced9521533b07eb">
+<meta name="nova-version" content="8b18cc32f5bbfac8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -3640,7 +3640,7 @@ setTimeout(() => { if (!connecte && !JETON) avis("Scanne le QR code du PC (dis �
   if (window.NovaPetit) return;
   const V = HTMLVideoElement.prototype, C = HTMLCanvasElement.prototype;
   const possible = !!(document.pictureInPictureEnabled && V.requestPictureInPicture && C.captureStream);
-  const W = 480, H = 360;
+  const W = 600, H = 600;   // 2026-12-12 : carré, net (avant 480 x 360, orbe floue)
   const css = `
 #btnPetit { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--txt2, #aab);
   border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .05); }
@@ -3650,79 +3650,122 @@ setTimeout(() => { if (!connecte && !JETON) avis("Scanne le QR code du PC (dis �
 #petitVideo { position: fixed; left: -9999px; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
-  // ---------- le dessin : un orbe simplifié (mêmes couleurs que le grand), l'état, la dernière phrase ----------
+  // ---------- le dessin (2026-12-12 « mini-Nova ») : la VRAIE orbe de l'appli (plasma WebGL + particules, comme sur le PC),
+  // recopiée dans un carré de ciel étoilé teinté selon l'état ; en haut une pastille d'état ; en bas la dernière phrase
+  // de Nova (ou ce qu'il dicte pendant l'écoute), en fondu, deux lignes au plus. Pas de cadre noir, pas de pavé. ----------
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const x = cv.getContext("2d");
   const col = {}; for (const k of ["core", "surf", "cor", "acc"]) col[k] = (PAL.repos[k] || [1, 1, 1]).slice();
-  const MOTS = { demarrage: "Nova", repos: "Nova", ecoute: "Je t'écoute", envoi: "Envoi…", reflechit: "Je réfléchis…", parle: "Nova parle",
+  const MOTS = { demarrage: "Nova", repos: "Nova", ecoute: "Je t'écoute", envoi: "J'envoie…", reflechit: "Je réfléchis…", parle: "Nova parle",
     permission: "Dis oui ou non", connexion: "Connexion…", erreur: "Hors ligne" };
-  const rgba = (c, a) => `rgba(${c[0] * 255 | 0},${c[1] * 255 | 0},${c[2] * 255 | 0},${a})`;
+  const POLICE = '"Geist", system-ui, sans-serif';
+  const rgba = (c, a, m = 1) => `rgba(${Math.min(255, c[0] * 255 * m) | 0},${Math.min(255, c[1] * 255 * m) | 0},${Math.min(255, c[2] * 255 * m) | 0},${a})`;
   let t0 = performance.now(), dernier = t0, souffle = 0;
-  function etat() {
-    const e = typeof orbeEtat === "string" && PAL[orbeEtat] ? orbeEtat : "repos";
-    return e;
+  const etoiles = (() => {   // le ciel : fait une fois (étoiles fixes, quelques-unes scintillent)
+    let g = 7; const r = () => (g = (g * 16807) % 2147483647) / 2147483647;
+    return Array.from({ length: 70 }, () => ({ x: r() * W, y: r() * H, r: .6 + r() * 1.5, a: .15 + r() * .45, f: r() * 6.28, v: .5 + r() * 1.5 }));
+  })();
+  function etat() {   // ce qu'il fait LUI d'abord (écoute, voix), sinon l'état de l'orbe
+    try { if (local === "ecoute") return "ecoute"; if (local === "parle" || lecture) return "parle"; if (local === "envoi") return "envoi"; } catch (e) {}
+    return typeof orbeEtat === "string" && PAL[orbeEtat] ? orbeEtat : "repos";
   }
-  function phrase() {
-    const parle = (typeof local === "string" && local === "parle") || (typeof lecture !== "undefined" && lecture);
-    const s = ($("st") && $("st").textContent || "").trim(), m = ($("toi") && $("toi").textContent || "").trim();
-    return ((parle ? s : (m || s)) || "").replace(/\s+/g, " ");
+  function textes() {
+    const e = etat(), st = (($("st") && $("st").textContent) || "").trim(), moi = (($("toi") && $("toi").textContent) || "").trim();
+    const nova = (st || (typeof ST === "object" && ST && ST.texte) || "").replace(/\s+/g, " ").trim();
+    if ((e === "ecoute" || e === "envoi" || e === "reflechit") && moi) return { t: moi.replace(/\s+/g, " "), moi: true };
+    return { t: nova || moi.replace(/\s+/g, " "), moi: !nova };
   }
   function lignes(t, max) {   // coupe en lignes ; garde la FIN (ce qui vient d'être dit)
-    const mots = t.split(" "), out = []; let l = "";
+    const mots = t.replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0").split(" "), out = []; let l = "";   // jamais un « ? » seul sur sa ligne
     for (const w of mots) { const e = l ? l + " " + w : w; if (x.measureText(e).width > max && l) { out.push(l); l = w; } else l = e; }
     if (l) out.push(l);
     if (out.length > 2) { const r = out.slice(-2); r[0] = "… " + r[0]; return r; }
     return out;
+  }
+  function sourceOrbe() {   // le canvas de la grande orbe (WebGL si dispo, sinon l'étoile 2D), redessiné ICI : appli cachée = plus de requestAnimationFrame
+    try {
+      const gl = $("orbeGl"), c2 = $("orbeCv");
+      const c = (typeof orbeGl === "object" && orbeGl.ok && gl) ? gl : c2;
+      if (!c || !c.width || typeof dessinerOrbe !== "function") return null;
+      return c;
+    } catch (e) { return null; }
+  }
+  function orbeSimple(cx, cy, R, t, p) {   // secours : orbe dessinée à la main (si la grande orbe n'a pas de taille)
+    x.globalCompositeOperation = "lighter";
+    let g = x.createRadialGradient(cx, cy, R * .8, cx, cy, R * 2.2);
+    g.addColorStop(0, rgba(col.cor, .5)); g.addColorStop(1, rgba(col.cor, 0));
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R * 2.2, 0, 6.2832); x.fill();
+    x.globalCompositeOperation = "source-over";
+    g = x.createRadialGradient(cx - R * .25, cy - R * .3, R * .05, cx, cy, R);
+    g.addColorStop(0, "#fff"); g.addColorStop(.35, rgba(col.core, 1)); g.addColorStop(.85, rgba(col.surf, 1)); g.addColorStop(1, rgba(col.surf, 1, .7));
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R, 0, 6.2832); x.fill();
+  }
+  function pastille(texte, coul, rouge, t) {   // l'état, en haut au centre : point lumineux + mot, dans une gélule de verre
+    x.font = `600 25px ${POLICE}`; x.textBaseline = "middle"; x.textAlign = "left";
+    const tw = x.measureText(texte).width, w = tw + 62, h = 46, px = (W - w) / 2, py = 26;
+    x.fillStyle = rouge ? "rgba(70,10,18,.55)" : "rgba(10,12,30,.5)";
+    x.strokeStyle = rouge ? "rgba(255,120,135,.55)" : rgba(coul, .32);
+    x.lineWidth = 1.5; x.beginPath(); x.roundRect(px, py, w, h, h / 2); x.fill(); x.stroke();
+    const dx = px + 24, dy = py + h / 2;
+    if (rouge) {   // micro barré
+      x.strokeStyle = "#ff8a94"; x.lineWidth = 2.4; x.lineCap = "round";
+      x.beginPath(); x.roundRect(dx - 4.5, dy - 10, 9, 14, 4.5); x.stroke();
+      x.beginPath(); x.moveTo(dx - 9, dy + 9); x.lineTo(dx + 9, dy - 11); x.stroke();
+    } else {
+      const b = .65 + .35 * Math.sin(t * 3);
+      const g = x.createRadialGradient(dx, dy, 0, dx, dy, 13); g.addColorStop(0, rgba(coul, .9 * b)); g.addColorStop(1, rgba(coul, 0));
+      x.fillStyle = g; x.beginPath(); x.arc(dx, dy, 13, 0, 6.2832); x.fill();
+      x.fillStyle = rgba(coul, 1, 1.1); x.beginPath(); x.arc(dx, dy, 4.5, 0, 6.2832); x.fill();
+    }
+    x.fillStyle = rouge ? "#ff9aa3" : "rgba(240,242,255,.94)"; x.fillText(texte, px + 44, dy + 1);
   }
   function dessiner() {
     const now = performance.now(), dt = Math.min(.25, (now - dernier) / 1000); dernier = now;
     const t = (now - t0) / 1000, e = etat(), p = PAL[e], k = 1 - Math.pow(.02, dt);
     for (const c in col) for (let i = 0; i < 3; i++) col[c][i] += (p[c][i] - col[c][i]) * k;
     const coupe = typeof micCoupe !== "undefined" && micCoupe;
-    const voix = Math.max(typeof voixFort === "number" ? voixFort : 0, typeof niveauMicro === "number" ? niveauMicro : 0);
-    const cible = e === "parle" ? .5 + .5 * Math.abs(Math.sin(t * 5.3) * Math.sin(t * 2.1)) : e === "ecoute" ? Math.min(1, voix * 2) : 0;
-    souffle += (cible - souffle) * Math.min(1, dt * 8);
-    let fl = 1; if (p.flick) fl = 1 - p.flick * .35 * (Math.sin(t * 17) * Math.sin(t * 7.3) > .3 ? 1 : 0);
+    // le ciel : bleu nuit profond, une lueur de la couleur de l'état derrière l'orbe, un vignettage
     x.globalCompositeOperation = "source-over"; x.globalAlpha = 1;
-    x.fillStyle = "#03040c"; x.fillRect(0, 0, W, H);
-    const cx = W / 2, cy = 138, R = 62 * (1 + .04 * Math.sin(t * (1 + p.spd * 2)) + .16 * souffle) * (p.R / .3);
-    let g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 3.2);   // lueur de fond
-    g.addColorStop(0, rgba(col.cor, .32 * fl)); g.addColorStop(.45, rgba(col.cor, .08 * fl)); g.addColorStop(1, rgba(col.cor, 0));
+    let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#070a1e"); g.addColorStop(1, "#03040c");
     x.fillStyle = g; x.fillRect(0, 0, W, H);
-    x.globalCompositeOperation = "lighter";
-    const n = 6;   // aigrettes qui tournent
-    for (let i = 0; i < n; i++) {
-      const a = t * .25 * p.spd + i * Math.PI * 2 / n, L = R * (1.7 + .5 * Math.sin(t * 1.3 + i * 2.1) + .6 * souffle) * (.6 + p.spk * .5);
-      x.save(); x.translate(cx, cy); x.rotate(a);
-      const gr = x.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, rgba(col.acc, .35 * fl)); gr.addColorStop(1, rgba(col.acc, 0));
-      x.fillStyle = gr; x.beginPath(); x.moveTo(0, -R * .1); x.lineTo(L, 0); x.lineTo(0, R * .1); x.closePath(); x.fill(); x.restore();
+    const cx = W / 2, cy = H * .47;
+    g = x.createRadialGradient(cx, cy, 0, cx, cy, W * .75);
+    g.addColorStop(0, rgba(col.cor, .30)); g.addColorStop(.5, rgba(col.cor, .07)); g.addColorStop(1, rgba(col.cor, 0));
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    for (const s of etoiles) {
+      x.fillStyle = `rgba(220,228,255,${(s.a * (.65 + .35 * Math.sin(t * s.v + s.f))).toFixed(3)})`;
+      x.beginPath(); x.arc(s.x, s.y, s.r, 0, 6.2832); x.fill();
     }
-    g = x.createRadialGradient(cx, cy, R * .8, cx, cy, R * 1.9);   // couronne
-    g.addColorStop(0, rgba(col.cor, .55 * fl)); g.addColorStop(1, rgba(col.cor, 0));
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R * 1.9, 0, Math.PI * 2); x.fill();
-    x.globalCompositeOperation = "source-over";
-    g = x.createRadialGradient(cx - R * .25, cy - R * .3, R * .05, cx, cy, R);   // photosphère
-    g.addColorStop(0, rgba([1, 1, 1], fl)); g.addColorStop(.25, rgba(col.core, fl)); g.addColorStop(.8, rgba(col.surf, fl)); g.addColorStop(1, rgba(col.cor, .9 * fl));
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.fill();
-    if (p.think) for (let i = 0; i < 3; i++) {   // réflexion : satellites
-      const a = t * 2.2 + i * 2.094, rx = R * 1.55, ry = R * .55;
-      x.fillStyle = rgba(col.acc, .95); x.beginPath(); x.arc(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, 5, 0, Math.PI * 2); x.fill();
+    // l'orbe : la vraie (même rendu que dans l'appli et sur le PC)
+    const src = sourceOrbe();
+    const cache = document.visibilityState !== "visible";
+    if (src) {
+      try { dessinerOrbe(now, cache ? dt : 0); } catch (err) {}   // visible : la boucle de l'appli fait avancer le temps, on ne fait que redessiner
+      const T = W * 1.02;
+      x.drawImage(src, cx - T / 2, cy - T / 2, T, T);
+    } else {
+      const voix = Math.max(typeof voixFort === "number" ? voixFort : 0, typeof niveauMicro === "number" ? niveauMicro : 0);
+      souffle += ((e === "parle" ? .6 : e === "ecoute" ? Math.min(1, voix * 2) : 0) - souffle) * Math.min(1, dt * 8);
+      orbeSimple(cx, cy, W * .15 * (1 + .04 * Math.sin(t * 1.4) + .14 * souffle), t, p);
     }
-    if (p.perm || p.asp) {   // permission : anneau doré qui bat ; écoute : anneau qui se resserre
-      const ph = (t * (p.perm ? .9 : .7)) % 1, rr = p.perm ? R * (1.15 + ph * .9) : R * (2.1 - ph * .9);
-      x.strokeStyle = rgba(col.acc, .7 * (p.perm ? 1 - ph : ph)); x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, rr, 0, Math.PI * 2); x.stroke();
-    }
-    // l'état en haut à gauche (rouge si le micro est coupé)
-    x.font = "600 22px system-ui, sans-serif"; x.textBaseline = "top"; x.textAlign = "left";
-    x.fillStyle = coupe ? "#ff8a94" : rgba(col.acc, .95);
-    x.fillText(coupe ? "Micro coupé" : (MOTS[e] || "Nova"), 18, 16);
-    // la dernière phrase, en sous-titre
-    const ph = phrase();
-    if (ph) {
-      x.font = "600 29px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "alphabetic";
-      const ls = lignes(ph, W - 36), y0 = H - 22 - (ls.length - 1) * 36;
-      x.fillStyle = "rgba(3,4,12,.62)"; x.fillRect(0, y0 - 34, W, H - y0 + 34);
-      x.fillStyle = "#f2f4ff"; ls.forEach((l, i) => x.fillText(l, W / 2, y0 + i * 36));
+    // vignettage : les bords se fondent (la fenêtre d'Android arrondit déjà les coins)
+    g = x.createRadialGradient(cx, H / 2, W * .42, cx, H / 2, W * .78);
+    g.addColorStop(0, "rgba(2,3,10,0)"); g.addColorStop(1, "rgba(2,3,10,.55)");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    // l'état
+    pastille(coupe ? "Micro coupé" : (MOTS[e] || "Nova"), col.acc, coupe || e === "erreur", t);
+    // la dernière phrase, en sous-titre sur un fondu (jamais une boîte)
+    const ph = textes();
+    if (ph.t) {
+      x.font = `${ph.moi ? "italic 500" : "600"} 33px ${POLICE}`; x.textAlign = "center"; x.textBaseline = "alphabetic";
+      const ls = lignes(ph.t, W - 64), lh = 42, y0 = H - 30 - (ls.length - 1) * lh;
+      g = x.createLinearGradient(0, y0 - 80, 0, H);
+      g.addColorStop(0, "rgba(3,4,12,0)"); g.addColorStop(.45, "rgba(3,4,12,.72)"); g.addColorStop(1, "rgba(3,4,12,.9)");
+      x.fillStyle = g; x.fillRect(0, y0 - 80, W, H - y0 + 80);
+      x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 8;
+      x.fillStyle = ph.moi ? "rgba(200,212,255,.9)" : "#f4f5ff";
+      ls.forEach((l, i) => x.fillText(l, W / 2, y0 + i * lh));
+      x.shadowBlur = 0;
     }
   }
 
@@ -3769,7 +3812,7 @@ setTimeout(() => { if (!connecte && !JETON) avis("Scanne le QR code du PC (dis �
     video.srcObject = cv.captureStream(15);
     video.addEventListener("enterpictureinpicture", () => { ouvert = true; maj2(); });
     video.addEventListener("leavepictureinpicture", () => { ouvert = false; maj2(); });
-    video.addEventListener("pause", () => { if (ouvert) video.play().catch(() => {}); });   // la vidéo doit toujours tourner
+    video.addEventListener("pause", () => { if (ouvert) { video.play().catch(() => {}); etatSession(); } });   // la vidéo doit toujours tourner
     document.body.appendChild(video);
     return video;
   }
@@ -3793,27 +3836,59 @@ setTimeout(() => { if (!connecte && !JETON) avis("Scanne le QR code du PC (dis �
   async function sortir() { try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); } catch (e) {} ouvert = false; maj2(); }
   function basculer() { return document.pictureInPictureElement ? sortir() : entrer(); }
 
-  // ---------- Media Session : les boutons de la petite fenêtre ----------
+  // ---------- Media Session : les boutons de la petite fenêtre (2026-12-12 « mini-Nova ») ----------
+  // Android ne laisse PAS toucher l'image : seuls ces boutons système existent. Donc :
+  //   ▶ lecture = PARLER (comme toucher le gros bouton ; micro coupé = il est rallumé d'abord)
+  //   ❚❚ pause  = « j'ai fini » pendant l'écoute (envoie tout de suite) / la faire taire pendant qu'elle parle
+  //   🎙 micro   = couper / rallumer le micro
+  //   ⏮ précédent = réécouter sa dernière réponse
+  // Les boutons suivent l'état : au repos on voit ▶ (parler), pendant l'écoute ou la voix on voit ❚❚.
   let sessionFaite = false;
+  const coupeMic = () => typeof micCoupe !== "undefined" && micCoupe;
+  const actif = () => { try { return local === "ecoute" || local === "parle" || !!lecture; } catch (e) { return false; } };
+  const relancer = () => { etatSession(); if (video && video.paused) video.play().catch(() => {}); };
+  function parler() {
+    try {
+      if (coupeMic() && typeof couperMicro === "function") couperMicro(false);
+      if (window.NovaParole) window.NovaParole.toucher(); else if (typeof toucheSimple === "function") toucheSimple();
+    } catch (e) {}
+    relancer();
+  }
+  function finir() {
+    try {
+      if (local === "ecoute" && typeof finirEcoute === "function") { finirEcoute(); if (typeof maj === "function") maj(); }
+      else if ((local === "parle" || lecture) && typeof stopLecture === "function") { stopLecture(); if (typeof maj === "function") maj(); }
+    } catch (e) {}
+    relancer();
+  }
+  function reecouter() {
+    try {
+      const t = (typeof ST === "object" && ST && ST.texte) || "";
+      if (!t || typeof relire !== "function") return;
+      if (typeof stopLecture === "function" && lecture) stopLecture();
+      if (typeof arreterEcoute === "function" && local === "ecoute") arreterEcoute();
+      relire(t, null);
+    } catch (e) {}
+    relancer();
+  }
   function session() {
     const ms = navigator.mediaSession; if (!ms) return;
-    try { ms.metadata = new MediaMetadata({ title: "Nova", artist: "Ton assistante", album: "En petit" }); } catch (e) {}
+    try { ms.metadata = new MediaMetadata({ title: "Nova", artist: "▶ parler · ❚❚ j'ai fini", album: "Nova" }); } catch (e) {}
     etatSession();
     if (sessionFaite) return; sessionFaite = true;
     const regle = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) {} };
-    const couper = oui => { if (typeof couperMicro === "function") couperMicro(oui); etatSession(); if (video) video.play().catch(() => {}); };
-    regle("pause", () => couper(true));     // pause = couper le micro
-    regle("play", () => couper(false));     // lecture = rallumer le micro
-    regle("togglemicrophone", () => couper(!(typeof micCoupe !== "undefined" && micCoupe)));
+    regle("play", parler);
+    regle("pause", finir);
+    regle("togglemicrophone", () => { if (typeof couperMicro === "function") couperMicro(!coupeMic()); relancer(); });
+    regle("previoustrack", reecouter);
     regle("enterpictureinpicture", () => { entrer(); });   // passage automatique quand il quitte l'appli (si Chrome le propose)
   }
   function etatSession() {
     const ms = navigator.mediaSession; if (!ms) return;
-    const coupe = typeof micCoupe !== "undefined" && micCoupe;
-    try { ms.playbackState = coupe ? "paused" : "playing"; } catch (e) {}
-    try { if (ms.setMicrophoneActive) ms.setMicrophoneActive(!coupe); } catch (e) {}
+    try { ms.playbackState = actif() ? "playing" : "paused"; } catch (e) {}
+    try { if (ms.setMicrophoneActive) ms.setMicrophoneActive(!coupeMic()); } catch (e) {}
   }
-  nat.si.call(window, () => { if (ouvert) etatSession(); }, 1000);
+  nat.si.call(window, () => { if (ouvert) etatSession(); }, 400);
   // en quittant l'appli : s'il l'a déjà mise en petit une fois, on retente (souvent refusé sans geste : alors rien ne se passe)
   let dejaPetit = false;
   document.addEventListener("visibilitychange", () => {
