@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="50b9e645d20f7d27">
+<meta name="nova-version" content="0dd824b24879f3dc">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -2132,7 +2132,8 @@ const Sortie = (() => {
     }
     const n = enAttente().length;
     el.style.display = n ? "block" : "none";
-    el.textContent = n ? "⏳ " + n + (n > 1 ? " messages en attente d'envoi" : " message en attente d'envoi") + (coupure ? " (pas de connexion)" : lent ? " (je réessaie)" : "") : "";
+    const cote = trier().filter(x => x.kind === "voix" && (x.blobs || []).some(b => b && b.rates >= TR_RATES_MAX)).length;
+    el.textContent = n ? "⏳ " + n + (n > 1 ? " messages en attente d'envoi" : " message en attente d'envoi") + (coupure ? " (pas de connexion)" : cote ? " (" + cote + " vocal" + (cote > 1 ? "s" : "") + " mis de côté, je réessaie)" : lent ? " (je réessaie)" : "") : "";
   }
   // 2026-11-09 memos : « exporter mes mémos » = fichier JSON (textes + audio en base64), lisible par outils\telephone\ranger_memos.py.
   // Lecture seule : rien n'est effacé de la file.
@@ -2170,6 +2171,51 @@ const Sortie = (() => {
   const recents = (ageMax = 180000) => trier().filter(x => Date.now() - (x.t || 0) <= ageMax).length;
   async function retirer(it) { mem.delete(it.mid); rendre(); await ecrireBd(it, true); }
   function planifier(ms) { clearTimeout(relance); relance = setTimeout(vider, ms); }
+  // 2026-12-13 vocaux coincés (vraie cause) : PC saturé (jeu lancé) = Whisper à 70-160 s, plus que la limite du tunnel (~100 s) :
+  // la requête était coupée à chaque fois, l'audio renvoyé, et rien ne passait. Maintenant :
+  //  - aucune requête ne dure plus de ~20 s côté PC : il répond « en cours » + une clé, on demande où il en est (sans renvoyer l'audio) ;
+  //  - délai maximal par essai : 4 min ; un vocal qui rate 3 fois est mis de côté 5 min (gardé, jamais détruit), sans bloquer les autres ;
+  //  - plusieurs vocaux peuvent être transcrits à la suite sans que la file des messages ne s'arrête.
+  const TETE_MAX = 20000, TR_ESSAI_MAX = 240000, TR_RATES_MAX = 3;
+  const pause = ms => new Promise(ok => setTimeout(ok, ms));
+  async function suivreTranscription(it, bl) {
+    const fin = Date.now() + TR_ESSAI_MAX;
+    const envoyer = () => api("/api/transcrire", bl.blob, { delai: 95000 });
+    const suivre = async () => { const r = await api("/api/transcrire?cle=" + bl.cle, undefined, { delai: 35000 }); return (!r || r.inconnu || r.erreur === "inconnu") ? envoyer() : r; };
+    let r = bl.cle ? await suivre() : await envoyer();
+    while (r && r.enCours) {
+      if (r.cle) bl.cle = r.cle;
+      if (it.annule) return null;
+      if (Date.now() > fin) throw Object.assign(new Error("transcription trop longue"), { lente: true });
+      await pause(1500);
+      r = await suivre();
+    }
+    return r;
+  }
+  function lancerTranscription(it, bl) {
+    if (bl.texte != null || bl.tr || !bl.blob || it.annule || it.enPanne > Date.now()) return;
+    bl.tr = true;
+    (async () => {
+      try {
+        const r = await suivreTranscription(it, bl);
+        reussi();
+        if (r == null || it.annule) return;
+        if (r.erreur && !r.texte && !("ecarte" in r)) throw Object.assign(new Error(r.erreur), { serveur: true });
+        bl.texte = r.texte || ""; bl.blob = null; bl.rates = 0; await sauver(it);
+      } catch (x) {
+        const ms = (x && (x.serveur || x.lente)) ? 3000 : echec(x);
+        if (local === "envoi") { local = ""; toi(""); maj(); }
+        if (it.fini && !it.toast) { it.toast = true; toast((coupure ? "Pas de connexion" : "Le PC est lent") + " : ton audio est gardé, il partira tout seul.", 4500); if (mainsLibres) { reecouter = true; setTimeout(suite, 3000); } }
+        if (coupure) it.enPanne = Date.now() + ms;   // réseau coupé : ce n'est pas la faute de l'audio
+        else {
+          bl.rates = (bl.rates || 0) + 1;
+          it.enPanne = Date.now() + (bl.rates >= TR_RATES_MAX ? 300000 : 15000 * bl.rates);
+          if (bl.rates === TR_RATES_MAX) toast("Un vocal n'arrive pas à être transcrit : il est gardé de côté, je réessaie dans 5 min.", 5000);
+        }
+        await sauver(it);
+      } finally { bl.tr = false; rendre(); planifier(0); }
+    })();
+  }
   async function vider() {
     if (occupe) { revoir = true; return; } occupe = true; occupeT = Date.now(); const g = ++gen;
     try {
@@ -2179,10 +2225,28 @@ const Sortie = (() => {
         // 2026-12-12 : seulement une VRAIE dictée, et jamais plus d'une minute d'affilée (un micro coincé ne bloque plus la file)
         let dicte = dicteeVraie();
         if (dicte) { if (!retenuDepuis) retenuDepuis = Date.now(); else if (Date.now() - retenuDepuis > 60000) dicte = false; } else retenuDepuis = 0;
-        // 2026-12-12 : un audio ancien (gardé d'avant un rechargement ou une coupure, ou déjà raté une fois) ne passe plus devant
-        // les messages écrits : sa transcription peut prendre 1 min 30, eux partent tout de suite
+        // 2026-12-13 vocaux coincés : la transcription d'un vocal ne se fait plus DANS la file (elle pouvait l'arrêter 1 min 30 à
+        // chaque essai) : elle tourne à côté (lancerTranscription). Dans la file, un vocal pas encore transcrit garde sa place
+        // au plus 20 s (cas normal : 3 à 5 s, l'ordre est respecté) ; au-delà, ou s'il a déjà raté, les suivants passent.
         const cands = trier().filter(x => !x.pret && !(x.enPanne > Date.now()) && (!dicte || x.kind === "voix"));
-        const it = cands.find(x => !(x.kind === "voix" && (x.avise || (x.blobs || []).some(b => b && b.rates)))) || cands[0];
+        let it = null, attendre = false;
+        for (const x of cands) {
+          if (x.kind !== "voix") { it = x; break; }
+          if (!x.annule) for (const bl of x.blobs) if (bl.texte == null) lancerTranscription(x, bl);
+          const manque = x.blobs.some(bl => bl.texte == null);
+          if (!x.fini) {   // encore en train de parler : les morceaux déjà finis sont transcrits en avance
+            // 2026-12-12 : dictée restée « pas finie » alors que plus rien n'écoute (coupure du micro, écran éteint…) : au bout de 20 s
+            // elle est close et part, au lieu de bloquer pour toujours tous les messages derrière elle
+            if (dicteeVraie()) { x.orphelin = 0; attendre = true; break; }
+            if (!x.orphelin) x.orphelin = Date.now();
+            if (Date.now() - x.orphelin < 20000) { attendre = true; break; }
+            x.fini = true; x.avise = true; await sauver(x);
+          }
+          if (!manque) { it = x; break; }
+          if (!x.tete) x.tete = Date.now();
+          if (Date.now() - x.tete < TETE_MAX && !x.avise && !x.blobs.some(bl => bl.rates)) { attendre = true; break; }
+          // trop long ou déjà raté : il reste gardé (sa transcription continue à côté), les messages suivants partent
+        }
         // dictées gardées pendant la coupure : transcrites dans l'ordre puis envoyées en UN seul message (pas de bouts de phrases)
         const prets = dicte ? [] : trier().filter(x => x.pret);
         if (prets.length && !(it && it.kind === "voix" && it.fini && it.avise)) {
@@ -2197,8 +2261,9 @@ const Sortie = (() => {
           await Promise.all(fins);
           continue;
         }
-        if (!it) { if (dicte && mem.size) planifier(1500); break; }
-        if (it.kind === "voix") {
+        if (!it) { if (attendre || (dicte && mem.size)) planifier(attendre ? 1000 : 1500); break; }
+        if (it.kind === "voix") { it.pret = true; await sauver(it); continue; }   // transcrit : part avec les autres prêts au tour suivant
+        if (false) {   // (ancienne transcription dans la file, gardée pour mémoire, plus jamais exécutée)
           for (const bl of it.blobs) {
             if (bl.texte != null) continue;
             let r;
@@ -2312,7 +2377,7 @@ const Sortie = (() => {
     const d = await ouvrir(); let liste = [];
     if (d) liste = await new Promise(ok => { try { const q = d.transaction("q").objectStore("q").getAll(); q.onsuccess = () => ok(q.result || []); q.onerror = () => ok([]); } catch (x) { ok([]); } });
     else { try { liste = JSON.parse(lire("nova-sortie", "[]")); } catch (x) { liste = []; } }
-    for (const it of liste) { if (it.kind === "voix") { it.fini = true; it.avise = true; } if (!mem.has(it.mid)) mem.set(it.mid, it); }
+    for (const it of liste) { if (it.kind === "voix") { it.fini = true; it.avise = true; (it.blobs || []).forEach(b => { if (b) b.tr = false; }); } if (!mem.has(it.mid)) mem.set(it.mid, it); }
     rendre(); if (mem.size) vider();
   }
   addEventListener("online", () => vider());
