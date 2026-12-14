@@ -1513,7 +1513,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (!micOui() || performance.now() - dernierMidi < 1500) return;   // micro coupé, ou il entendrait le piano qu'on joue
     if (!ETAPES[E.etape].chant) return;                   // étape jouée : c'est le détecteur d'accords qui juge
     const it = E.items[E.cur], av = E.items[E.cur - 1], q = performance.now();
-    if (Mi.valide && Mi.valide.pc === pc && q - Mi.valide.q < 400) return;   // déjà validée par le détecteur d'accords
+    if (Mi.valide && Mi.valide.poly && Mi.valide.pc === pc && q - Mi.valide.q < 400) return;   // déjà validée par le détecteur d'accords
     if (pc === it.pc) { Mi.valide = { pc, q }; return chantJuste(); }
     if (av && av.pc === pc) return;                       // la note d'avant qui sonne encore
     // 14/12 : un accord plaqué : une autre note du même accord, ou une note que le détecteur vient d'entendre, n'est pas une faute
@@ -1577,7 +1577,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (Mi.valide && Mi.valide.pc === pc && q - Mi.valide.q < 400) return;
     for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) {
       if (E.items[j].pc !== pc || E.faits.has(j)) continue;
-      Mi.valide = { pc, q }; Mi.dernier = pc; Mi.arme = false;     // la détection d'une note (NSDF) ne la recompte pas
+      Mi.valide = { pc, q, poly: true }; Mi.dernier = pc; Mi.arme = false;     // la détection d'une note (NSDF) ne la recompte pas
       if (j === E.cur) { if (E.mode === "chant-nom") { E.hOk = true; if (E.nOk) avancer(); else peindre(); } else avancer(); }
       else { E.faits.add(j); peindre(); }
       return;
