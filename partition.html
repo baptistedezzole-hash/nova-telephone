@@ -118,6 +118,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 .entete{display:flex;align-items:flex-end;gap:10px;flex:none}
 .entete > div{flex:1;min-width:0}
 #b-morceau{flex:none;background:#1b1340;border:1px solid #43378a;border-radius:14px;padding:8px 14px;font-weight:700;font-size:14px;min-height:40px;color:#d9d0ff}
+#b-tic{flex:none;font-size:clamp(13px,1.9vh,16px)!important;opacity:.75}
+#b-tic.on{opacity:1;border-color:#7dd3a0!important;color:#b9f5cf;box-shadow:inset 0 0 0 1px #7dd3a0}
 #b-morceau.on,#b-partie.on{background:var(--orange)!important;border-color:var(--orange)!important;color:#fff}
 .partie .tete .ec{margin-left:auto;width:36px;height:36px;border-radius:50%;background:#1b1340;border:1px solid #43378a;color:#d9d0ff;font-size:13px;flex:none;padding:0}
 .partie .tete .ec.on{background:var(--orange);border-color:var(--orange);color:#fff}
@@ -187,6 +189,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     <div class="ligne"><span>Doigtés (proposés)</span><button class="choix" data-o="doigts" data-v="0">Masqués</button><button class="choix" data-o="doigts" data-v="1">Affichés</button></div>
     <div class="ligne"><span>Partition</span><button class="choix" data-o="entiere" data-v="1">Entière</button><button class="choix" data-o="entiere" data-v="0">Partie seule</button></div>
     <div class="ligne"><span>Mise en évidence</span><button class="choix" data-o="evid" data-v="1">Oui</button><button class="choix" data-o="evid" data-v="0">Non (vraie partition)</button></div>
+    <div class="ligne"><span>Tic pendant l'écoute</span><button class="choix" data-o="ticEc" data-v="1">Oui</button><button class="choix" data-o="ticEc" data-v="0">Non</button></div>
     <div class="ligne"><span>Métronome (rythme)</span><button class="choix" data-o="metro" data-v="1">Oui</button><button class="choix" data-o="metro" data-v="0">Non</button></div>
     <div class="ligne"><span>Tolérance (rythme)</span><button class="choix" data-o="tol" data-v="12">Serrée</button><button class="choix" data-o="tol" data-v="20">Large</button><button class="choix" data-o="tol" data-v="30">Très large</button></div>
     <div class="ligne"><span>Deux mains</span><button class="choix" data-o="chmd" data-v="0">Juste jouer</button><button class="choix" data-o="chmd" data-v="1">Chanter la MD</button></div>
@@ -201,7 +204,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <div id="msg"></div>
   <div id="rythme" hidden><div id="r-tempo"><button class="choix" id="r-moins" aria-label="Plus lent" title="Plus lent (entre deux passages)">−</button><span id="r-val">♩ = 40</span><button class="choix" id="r-plus" aria-label="Plus rapide" title="Plus rapide (entre deux passages)">+</button><button class="choix" id="r-metro" title="Métronome pendant l'exercice">tic</button></div><button id="r-pad">Tape ici</button></div>
   <div id="touches" hidden></div>
-  <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-micro" class="on" aria-pressed="true" title="Micro oui / non (touche C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="barre-mic" d="M4 4l16 16"/></svg><span>Micro</span></button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-partie" aria-label="Écouter la partie">Écouter</button><button id="b-suite">Suite ▶</button></div>
+  <div id="bas"><button id="b-debut">↺ Début</button><button id="b-noms">Noms</button><button id="b-micro" class="on" aria-pressed="true" title="Micro oui / non (touche C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="barre-mic" d="M4 4l16 16"/></svg><span>Micro</span></button><button id="b-ecoute" aria-label="Écouter la note attendue">♪</button><button id="b-partie" aria-label="Écouter la partie">Écouter</button><button id="b-tic" aria-pressed="false" title="Tic du métronome pendant l'écoute : marche / arrêt (touche T)">♩ Tic</button><button id="b-suite">Suite ▶</button></div>
 </section>
 <div id="selecteur" hidden><div class="feuillet" role="dialog" aria-label="Les parties"><div class="haut"><b>Les parties</b><button class="rond" id="sel-fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="sel-liste"></div></div></div>
 <pre id="test-sortie"></pre>
@@ -484,7 +487,10 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const LISTE_MO = ["dido-sun", "lacrimosa"];     // Dido's Lament (Ruoshi Sun) en premier (10/12)
   // 14/12 : morceaux ajoutés par « coach_piano.py ajouter » (MusicXML -> jetons). Ne pas éditer à la main entre les deux marqueurs.
   /* MORCEAUX-AJOUTES:debut */
-  const AJOUTES = {};
+  const AJOUTES = {
+    "chopin-prelude-4": {"id":"chopin-prelude-4","titre":"Prélude op. 28 n° 4","sous":"Chopin · mi mineur · édition Peters (libre)","portees":[{"0":"x/12,B3/3,B4/1","1":"B4/12,C5/4","2":"B4/12,C5/4","3":"B4/12,C5/4","4":"B4/12,Bb4!/4","5":"A4/12,B4/4","6":"A4/12,B4/4","7":"A4/12,B4/3,A4/1","8":"A4/12,G#4!/4_","9":"-G#4/4,A4/2,B4/2,D5/2,C5/2,E4/2,A4/2","10":"F#4/12,A4/4","11":"F#4/12,A4/4","12":"G4!/2,F#4/2,C4/2,B3/2,D#4!/2,F#4/2,D5/2,C5/2","13":"B4/12,C5/4","14":"B4/12,C5/4","15":"B4/12,C5/4","16":"B4/3,A#4!/1,A#4/4,G##5!/4,F#5/3,E5/1","17":"E5/2,D#5!/2,C6/2,D#5/2,D#5/2,E5/2,G5/2,B4/2","18":{"v1":"D5!/2,C5/2,E5/2,E4/2,A4/2,x/6","v2":"x/8,F#4/6,A4/2"},"19":{"v1":"F#4/12,C5 E5 E5/4","v2":"x/12,A4/4"},"20":"F#4/12_,-F#4/3,E4/1","21":"E4/12,F#4/4","22":"E4/12,F#4/4","23":"E4/8,r/8","24":"r/16","25":"E4/16"},{"0":"x/12,r/4","1":"G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2","2":"F#3 A3 E4/2,F#3 A3 E4/2,F#3 A3 E4/2,F#3 A3 E4/2,F#3 A3 D#4!/2,F#3 A3 D#4/2,F#3 A3 D#4/2,F#3 A3 D#4/2","3":"F3! A3 D#4!/2,F3 A3 D#4/2,F3 A3 D#4/2,F3 A3 D#4/2,F3 A3 D4!/2,F3 A3 D4/2,F3 G#3! D4/2,F3 G#3 D4/2","4":"E3 G#3! D4/2,E3 G#3 D4/2,E3 G#3 D4/2,E3 G#3 D4/2,E3 G3! D4/2,E3 G3 D4/2,E3 G3 C#4!/2,E3 G3 C#4/2","5":"E3 G3 C4/2,E3 G3 C4/2,E3 G3 C4/2,E3 G3 C4/2,E3 F#3 C4/2,E3 F#3 C4/2,E3 F#3 C4/2,E3 F#3 C4/2","6":"E3 F#3 C4/2,E3 F#3 C4/2,E3 F#3 C4/2,E3 F#3 C4/2,D#3! F#3 C4/2,D#3 F#3 C4/2,D#3 F#3 C4/2,D#3 F#3 C4/2","7":"D3 F#3 C4/2,D3 F#3 C4/2,D3 F#3 C4/2,D3 F#3 C4/2,D3 F#3 C4/2,D3 F#3 C4/2,D3 F#3 C4/2,D3 F#3 C4/2","8":"D3 F3! C4/2,D3 F3 C4/2,D3 F3 C4/2,D3 F3 C4/2,D3 F3 B3/2,D3 F3 B3/2,D3 F3 B3/2,D3 F3 B3/2","9":"C3 E3 B3/2,C3 E3 B3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2","10":"B2 E3 A3/2,B2 E3 A3/2,B2 D#3! A3/2,B2 D#3 A3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2","11":"B2 D#3! A3/2,B2 D#3 A3/2,B2 D#3 A3/2,B2 D#3 A3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2","12":"B2 D#3! A3/4,r/4,r/8","13":"G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2","14":"F#3 A3 E4/2,F#3 A3 E4/2,F#3 A3 E4/2,F#3 A3 E4/2,F3! A3 D#4!/2,F3 A3 D#4/2,F3 A3 D#4/2,F3 A3 D#4/2","15":"F3! G#3! D#4!/2,F3 G#3 D#4/2,F3 G#3 D4!/2,F3 G#3 D4/2,E3 G#3 D4/2,E3 G#3 D4/2,E3 G#3 D4/2,E3 G#3 D4/2","16":"E3 G3 D4/2,E3 G3 D4/2,E3 G3 C#4!/2,E3 G3 C#4/2,C#3! E3 A#3!/2,C#3 E3 A#3/2,C3! E3 A3!/2,C3 E3 A3/2","17":"B1 B2/2,A3 C4 F#4 A4/2,A3 C4 F#4 A4/2,A3 C4 F#4 A4/2,G3 B3 D#4! F#4/2,G3 B3 E4/2,G3 B3 E4/2,G3 B3 E4/2","18":"A3 C4 E4/2,A3 C4 E4/2,A2/2,E3 F#3 C4/2,B2 E3 B3/2,B2 E3 B3/2,C3 E3 A3/2,C3 E3 A3/2","19":"B2 E3 B3/2,B2 E3 B3/2,B2 E3 B3/2,B2 E3 B3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2,C3 E3 A3/2","20":"B2 E3 B3/2,B2 E3 B3/2,B2 E3 B3/2,B2 E3 B3/2,B2 D#3! B3/2,B2 D#3 B3/2,B2 D#3 A3/2,B2 D#3 A3/2","21":"C3 G3/2,C3 G3/2,C3 G3/2,C3 G3/2,C3 Bb3!/2,C3 Bb3/2,C3 E3 A3/2,C3 E3 A3/2","22":"B2 E3 A3/2,B2 E3 A3/2,B2 E3 G3/2,B2 E3 G#3!/2,B2 E3 G3!/2,B2 E3 G3/2,B2 E3 G3/2,B2 E3 G3/2","23":"Bb2! C3 G3/8,r/8","24":"B1 B1 B2!/8,E3 F#3 B3 E4/8","25":"E1 E2 E3 G3 B3/16"}],"main":["D","G"],"cle":["G","F"],"deb":0,"fin":25,"fifths":1,"mode":"major","beats":4,"beatType":4,"alt":{"F":1},"ligature":4,"croche":0.2,"accordMG":true,"prefixe":"chopin-prelude-4/","rythme":[1,2,3,4,5,6,7],"parties":{"1":[0,3],"2":[4,7],"3":[8,11],"4":[12,15],"5":[16,19],"6":[20,23],"7":[24,25],"0":[0,25]},"ordre":[1,2,3,4,5,6,7,0],"cpm":16,"uq":4},
+    "chopin-prelude-6": {"id":"chopin-prelude-6","titre":"Prélude op. 28 n° 6","sous":"Chopin · si mineur · édition Peters (libre)","portees":[{"1":{"v1":"B4/2_,-B4/2,B4/2_,-B4/2,B4/2_,-B4/2","v2":"D4 F#4/4,F#4/4,F#4/4"},"2":{"v1":"B4/2,B4/2,B4/2,B4/2,B4/2,B4/2","v2":"D4 F#4/4,D4 F#4/4,D4 F#4/4"},"3":{"v1":"B4/2,B4/2,D5/2,D5/2,D6/2,D5/2","v2":"D4 F#4/4,B4/4,B5/4"},"4":{"v1":"D5/2,D5/2,D5/2,D5/2,D5/2,D5/2","v2":"F#4 B4/4,F#4 B4/4,F#4 B4/4"},"5":{"v1":"D5/2,D5/2,D5/2,D5/2,D5/2,D5/2","v2":"G4 B4/4,B4/4,B4/4"},"6":{"v1":"D5/2,D5/2,C#5/2,C#5/2,A#4! C#5/2_,B4 D5/2","v2":"G#4! B4/4,x/8","v3":"x/8,G4!/4"},"7":{"v1":"E5/6,F#5/2,E5/1,D5/1,C#5/1,B4/1","v2":"G4 A#4!/2,G4 B4/2,G4 A#4/2,F#4 C#5/2,F#4 B4/2,F#4/2"},"8":"C#4 F#4 A#4!/2,D4 G#4! B4/2,D4 B4 D5/2,C#4 A#4 C#5/2,r/4","9":{"v1":"B4/2_,-B4/2,B4/2_,-B4/2,B4/2_,-B4/2","v2":"D4 F#4/4,F#4/4,F#4/4"},"10":{"v1":"B4/2,B4/2,B4/2,B4/2,B4/2,B4/2","v2":"D4 F#4/4,D4 F#4/4,D4 F#4/4"},"11":{"v1":"B4/2,B4/2,B4/2,B4/2,B4/2,B4/2","v2":"D4 G4/4,G4/4,G4/4"},"12":{"v1":"C5!/2,C5/2,C5/2,C5/2,C5/2,C5/2","v2":"G4/4,E4 G4/4,E4 G4/4"},"13":{"v1":"C5!/2,C5/2,C5/2,C5/2,C5/2,C5/2","v2":"E4 G4/4,G4/4,E4 G4/4"},"14":{"v1":"C5!/2,C5/2,C5/2,C5/2,B4/2,B4/2","v2":"G4/4,G4/4,G4/4"},"15":{"v1":"A#4!/2,A#4/2,A#4/2,A#4/2,B4/2,B4/2","v2":"C#4 G4/8,x/4","v3":"x/4,C#4 F#4/4,D4 F#4/4"},"16":{"v1":"B4/2,B4/2,A#4!/2,A#4/2,B4/2,B4/2","v2":"C#4 G4/4,x/8","v3":"x/8,D4 G4/4"},"17":{"v1":"B4/2,B4/2,B4/2,B4/2,A#4!/2,A#4/2","v2":"D4 G4/4,C#4 F#4/4,C#4 E4/4"},"18":{"v1":"A#4!/2,A#4/2,B4/2,B4/2,B4/2,B4/2","v2":"C#4 E4/4,B3 D4/4,D4 G4/4"},"19":{"v1":"B4/2,B4/2,A#4!/2,A#4/2,B4/2,B4/2","v2":"C#4 G4/4,C#4 G4/4,D4 F#4/4"},"20":{"v1":"B4/2,B4/2,A#4!/2,A#4/2,B4/2,B4/2","v2":"C#4 G4/4,C#4 G4/4,D4 G4/4"},"21":{"v1":"B4/2,B4/2,B4/2,B4/2,A#4!/2,A#4/2","v2":"D4 G4/4,C#4 F#4/4,C#4 F#4/4"},"22":{"v1":"B4/2,B4/2,B4/2,B4/2,A4/2_,-A4/2","v2":"D4 F#4/4,D4 F#4/4,D4 F#4/4"},"23":{"v1":"F#4/2,F#4/2,F#4/2,F#4/2,F#4/2,F#4/2","v2":"D4/4,x/8"},"24":{"v1":"F#4/2,F#4/2,F#4/2,F#4/2,F#4/2,F#4/2","v2":"D4/4,D4/4,D4/4"},"25":{"v1":"F#4/2,F#4/2,r/4,x/4","v2":"D4/4,D4/4,x/4","v3":"x/4,F#4/2,F#4/2,x/4"},"26":{"v1":"F#4/2,F#4/2,r/4,r/4","v2":"D4/4,x/8"}},{"1":"B2/1,D3/1,F#3/1,B3/1,D4/4,C#4/3,D4/1","2":"B3/6,F#3/2,D3/2,C#3/2","3":"B2/1,F#3/1,B3/1,D4/1,F#4/4,E4/3,F#4/1","4":"D4/6,B3/2,F#3/2,D3/2","5":"G2/1,D3/1,B3/1,D4/1,G4/4,F#4/4","6":"F#4/4,E#4!/4,E4!/2,D4/2","7":"C#4/2,D4/2,C#4/2,A#3!/2,B3/2,D3/2","8":"E3/2,E#3!/2,F#3/4,D3/2,C#3/2","9":"B2/1,D3/1,F#3/1,B3/1,D4/4,C#4/3,D4/1","10":"B3/6,F#3/2,D3/2,B2/2","11":"G2/1,D3/1,G3/1,B3/1,D4/4,E4/2,F4!/2","12":"E4/6,C4!/2,G3/2,C3!/2","13":"C2!/1,G2/1,E3/1,G3/1,E4/4,C2/1,G2/1,E3/1,G3/1","14":"E4/8,r/4","15":"E3/6,F#3!/2,E3/1,D3/1,C#3/1,B2/1","16":"E3/6,F#3/2,E3/1,D3/1,C#3/1,B2/1","17":"A2/1,G2/1,D2/1,E2/1,F#2/8","18":"G2/8,G3/4","19":"E3/6,F#3/2,E3/1,D3/1,C#3/1,B2/1","20":"E3/6,F#3/2,E3/1,D3/1,C#3/1,B2/1","21":"A2/1,G2/1,D2/1,E2/1,F#2/8","22":"B1/12_","23":"-B1/1,B2/1,F#3/1,B3/1,D4/4,C#4/3,D4/1","24":"B3/6,F#3/2,D3/2,C#3/2","25":"B2/12","26":"B2/4,r/4,r/4"}],"main":["D","G"],"cle":["G","F"],"deb":1,"fin":26,"fifths":2,"mode":"major","beats":3,"beatType":4,"alt":{"F":1,"C":1},"ligature":4,"croche":0.2,"accordMG":true,"prefixe":"chopin-prelude-6/","rythme":[1,2,3,4,5,6,7],"parties":{"1":[1,4],"2":[5,8],"3":[9,12],"4":[13,16],"5":[17,20],"6":[21,24],"7":[25,26],"0":[1,26]},"ordre":[1,2,3,4,5,6,7,0],"cpm":12,"uq":4}
+  };
   /* MORCEAUX-AJOUTES:fin */
   for (const k of Object.keys(AJOUTES)) if (!MORCEAUX[k]) { MORCEAUX[k] = AJOUTES[k]; LISTE_MO.push(k); }
   let CPM = 12, UQ = 2;                        // CPM = unités par mesure, UQ = unités par noire (Dido, Lacrimosa : croches, 12 et 2)
@@ -817,14 +823,14 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (etape === "deux" && M.opt.chmd) cons += " · chante la main droite";
     if (D.accord && MO.accordMG) cons += " · accord : du grave à l'aigu, la dernière sur le temps";
     $("#e-consigne").textContent = cons;
-    $("#b-suite").textContent = "Suite ▶";
+    $("#b-suite").textContent = "Passer ▶"; $("#b-suite").title = "Passer à l'étape suivante sans la jouer";
     message("");
     $("#touches").hidden = !(D.chant && (E.mode !== "chant" || Mi.etat === "ko"));
     $("#rythme").hidden = !D.rythme; $("#curseur").hidden = true;
     dernierMidi = -1e9;
-    if (D.chant && E.mode !== "nom" && micOui()) allumerMicro(); else eteindreMicro();
-    if (D.chant && E.mode !== "chant") allumerVoix(); else eteindreVoix();
     allumerMidi();
+    regleMicro();
+    if (D.chant && E.mode !== "chant") allumerVoix(); else eteindreVoix();
     const ici = E;
     await dessiner(p);
     if (E !== ici) return;
@@ -835,7 +841,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function infoMidi() {
     if (!E || E.fini || E.mode !== "midi") return;
-    if (MI.etat === "absent" || MI.etat === "ko" || MI.etat === "vide") message("Clavier MIDI non détecté : branche-le, ou passe avec Suite.");
+    if (MI.etat === "on") return;
+    if (MI.etat === "absent" || MI.etat === "ko" || MI.etat === "vide" || MI.etat === "attente") {
+      if (micOui() && Mi.etat !== "ko") { if (!$("#msg").textContent || /MIDI|micro/i.test($("#msg").textContent)) message("Pas de clavier MIDI : je t'écoute au micro (notes et accords)."); }
+      else message(micOui() ? "Micro indisponible et pas de clavier MIDI : branche-le, ou « Passer »." : "Micro coupé et pas de clavier MIDI : rallume le micro, ou « Passer ».");
+    }
   }
   function message(t, err) { const m = $("#msg"); m.textContent = t || ""; m.className = err ? "err" : ""; }
   function phraseDe(i) { let s = 0; for (const x of E.starts) if (x <= i) s = x; return s; }
@@ -906,7 +916,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     eteindreMicro(); eteindreVoix();
     const msg = $("#msg"); msg.className = "res";
     msg.textContent = ok ? "Étape réussie — " + (E.fautes ? E.fautes + " faute" + (E.fautes > 1 ? "s" : "") : "0 faute") : E.fautes + " fautes : on la refait";
-    $("#b-suite").textContent = ok ? "Suite ▶" : "On la refait ▶";
+    $("#b-suite").textContent = ok ? "Étape suivante ▶" : "On la refait ▶"; $("#b-suite").title = ok ? "Passer à l'étape suivante" : "Refaire cette étape";
     peindre();
   }
   function suite() {
@@ -1256,7 +1266,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     clore(true);
     const msg = $("#msg"); msg.className = "res";
     msg.textContent = pct + " % dans les temps" + (R.tendance ? " · " + R.tendance : "") + " · ♩ " + R.T + (R.T2 !== R.T ? " → " + R.T2 : "");
-    $("#b-suite").textContent = ok ? "Suite ▶" : "On la refait ▶";
+    $("#b-suite").textContent = ok ? "Étape suivante ▶" : "On la refait ▶"; $("#b-suite").title = ok ? "Passer à l'étape suivante" : "Refaire cette étape";
     peindre(); panneauRythme(); placerCurseur(R.finMs);
   }
   function peindreRythme() {
@@ -1386,16 +1396,16 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     for (const [k, x] of pris) if (TOUCHES.get(x.n) !== x.q && q - x.q > fenetre()) pris.delete(k);
   }
   function noteOff(n) { TOUCHES.delete(n); }
-  function noteOn(n, q) {
+  function noteOn(n, q, parMicro) {
     if (typeof q !== "number") q = performance.now();
     TOUCHES.set(n, q);
+    if (!parMicro) dernierMidi = q;
     if (n === 108) return suite();
     if (!E || $("#exo").hidden) return;
     if (n === 21) return recommencer();
     if (E.fini) return;
     if (E.R) return frappeRythme(n, q);
     if (E.mode !== "midi") { if (ETAPES[E.etape].chant) chantMidi(n, q); return; }
-    dernierMidi = q;
     const it = E.items[E.cur];
     if (consommee(n, q)) return;                                   // 10/12 : une note de la frappe qui vient de valider : rien de plus
     if (it.notes.includes(n)) {
@@ -1463,7 +1473,6 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   // ses notes dans n'importe quel ordre (et aussi une par une) ; une note de l'accord d'avant ne compte pas en faute.
   function chantMidi(n, q) {
     if (E.mode !== "chant") return;
-    dernierMidi = q;
     // 10/12 : au clavier, l'octave compte (une note de la portée, à sa vraie hauteur) ; seul le micro (la voix) garde le nom de note
     const pc = n % 12, it = E.items[E.cur], vraie = (x) => (x.oct || x.notes).includes(n);
     if (consommee(n, q)) return;                                   // 10/12 : l'octave plaquée valide UNE position, pas la suivante
@@ -1501,10 +1510,75 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function hauteurStable(pc) {          // une hauteur tenue (assez longtemps) a été entendue
     if (!E || E.fini || !E.items[E.cur]) return;
     if (!micOui() || performance.now() - dernierMidi < 1500) return;   // micro coupé, ou il entendrait le piano qu'on joue
-    const it = E.items[E.cur], av = E.items[E.cur - 1];
-    if (pc === it.pc) return chantJuste();
+    if (!ETAPES[E.etape].chant) return;                   // étape jouée : c'est le détecteur d'accords qui juge
+    const it = E.items[E.cur], av = E.items[E.cur - 1], q = performance.now();
+    if (Mi.valide && Mi.valide.pc === pc && q - Mi.valide.q < 400) return;   // déjà validée par le détecteur d'accords
+    if (pc === it.pc) { Mi.valide = { pc, q }; return chantJuste(); }
     if (av && av.pc === pc) return;                       // la note d'avant qui sonne encore
+    // 14/12 : un accord plaqué : une autre note du même accord, ou une note que le détecteur vient d'entendre, n'est pas une faute
+    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) if (E.items[j].pc === pc) return;
+    if (av) for (let j = E.cur - 1; j >= 0 && E.items[j].t === av.t; j--) if (E.items[j].pc === pc) return;
+    const ent = Mi.entendus.get(pc); if (ent && q - ent < 1200) return;
     chantFaux(pc);
+  }
+
+  // ---------- 14/12 : notes et accords entendus au micro (vrai piano, sans clavier MIDI) ----------
+  // Le détecteur reçoit les notes attendues (position en cours et suivante) : elles sont cherchées avec un seuil plus bas ;
+  // une note non attendue n'est annoncée que franche. Étape jouée : chaque note entendue passe par le même chemin qu'une
+  // touche MIDI (accord plaqué = toutes ses notes dans la fenêtre) ; étape chantée : la note valide sa position (jamais de faute).
+  const LAT_MIC = 45;                         // ms entre l'attaque réelle et l'annonce (mesuré au banc : rythme)
+  function groupes(depuis, nb) {              // les positions (même instant) à partir de depuis, nb groupes au plus
+    const l = []; let t = null, k = 0;
+    for (let j = depuis; j < E.items.length; j++) { if (E.items[j].t !== t) { if (++k > nb) break; t = E.items[j].t; } l.push(j); }
+    return l;
+  }
+  function attendusMicro() {
+    if (!E || E.fini) return null;
+    const s = new Set();
+    if (E.R) { for (const x of E.R.att) for (const n of x.notes) s.add(n); return s.size ? s : null; }
+    const midi = E.mode === "midi";
+    for (const j of groupes(E.cur, 2)) for (const n of (midi ? E.items[j].notes : (E.items[j].oct || E.items[j].notes))) s.add(n);
+    return s.size ? s : null;
+  }
+  function memePc(n, liste) { return liste.filter((m) => m % 12 === n % 12).sort((a, b) => Math.abs(a - n) - Math.abs(b - n))[0]; }
+  function notesMicro(notes) {
+    const q0 = performance.now();
+    if (!E || E.fini || $("#exo").hidden) return;
+    if (EC.on || q0 - (EC.finQ || -1e9) < 700) return;          // le piano de la page joue (ou résonne encore)
+    if (MI.etat === "on" && q0 - dernierMidi < 1500) return;      // un vrai clavier MIDI joue : c'est lui qui compte
+    for (const x of notes) {
+      if (!E || E.fini) return;
+      let n = x.note;
+      if (n <= 21 || n >= 108) continue;                          // jamais les touches de commande
+      Mi.annonces++; Mi.entendus.set(n % 12, q0);
+      if (ETAPES[E.etape].chant) { if (E.mode !== "nom") chantMicro(n % 12, q0); continue; }
+      const q = q0 - LAT_MIC;
+      if (E.R) {
+        const toutes = []; for (const a of E.R.att) toutes.push(...a.notes);
+        if (!toutes.includes(n)) { const m = memePc(n, toutes); if (m === undefined) continue; n = m; }   // octave confondue par le micro
+      } else {
+        const it = E.items[E.cur]; if (!it) return;
+        if (!it.notes.includes(n)) {
+          const m = memePc(n, it.notes.filter((y) => !E.pris.has(y)));
+          if (m !== undefined) n = m;                             // la bonne note, entendue à l'octave (harmonique) : l'attendue
+          else if ([E.items[E.cur - 1], E.items[E.cur - 2], E.items[E.cur + 1]].some((y) => y && y.notes.some((v) => v % 12 === n % 12))) continue;   // elle résonne encore / il anticipe
+          else if (!it.notes.some((v) => Math.abs(v - n) <= 2) && x.force < 0.25) continue;   // trop faible pour être sûr
+        }
+      }
+      noteOn(n, q, true);
+      const tq = q; setTimeout(() => { if (TOUCHES.get(n) === tq) noteOff(n); }, 350);
+    }
+  }
+  function chantMicro(pc, q) {               // étape chantée : la note entendue au piano (ou chantée) valide sa position
+    const it = E.items[E.cur]; if (!it) return;
+    if (Mi.valide && Mi.valide.pc === pc && q - Mi.valide.q < 400) return;
+    for (let j = E.cur; j < E.items.length && E.items[j].t === it.t; j++) {
+      if (E.items[j].pc !== pc || E.faits.has(j)) continue;
+      Mi.valide = { pc, q }; Mi.dernier = pc; Mi.arme = false;     // la détection d'une note (NSDF) ne la recompte pas
+      if (j === E.cur) { if (E.mode === "chant-nom") { E.hOk = true; if (E.nOk) avancer(); else peindre(); } else avancer(); }
+      else { E.faits.add(j); peindre(); }
+      return;
+    }
   }
 
   // ---------- micro (même méthode que Lecture à vue) ----------
@@ -1539,7 +1613,400 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const dk = den ? 0.5 * (a - c) / den : 0;
     return { f: r / (k + borne(dk, -0.5, 0.5)), clarte: b, rms };
   }
-  const Mi = { ctx: null, an: null, flux: null, buf: null, t: 0, plancher: 0.003, dernier: null, compte: 0, arme: true, etat: "eteint" };
+  // 14/12 : MicroPiano (copie de interface/apprentissage/micro-piano.js, Detecteur seul) : notes ET accords d'un vrai piano au micro,
+  // FFT + harmoniques (inharmonicité), annonce à l'attaque, guidé par la partition (fausses notes seulement franches).
+  const PolyMicro = (function () {
+  const LOG2 = Math.log2;
+
+  // ---------- FFT réelle (radix 2) ----------
+  function FFT(n) {
+    const lev = Math.round(LOG2(n));
+    const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2), rev = new Uint32Array(n);
+    for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
+    for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < lev; b++) r = (r << 1) | ((i >>> b) & 1); rev[i] = r; }
+    const re = new Float64Array(n), im = new Float64Array(n);
+    return function (x, mag) {
+      for (let i = 0; i < n; i++) { re[rev[i]] = x[i]; im[rev[i]] = 0; }
+      for (let size = 2; size <= n; size <<= 1) {
+        const half = size >>> 1, pas = n / size;
+        for (let i = 0; i < n; i += size) {
+          for (let j = 0, k = 0; j < half; j++, k += pas) {
+            const a = i + j, b = a + half;
+            const tr = re[b] * cos[k] + im[b] * sin[k], ti = -re[b] * sin[k] + im[b] * cos[k];
+            re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+          }
+        }
+      }
+      for (let i = 0; i <= n / 2; i++) mag[i] = Math.sqrt(re[i] * re[i] + im[i] * im[i]);
+    };
+  }
+
+  // ---------- passe-bas demi-bande (décimation par 2) ----------
+  function filtreDemi() {
+    const T = 47, h = new Float64Array(T), m = (T - 1) / 2;
+    let s = 0;
+    for (let i = 0; i < T; i++) {
+      const x = i - m, sinc = x === 0 ? 0.5 : Math.sin(Math.PI * 0.5 * x) / (Math.PI * x);
+      const w = 0.42 - 0.5 * Math.cos(2 * Math.PI * i / (T - 1)) + 0.08 * Math.cos(4 * Math.PI * i / (T - 1));
+      h[i] = sinc * w; s += h[i];
+    }
+    for (let i = 0; i < T; i++) h[i] /= s;
+    return h;
+  }
+
+  const DEFAUT = {
+    accordage: "auto",        // "auto" | 440 | 442 | nombre en Hz
+    sensibilite: 5,           // 1 (salle très bruyante : seulement les notes franches) … 10 (piano doux, salle calme)
+    bas: 28, haut: 100,       // touches cherchées (mi1 … mi7)
+    polyphonie: 6,            // notes à la fois au plus
+  };
+  // écarts (demi-tons) entre une note et ses harmoniques : 8ve, 12e, 2 8ves, 17e, 19e, 3 8ves…
+  const HARMO = [12, 19, 24, 28, 31, 34, 36];
+
+  class Detecteur {
+    constructor(sr, options) {
+      this.srEntree = sr;
+      this.dec = sr >= 64000 ? 4 : sr >= 32000 ? 2 : 1;
+      this.fs = sr / this.dec;
+      this.N = 4096;
+      this.H = Math.round(this.fs * 0.0107);
+      this.df = this.fs / this.N;
+      this.fft = FFT(this.N);
+      this.fen = new Float64Array(this.N);
+      for (let i = 0; i < this.N; i++) this.fen[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (this.N - 1));
+      this.tampon = new Float64Array(this.N); this.ecr = 0;
+      this.x = new Float64Array(this.N);
+      this.nb = this.N / 2 + 1;
+      this.mag = new Float64Array(this.nb);
+      this.lisse = new Float64Array(this.nb);
+      this.blocs = []; for (let i = 0; i < 8; i++) this.blocs.push(new Float64Array(this.nb).fill(Infinity));
+      this.blocCour = new Float64Array(this.nb).fill(Infinity); this.nBloc = 0;
+      this.plancher = new Float64Array(this.nb).fill(1e-9);
+      this.h = filtreDemi();
+      this.etages = [];
+      for (let d = this.dec; d > 1; d /= 2) this.etages.push({ hist: new Float64Array(this.h.length), pos: 0, phase: 0 });
+      this.attente = 0; this.t = 0; this.trame = 0;
+      this.notes = new Map();          // touche -> suivi (force, attaque, annonce…)
+      this.attendus = null;            // Set des notes attendues (guidé par la partition)
+      this.cents = 0; this.mesuresAccord = [];
+      this.niveau = 0;
+      this.regler(options || {});
+    }
+
+    regler(o) {
+      this.o = Object.assign({}, DEFAUT, this.o || {}, o || {});
+      const a = this.o.accordage;
+      if (a === "auto" || a === null || a === undefined || a === "") this.auto = true;
+      else { this.auto = false; const f = parseFloat(a); this.cents = Number.isFinite(f) && f > 380 && f < 500 ? 1200 * LOG2(f / 440) : 0; }
+      const s = Math.max(1, Math.min(10, parseFloat(this.o.sensibilite) || 5));
+      this.k = Math.pow(1.5, (5 - s) / 4);          // 1 : ×1,5 plus exigeant ; 10 : ×0,6
+      this.preparer();
+    }
+
+    la() { return 440 * Math.pow(2, this.cents / 1200); }
+
+    preparer() {
+      const A = this.la(), fmax = Math.min(this.fs * 0.45, 7000);
+      this.cand = [];
+      for (let n = this.o.bas; n <= this.o.haut; n++) {
+        const f0 = A * Math.pow(2, (n - 69) / 12);
+        const B = 0.00004 * Math.pow(2, (n - 21) / 18);
+        const h = [];
+        // (les aigus n'ont presque que leur fondamentale et leur octave)
+        const K = n < 45 ? 12 : n < 60 ? 10 : n < 72 ? 8 : n < 78 ? 5 : 3;
+        for (let k = 1; k <= K; k++) {
+          const f = k * f0 * Math.sqrt(1 + B * k * k);
+          if (f > fmax) break;
+          // tolérance (cents) : accordage/inharmonicité + précision de la mesure à cette fréquence
+          const sig = 10 + 0.6 * k + 1200 * LOG2(1 + 0.18 * this.df / f);
+          h.push({ k, f, sig, w: 1 / (0.5 + 0.5 * k) });
+        }
+        if (h.length) this.cand.push({ n, f0, h, wt: h.reduce((s, x) => s + x.w, 0) });
+      }
+      this.parNote = new Map(this.cand.map((c) => [c.n, c]));
+    }
+
+    attendre(liste) {
+      if (!liste || !(liste.size || liste.length)) { this.attendus = null; return; }
+      const s = liste instanceof Set ? liste : new Set(liste);
+      this.attendus = s;
+    }
+
+    pousser(bloc) {
+      const sortie = [];
+      const h = this.h, T = h.length, N = this.N;
+      for (let i = 0; i < bloc.length; i++) {
+        let v = bloc[i], garde = true;
+        for (const et of this.etages) {
+          et.hist[et.pos] = v; et.pos = (et.pos + 1) % T;
+          et.phase ^= 1;
+          if (et.phase) { garde = false; break; }
+          let s = 0;
+          for (let j = 0, p = et.pos; j < T; j++) { s += h[j] * et.hist[p]; p = p + 1 === T ? 0 : p + 1; }
+          v = s;
+        }
+        if (!garde) continue;
+        this.tampon[this.ecr] = v; this.ecr = (this.ecr + 1) % N;
+        if (++this.attente >= this.H) {
+          this.attente = 0;
+          this.t = (this.trame + 1) * this.H / this.fs;
+          for (const x of this.calculer()) sortie.push(x);
+        }
+      }
+      return sortie;
+    }
+
+    calculer() {
+      const N = this.N, nb = this.nb, mag = this.mag;
+      this.trame++;
+      let e = 0;
+      for (let i = 0, p = this.ecr; i < N; i++) { const v = this.tampon[p]; this.x[i] = v * this.fen[i]; if (i >= N - 1024) e += v * v; p = p + 1 === N ? 0 : p + 1; }
+      this.niveau = Math.sqrt(e / 1024);
+      // coup de marteau : le niveau des 43 dernières ms bondit (la grande fenêtre d'analyse, elle, lisse la reprise
+      // d'une touche qui sonnait encore : une note ou un accord répété ne se verrait pas)
+      const nh = this.nivHist || (this.nivHist = []);
+      const bas = nh.length >= 3 ? Math.min(...nh.slice(-6, -1)) : Infinity;
+      this.coup = this.niveau > Math.max(1.7 * bas, 3e-4);
+      if (this.coup) this.dernierCoup = this.trame + 1;
+      nh.push(this.niveau); if (nh.length > 8) nh.shift();
+      this.fft(this.x, mag);
+      // plancher de bruit (minimum sur ~1,5 s)
+      for (let b = 0; b < nb; b++) {
+        this.lisse[b] = 0.6 * this.lisse[b] + 0.4 * mag[b];
+        if (this.lisse[b] < this.blocCour[b]) this.blocCour[b] = this.lisse[b];
+      }
+      if (++this.nBloc >= 18) {
+        this.nBloc = 0; this.blocs.push(this.blocCour); this.blocs.shift();
+        this.blocCour = new Float64Array(nb).fill(Infinity);
+        this.majPlancher();
+      } else if (this.trame < 24) this.majPlancher();
+      this.pics = this.chercherPics();
+      return this.suivre(this.estimer());
+    }
+
+    majPlancher() {
+      const nb = this.nb, tmp = new Float64Array(nb);
+      for (let b = 0; b < nb; b++) {
+        let m = this.blocCour[b];
+        for (const bl of this.blocs) if (bl[b] < m) m = bl[b];
+        tmp[b] = m === Infinity ? this.lisse[b] : m;
+      }
+      for (let b = 0; b < nb; b++) {
+        let s = 0, c = 0;
+        for (let j = Math.max(0, b - 4); j <= Math.min(nb - 1, b + 4); j++) { s += tmp[j]; c++; }
+        // le minimum sous-estime la moyenne du bruit ; plancher absolu ≈ -90 dBFS (un vrai micro souffle toujours plus :
+        // sans lui, un silence parfait rend toutes les forces saturées et une note rejouée ne se voit plus)
+        this.plancher[b] = Math.max(1e-3, 1.8 * s / c);
+      }
+    }
+
+    // pics du spectre au-dessus du bruit : fréquence affinée, force en « octaves de rapport » (log2)
+    chercherPics() {
+      const mag = this.mag, nb = this.nb, df = this.df;
+      let max = 0;
+      const fin = Math.min(nb - 2, Math.floor(7200 / df));
+      for (let b = 3; b < fin; b++) if (mag[b] > max) max = mag[b];
+      const marge = 2.0 * this.k, relatif = max * Math.pow(10, -46 / 20) * this.k;
+      const bruts = [];
+      for (let b = 3; b < fin; b++) {
+        const m = mag[b];
+        if (!(m > mag[b - 1] && m >= mag[b + 1])) continue;
+        const seuil = Math.max(this.plancher[b] * marge, relatif);
+        if (m <= seuil) continue;
+        const a = Math.log(mag[b - 1] + 1e-12), c = Math.log(mag[b + 1] + 1e-12), mm = Math.log(m);
+        const d = 0.5 * (a - c) / (a - 2 * mm + c || -1e-9);
+        bruts.push({ b, f: (b + Math.max(-0.5, Math.min(0.5, d))) * df, m, v: LOG2(m / seuil), x: LOG2(m / (this.plancher[b] * marge)) });
+      }
+      // lobes secondaires de la fenêtre : un petit pic tout près d'un pic 20× plus fort n'existe pas
+      const pics = bruts.filter((p, i) => {
+        for (let j = i - 1; j >= 0 && p.b - bruts[j].b <= 5; j--) if (bruts[j].m > 20 * p.m) return false;
+        for (let j = i + 1; j < bruts.length && bruts[j].b - p.b <= 5; j++) if (bruts[j].m > 20 * p.m) return false;
+        return true;
+      });
+      for (const p of pics) { p.lf = LOG2(p.f); p.reste = p.v; }
+      return pics;
+    }
+
+    // meilleur pic pour une fréquence donnée (cents), dans une liste triée
+    trouver(f, sig, champ) {
+      const pics = this.pics, lf = LOG2(f), tol = 3 * sig / 1200;
+      let lo = 0, hi = pics.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (pics[m].lf < lf - tol) lo = m + 1; else hi = m; }
+      let best = null, bv = 0;
+      for (let i = lo; i < pics.length && pics[i].lf <= lf + tol; i++) {
+        const p = pics[i], dc = (p.lf - lf) * 1200, g = Math.exp(-0.5 * (dc / sig) * (dc / sig));
+        const v = p[champ] * g;
+        if (v > bv) { bv = v; best = p; }
+      }
+      return best ? { p: best, v: bv } : null;
+    }
+
+    // force d'une touche : harmoniques présents, pondérés ; « part » = proportion d'harmoniques trouvés
+    noter(cd, champ, garder) {
+      let tot = 0, vus = 0, bas = 0;
+      const trouves = garder ? [] : null, a = this._a || (this._a = new Float64Array(16));
+      const K = cd.h.length;
+      for (let i = 0; i < K; i++) {
+        const x = cd.h[i], r = this.trouver(x.f, x.sig, champ);
+        if (garder) trouves.push(r);
+        // (force brute « x » : plafond haut, sinon une note forte dans une salle très calme sature et sa reprise ne se voit plus)
+        a[i] = r ? Math.min(r.v, champ === "x" ? 24 : 9) : 0;
+      }
+      // spectre « lisse » : un harmonique isolé bien plus fort que ses voisins appartient sans doute à une autre note
+      // (ex. 5e harmonique de la♯ = 6e de sol) : il ne compte que jusqu'au niveau des voisins (+1,5)
+      for (let i = 0; i < K; i++) {
+        let v = a[i];
+        if (i > 0) { const vois = Math.max(a[i - 1], i + 1 < K ? a[i + 1] : 0); v = Math.min(v, vois + 1.5); }
+        if (v < 0.6) continue;
+        vus++;
+        if (i < 4) bas++;
+        tot += cd.h[i].w * v;
+      }
+      return { s: tot / Math.sqrt(cd.wt), part: vus / K, bas, h1: a[0], trouves };
+    }
+
+    estimer() {
+      for (const p of this.pics) p.reste = p.v;
+      const att = this.attendus, out = [];
+      const seuil = 1.6 * this.k, seuilAtt = 1.0 * this.k;
+      // graves : au moins 3 des 4 premiers harmoniques (sinon des restes d'autres notes font une basse fantôme)
+      const minBas = (cd) => (cd.n < 45 ? 3 : cd.h.length >= 3 ? 2 : 1);
+      // à partir du la1 (110 Hz), la fondamentale d'une corde de piano est toujours là : sans elle, ce n'est pas cette touche
+      const fonda = (cd, r) => cd.n < 45 || r.h1 >= 0.5;
+      for (let tour = 0; tour < this.o.polyphonie; tour++) {
+        let best = null, bs = 0, binfo = null;
+        for (const cd of this.cand) {
+          if (out.some((o) => o.n === cd.n)) continue;
+          const r = this.noter(cd, "reste");
+          if (r.part < 0.4 || r.bas < minBas(cd) || !fonda(cd, r)) continue;
+          const v = r.s * (att && att.has(cd.n) ? 1.3 : 1);
+          if (v > bs) { bs = v; best = cd; binfo = r; }
+        }
+        if (!best) break;
+        const attendu = !!(att && att.has(best.n));
+        if (bs < (attendu ? seuilAtt * 1.3 : seuil)) break;
+        if (out.length && bs < 0.2 * out[0].v) break;
+        const r = this.noter(best, "reste", true);
+        out.push({ n: best.n, v: bs, s: r.s, part: r.part });
+        if (out.length === 1) this.mesurerAccord(best, r.trouves);
+        this.retirer(best, r.trouves);
+      }
+      // attendus encore absents : cherchés directement sur ce qui reste (seuil bas)
+      if (att) for (const n of att) {
+        if (out.some((o) => o.n === n)) continue;
+        const cd = this.parNote.get(n); if (!cd) continue;
+        const r = this.noter(cd, "reste");
+        if (r.part >= 0.45 && r.bas >= minBas(cd) && fonda(cd, r) && r.s >= 1.6 * this.k) { out.push({ n, v: r.s, s: r.s, part: r.part, secours: true }); continue; }
+        // octave (ou douzième, double octave) d'une note trouvée : ses harmoniques sont TOUS ceux de la note grave, on ne
+        // peut pas l'entendre à part ; si elle est attendue et que tout son spectre est là (avant retrait), on l'accepte
+        if (out.some((o) => !o.secours && [12, 19, 24].includes(n - o.n))) {
+          const r0 = this.noter(cd, "v");
+          if (r0.part >= 0.6 && r0.bas >= minBas(cd) && fonda(cd, r0) && r0.s >= 2 * this.k) out.push({ n, v: r0.s, s: r0.s, part: r0.part, secours: true, octave: true });
+        }
+      }
+      return out;
+    }
+
+    // ce qu'une touche explique est retiré ; un harmonique nettement plus fort que ses voisins garde l'excédent
+    // (c'est peut-être aussi une autre note : l'octave d'un accord)
+    retirer(cd, trouves) {
+      const amp = trouves.map((r) => (r ? r.p.reste : 0));
+      for (let i = 0; i < trouves.length; i++) {
+        const r = trouves[i]; if (!r) continue;
+        const vois = [];
+        if (i > 0 && amp[i - 1] > 0) vois.push(amp[i - 1]);
+        if (i + 1 < amp.length && amp[i + 1] > 0) vois.push(amp[i + 1]);
+        const env = vois.length ? Math.max(...vois) + 1.0 : amp[i];   // +1 = ×2 en amplitude
+        r.p.reste = Math.max(0, amp[i] - Math.max(env, amp[i] * 0.5)) * (i === 0 ? 0 : 1);
+      }
+    }
+
+    mesurerAccord(cd, trouves) {
+      if (!this.auto) return;
+      // seulement le médium (do3 … do5) et les 2 premiers harmoniques : un piano est accordé « étiré » (aigus plus hauts,
+      // graves plus bas), le la se juge au milieu du clavier
+      if (cd.n < 48 || cd.n > 72) return;
+      let somme = 0, poids = 0;
+      for (let i = 0; i < Math.min(2, trouves.length); i++) {
+        const r = trouves[i]; if (!r || r.p.v < 3) continue;
+        const dc = (r.p.lf - LOG2(cd.h[i].f)) * 1200;
+        if (Math.abs(dc) > 40) continue;
+        const w = r.p.v * (r.p.f > 150 ? 1 : 0.3);
+        somme += dc * w; poids += w;
+      }
+      if (poids < 4) return;
+      this.mesuresAccord.push(somme / poids);
+      if (this.mesuresAccord.length >= 30) {
+        const t = this.mesuresAccord.slice().sort((p, q) => p - q);
+        const med = t[Math.floor(t.length / 2)];
+        this.mesuresAccord = [];
+        if (Math.abs(med) > 1.5) { this.cents = Math.max(-40, Math.min(40, this.cents + med * 0.8)); this.preparer(); }
+      }
+    }
+
+    // annonce à l'attaque : la force de la touche (spectre complet) bondit par rapport aux trames d'avant
+    suivre(trouves) {
+      const tr = this.trame, out = [], att = this.attendus;
+      // force brute de chaque touche trouvée, et suivi
+      for (const t of trouves) {
+        const cd = this.parNote.get(t.n);
+        const brut = this.noter(cd, "x").s;
+        let e = this.notes.get(t.n);
+        if (!e) { e = { hist: [], annonce: -999, attaque: -999, vu: -999, suite: 0, pic: 0 }; this.notes.set(t.n, e); }
+        e.suite = e.vu === tr - 1 ? e.suite + 1 : 1;
+        e.vu = tr;
+        const avant = e.hist.length ? Math.min(...e.hist.slice(-10, -3).concat(e.hist.length <= 3 ? [0] : [])) : 0;
+        // (les 3 dernières trames sont exclues : l'attaque arrive progressivement dans la fenêtre)
+        // une nouvelle attaque de la même touche : il faut que la note soit d'abord retombée (sinon c'est la même qui
+        // finit d'entrer dans la fenêtre d'analyse)
+        if (brut > Math.max(avant * 1.6, avant + 1.5 * this.k) && tr - e.attaque > 12 && (tr - e.attaque > 30 || avant < 0.5 * e.pic)) { e.attaque = tr; e.pic = 0; }
+        // touche attendue rejouée alors qu'elle sonnait encore : coup de marteau récent + sa force remonte
+        else if (att && att.has(t.n) && tr - (this.dernierCoup || -99) <= 4 && tr - e.attaque > 20 && e.annonce >= e.attaque
+          && e.hist.length >= 4 && brut > 1.15 * Math.min(...e.hist.slice(-4))) { e.attaque = tr; e.pic = 0; }
+        if (brut > e.pic) e.pic = brut;
+        e.dernier = brut;
+        t.brut = brut;
+      }
+      // l'historique de force de TOUTES les touches suivies (même absentes de cette trame)
+      for (const [n, e] of this.notes) {
+        if (e.vu !== tr) {
+          const cd = this.parNote.get(n);
+          e.dernier = cd ? this.noter(cd, "x").s : 0;
+          if (tr - e.vu > 60) { this.notes.delete(n); continue; }
+        }
+        e.hist.push(e.dernier); if (e.hist.length > 14) e.hist.shift();
+      }
+      const vmax = trouves.reduce((m, t) => Math.max(m, t.v), 0);
+      for (const t of trouves) {
+        const e = this.notes.get(t.n);
+        const attendu = !!(att && att.has(t.n));
+        const age = tr - e.attaque;
+        if (age > (attendu ? 8 : 14) || e.annonce >= e.attaque) continue;
+        if (attendu) { if (e.suite < (t.secours ? 3 : 2)) continue; }
+        else {
+          // fausse note (ou jeu libre) : franche, confirmée ~60 ms après son attaque (le temps que les graves, plus lents,
+          // apparaissent), et pas un harmonique d'une note plus grave qui sonne
+          if (age < (att ? 6 : 4)) continue;
+          const sonne = trouves.filter((o) => o.n < t.n).map((o) => o.n)
+            .concat([...this.notes].filter(([m, o]) => m < t.n && o.dernier > t.brut * 0.5).map(([m]) => m));
+          const harmo = sonne.some((m) => HARMO.includes(t.n - m));
+          if (harmo || e.suite < (att ? 5 : 3) || t.part < 0.5 || t.v < Math.max(2.6 * this.k, (att ? 0.6 : 0.3) * vmax)) continue;
+        }
+        e.annonce = tr;
+        out.push({ note: t.n, t: this.t, force: Math.round(t.s * 100) / 100, attendue: attendu, secours: !!t.secours });
+      }
+      return out;
+    }
+
+    etat() { return { la: Math.round(this.la() * 10) / 10, cents: Math.round(this.cents * 10) / 10, auto: this.auto, niveau: this.niveau }; }
+  }
+    return { Detecteur };
+  })();
+  // le processeur de capture (blocs de 512, aucun son en sortie), chargé sans fichier à part (hors ligne compris)
+  const CAPTURE_JS = 'class NovaCapture extends AudioWorkletProcessor{constructor(){super();this.buf=new Float32Array(512);this.n=0}' +
+    'process(en){const e=en[0]&&en[0][0];if(e){let i=0;while(i<e.length){const k=Math.min(e.length-i,this.buf.length-this.n);this.buf.set(e.subarray(i,i+k),this.n);this.n+=k;i+=k;' +
+    'if(this.n===this.buf.length){this.port.postMessage(this.buf.slice(0));this.n=0}}}return true}}registerProcessor("nova-capture",NovaCapture);';
+  const Mi = { ctx: null, an: null, flux: null, buf: null, t: 0, plancher: 0.003, dernier: null, compte: 0, arme: true, etat: "eteint", det: null, noeud: null, entendus: new Map(), annonces: 0 };
   async function allumerMicro() {
     if (Mi.etat === "on" || Mi.etat === "attente" || !micOui()) return;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { Mi.etat = "ko"; return micro(); }
@@ -1553,32 +2020,69 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       Mi.an = Mi.ctx.createAnalyser(); Mi.an.fftSize = 4096;
       src.connect(Mi.an);
       Mi.buf = new Float32Array(Mi.an.fftSize);
+      await brancherPoly(Mi.ctx, src);
+      if (Mi.etat !== "attente") return;                    // coupé entre-temps (eteindreMicro a tout rendu)
       Mi.etat = "on";
       clearInterval(Mi.t); Mi.t = setInterval(ecouter, 35);
       try { if (navigator.wakeLock) Mi.reveil = await navigator.wakeLock.request("screen"); } catch (e) { /* pas grave */ }
     } catch (e) { Mi.etat = "ko"; }
     micro();
   }
+  async function brancherPoly(ctx, src) {       // 14/12 : le détecteur d'accords, nourri par blocs (worklet, sinon ScriptProcessor)
+    try {
+      const det = Mi.det = new PolyMicro.Detecteur(ctx.sampleRate, {});
+      const traiter = (bloc) => {
+        if (Mi.det !== det) return;
+        try { det.attendre(attendusMicro()); } catch (e) { det.attendre(null); }
+        const notes = det.pousser(bloc);
+        if (notes.length) notesMicro(notes);
+      };
+      let noeud = null;
+      if (ctx.audioWorklet && window.AudioWorkletNode && window.Blob && window.URL) {
+        try {
+          const url = URL.createObjectURL(new Blob([CAPTURE_JS], { type: "application/javascript" }));
+          await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+          noeud = new AudioWorkletNode(ctx, "nova-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+          noeud.port.onmessage = (ev) => traiter(ev.data);
+        } catch (e) { noeud = null; }
+      }
+      if (!noeud) {
+        noeud = ctx.createScriptProcessor(1024, 1, 1);
+        noeud.onaudioprocess = (ev) => traiter(new Float32Array(ev.inputBuffer.getChannelData(0)));
+      }
+      const muet = ctx.createGain(); muet.gain.value = 0;      // rien ne sort : la sortie muette garde le nœud actif
+      src.connect(noeud); noeud.connect(muet); muet.connect(ctx.destination);
+      Mi.noeud = noeud;
+    } catch (e) { Mi.det = null; Mi.noeud = null; }         // sans lui, le micro reste la détection d'une note (chant)
+  }
   function eteindreMicro() {
     clearInterval(Mi.t);
+    try { if (Mi.noeud) { Mi.noeud.port && (Mi.noeud.port.onmessage = null); Mi.noeud.onaudioprocess = null; Mi.noeud.disconnect(); } } catch (e) {}
     try { Mi.flux && Mi.flux.getTracks().forEach((x) => x.stop()); } catch (e) {}
     try { Mi.ctx && Mi.ctx.close(); } catch (e) {}
     try { Mi.reveil && Mi.reveil.release(); } catch (e) {}
-    Object.assign(Mi, { ctx: null, an: null, flux: null, etat: "eteint", arme: true, dernier: null, compte: 0 });
+    Object.assign(Mi, { ctx: null, an: null, flux: null, etat: "eteint", arme: true, dernier: null, compte: 0, det: null, noeud: null });
     micro();
   }
   const micOui = () => M.opt.micro !== false;
+  // 14/12 : le micro écoute aussi les étapes JOUÉES quand aucun clavier MIDI n'est branché (vrai piano acoustique) :
+  // avant, « Suite » menait d'une étape chantée à une étape jouée où plus rien n'était capté.
+  function micVeut() {
+    if (!micOui() || !E || E.fini || $("#exo").hidden) return false;
+    if (ETAPES[E.etape].chant) return E.mode !== "nom";
+    return MI.etat !== "on";
+  }
+  function regleMicro() { if (micVeut()) allumerMicro(); else eteindreMicro(); }
   function basculerMicro(v) {               // bouton Micro (et touche C) : coupé = le micro est vraiment rendu
     M.opt.micro = typeof v === "boolean" ? v : !micOui(); garder();
-    if (!micOui()) eteindreMicro();
-    else if (E && !E.fini && ETAPES[E.etape].chant && E.mode !== "nom") allumerMicro();
-    micro();
+    if (!micOui()) eteindreMicro(); else if (micVeut()) allumerMicro();
+    micro(); infoMidi();
   }
   function micro() {
     const b = $("#b-micro"); b.classList.toggle("on", micOui()); b.classList.toggle("off", !micOui());
     b.setAttribute("aria-pressed", String(micOui())); b.querySelector("span").textContent = micOui() ? "Micro" : "Micro coupé";
     const p = $("#p-micro"), chant = E && !E.fini && ETAPES[E.etape].chant && E.mode !== "nom";
-    p.hidden = !chant || !micOui(); p.classList.toggle("on", Mi.etat === "on"); p.classList.toggle("ko", Mi.etat === "ko");
+    p.hidden = !micVeut(); p.classList.toggle("on", Mi.etat === "on"); p.classList.toggle("ko", Mi.etat === "ko");
     if (chant && (Mi.etat === "ko" || !micOui())) $("#touches").hidden = false;
     if (chant && Mi.etat === "ko" && micOui()) {
       $("#touches").hidden = false;
@@ -1586,7 +2090,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     }
   }
   function ecouter() {
-    if (!Mi.an || EC.on) return;            // le piano de la page joue : le micro ne l'écoute pas
+    if (!Mi.an || EC.on || performance.now() - (EC.finQ || -1e9) < 700) return;            // le piano de la page joue : le micro ne l'écoute pas
     Mi.an.getFloatTimeDomainData(Mi.buf);
     const h = hauteur(Mi.buf, Mi.ctx.sampleRate), env = h.rms;
     Mi.plancher = env < Mi.plancher ? Mi.plancher * 0.8 + env * 0.2 : Math.min(0.05, Mi.plancher * 1.002 + 1e-6);
@@ -1610,6 +2114,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     MI.etat = "attente";
     navigator.requestMIDIAccess().then((acc) => { MI.acc = acc; acc.onstatechange = brancherMidi; brancherMidi(); })
       .catch(() => { MI.etat = "ko"; pastilleMidi(); infoMidi(); });
+    pastilleMidi();
   }
   function brancherMidi() {
     let n = 0;
@@ -1618,6 +2123,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     MI.etat = !MI.acc ? MI.etat : n ? "on" : "vide";
     MI.tenues.clear(); pastilleMidi();
     if (MI.etat === "on" && avant !== "on" && /MIDI/.test($("#msg").textContent)) message("");
+    if ((MI.etat === "on") !== (avant === "on") && E && !E.fini && !ETAPES[E.etape].chant) regleMicro();
     if (MI.etat !== "on") infoMidi();
   }
   function pastilleMidi() { const p = $("#p-midi"); p.classList.toggle("on", MI.etat === "on"); p.classList.toggle("ko", MI.etat === "ko" || MI.etat === "absent"); }
@@ -1692,7 +2198,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     EC.jeton = null; clearTimeout(EC.relance); EC.relance = 0;
     for (const s of EC.sources) try { s.stop(); } catch (e) { /* déjà fini */ }
     for (const t of EC.minuteries) clearTimeout(t);
-    EC.sources = []; EC.minuteries = []; EC.on = false; EC.quoi = "";
+    if (EC.on) EC.finQ = performance.now();          // 14/12 : le micro ne juge pas la résonance de ce que la page vient de jouer
+    if (EC.gTic) try { EC.gTic.disconnect(); } catch (e) { /* déjà débranché */ }
+    EC.gTic = null; EC.sources = []; EC.minuteries = []; EC.on = false; EC.quoi = "";
     document.querySelectorAll("#rendu g.note.pt-son").forEach((g) => g.classList.remove("pt-son"));
     boutonsEcoute();
   }
@@ -1706,6 +2214,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       const n = { midi: ev.midi, t: (ev.t - (a - DEB) * CPM) * cr, d: ev.d * cr, ids: ev.ids };
       tenue.set(k, n); l.push(n);
     }
+    l.cr = cr; l.mes = b - a + 1;
     return l;
   }
   async function jouerNotes(liste, quoi) {
@@ -1736,6 +2245,18 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       if (n.ids && n.ids.length) EC.minuteries.push(setTimeout(() => { surligner(n.ids, true); if (EC.quoi === "partie") suivre(n.ids[0]); }, (deb - c.currentTime) * 1000),
         setTimeout(() => surligner(n.ids, false), (arret - c.currentTime) * 1000));
     }
+    // 14/12 : tic du métronome calé sur les temps de la mesure (temps fort marqué), au tempo de l'écoute ; toujours posé, le bouton ouvre/ferme le son
+    if (quoi !== "note" && liste.cr > 0 && liste.mes > 0) {
+      const NBt = Math.max(1, Math.round(CPM / UQ)), temps = UQ * liste.cr, nb = Math.round(liste.mes * CPM / UQ);
+      EC.gTic = c.createGain(); EC.gTic.gain.value = M.opt.ticEc ? 1 : 0; EC.gTic.connect(c.destination); EC.tics = [];
+      for (let k = 0; k < nb; k++) {
+        const tA = t0 + k * temps, fort = k % NBt === 0, o = c.createOscillator(), g = c.createGain();
+        o.type = "square"; o.frequency.value = fort ? 1760 : 1175;
+        g.gain.setValueAtTime(0.0001, tA); g.gain.exponentialRampToValueAtTime(fort ? 0.22 : 0.13, tA + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, tA + 0.05);
+        o.connect(g).connect(EC.gTic); o.start(tA); o.stop(tA + 0.06);
+        EC.sources.push(o); EC.tics.push({ t: k * temps, fort });
+      }
+    }
     EC.duree = fin;
     EC.minuteries.push(setTimeout(() => {
       if (EC.jeton !== jt) return;
@@ -1761,7 +2282,13 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const [a, b] = p === "tout" ? [DEB, FIN] : PARTIES[p];
     jouerNotes(notesDe(a, b, "DG"), quoi);
   }
+  function basculerTic(v) {          // 14/12 : tic du métronome pendant l'écoute, marche / arrêt, même pendant la lecture (gardé dans l'appareil)
+    M.opt.ticEc = v === undefined ? !M.opt.ticEc : !!v; garder();
+    if (EC.gTic) try { EC.gTic.gain.value = M.opt.ticEc ? 1 : 0; } catch (e) { /* pas grave */ }
+    boutonsEcoute();
+  }
   function boutonsEcoute() {
+    const bt = $("#b-tic"); if (bt) { const on = !!M.opt.ticEc; bt.classList.toggle("on", on); bt.setAttribute("aria-pressed", on ? "true" : "false"); bt.textContent = on ? "♩ Tic oui" : "♩ Tic non"; }
     const bp = $("#b-partie"); if (bp) { bp.textContent = EC.on && EC.quoi === "partie" ? "■ Stop" : "Écouter"; bp.classList.toggle("on", EC.on && EC.quoi === "partie"); }
     const bm = $("#b-morceau"); if (bm) { bm.textContent = EC.on && EC.quoi === "morceau" ? "■ Arrêter" : "▶ Écouter le morceau"; bm.classList.toggle("on", EC.on && EC.quoi === "morceau"); }
     document.querySelectorAll("#liste .ec").forEach((x) => { const on = EC.on && EC.quoi === "p" + x.dataset.p; x.textContent = on ? "■" : "▶"; x.classList.toggle("on", on); });
@@ -1857,10 +2384,12 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   $("#morceaux").addEventListener("click", (e) => { const b = e.target.closest(".mo"); if (b) choisirMorceau(b.dataset.mo); });
   $("#b-morceau").addEventListener("click", () => ecouterMenu("tout"));
   $("#b-partie").addEventListener("click", ecouterPartie);
+  $("#b-tic").addEventListener("click", (e) => { e.currentTarget.blur(); basculerTic(); });
   $("#options").addEventListener("click", (e) => {
     const b = e.target.closest(".choix"); if (!b) return;
     const o = b.dataset.o, v = b.dataset.v;
     M.opt[o] = o === "chant" ? v : o === "tol" ? +v : v === "1"; garder(); menu();
+    if (o === "ticEc") basculerTic(M.opt.ticEc);
   });
   $("#b-retour").addEventListener("click", () => { fermerSelecteur(); if (E && !E.fini) clore(false); E = null; montrer("menu"); });
   $("#b-suite").addEventListener("click", () => suite());
@@ -1882,6 +2411,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (k === " " && E && E.R && RY === E.R && !E.fini) { e.preventDefault(); if (E.R.tap) frappeRythme(-1, performance.now()); else demarrer(performance.now()); }
     else if (k === "enter" || k === " ") { e.preventDefault(); suite(); }
     else if (k === "c" || (k === "m" && e.shiftKey)) basculerMicro();
+    else if (k === "t" && !e.ctrlKey && !e.altKey && !e.metaKey) basculerTic();
     else if (T[k]) nomDit(T[k], "bouton");
   });
   let largeur = 0;
@@ -1914,7 +2444,13 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   window.PT = {
     lancer, noteOn, midi: (n) => noteOn(n), midiOn: (n, q) => noteOn(n, q), midiOff: (n) => noteOff(n),
     midiBrut: (octets) => midi({ data: Uint8Array.from(octets) }), micro: basculerMicro, flux: () => Mi.flux, mic: () => ({ oui: micOui(), etat: Mi.etat, flux: !!Mi.flux,
-      bouton: $("#b-micro").className, texte: $("#b-micro").textContent, pastille: !$("#p-micro").hidden, touches: !$("#touches").hidden }), chante: (m) => hauteurStable(((m % 12) + 12) % 12), dit: (nom) => nomDit(nom, "voix"), bouton: (nom) => nomDit(nom, "bouton"),
+      bouton: $("#b-micro").className, texte: $("#b-micro").textContent, pastille: !$("#p-micro").hidden, touches: !$("#touches").hidden,
+      veut: micVeut(), det: !!Mi.det, noeud: Mi.noeud ? (Mi.noeud.port ? "worklet" : "script") : null, annonces: Mi.annonces, ctx: Mi.ctx ? Mi.ctx.state : null,
+      piste: Mi.flux && Mi.flux.getAudioTracks()[0] ? Mi.flux.getAudioTracks()[0].readyState : null, midi: MI.etat }),
+    microNotes: (l) => notesMicro(l.map((n) => (typeof n === "number" ? { note: n, t: 0, force: 1, attendue: true } : n))), attendusMicro: () => { const s = attendusMicro(); return s ? [...s] : null; },
+    midiEtat: (e) => { MI.acc = null; MI.etat = e; pastilleMidi(); if (E && !E.fini && !ETAPES[E.etape].chant) regleMicro(); infoMidi(); },
+    suiteTexte: () => $("#b-suite").textContent, tic: basculerTic, ecouteTic: () => ({ on: EC.on, quoi: EC.quoi, tic: !!M.opt.ticEc, gain: EC.gTic ? EC.gTic.gain.value : null, tics: EC.tics || [], notes: EC.notes, bouton: $("#b-tic").textContent, presse: $("#b-tic").getAttribute("aria-pressed") }),
+    notesZone: () => { const [a, b] = E.zone, l = notesDe(a, b, ETAPES[E.etape].mains, E.R ? E.R.croMs / 1000 : 0); return { cr: l.cr, mes: l.mes, cpm: CPM, uq: UQ, t: l.map((n) => n.t) }; }, chante: (m) => hauteurStable(((m % 12) + 12) % 12), dit: (nom) => nomDit(nom, "voix"), bouton: (nom) => nomDit(nom, "bouton"),
     suite, recommencer, coachProchain, prec: () => allerPartie(-1), suiv: () => allerPartie(1), selecteur: ouvrirSelecteur, fermerSelecteur,
     selOuvert: () => !$("#selecteur").hidden, nav: () => ({ prec: !$("#b-prec").disabled, suiv: !$("#b-suiv").disabled, titre: $("#e-titre").textContent,
       parties: [...document.querySelectorAll("#sel-liste .partie")].length, ici: [...document.querySelectorAll("#sel-liste .partie.ici")].map((x) => +x.dataset.p),

@@ -1,9 +1,9 @@
 {
   "note": "2026-12-14 Morceaux en travail du Coach piano (PC, Surface, téléphone : publié avec les pages). Ordre = ordre affiché. Progression : celle d'« Apprentissage partition » (partition.html), jamais recopiée.",
   "morceaux": [
-    {"id": "dido-sun", "titre": "Dido's Lament", "sous": "Purcell · piano seul, arrangement Ruoshi Sun",
-     "mots": ["dido", "didon", "purcell", "lament", "lamento", "sun"], "page": "partition.html?morceau=dido-sun", "prefixe": "dido-sun/"},
-    {"id": "lacrimosa", "titre": "Lacrimosa", "sous": "Mozart · Thalberg, op. 70 n° 5",
-     "mots": ["lacrimosa", "lacrymosa", "mozart", "thalberg", "requiem"], "page": "partition.html?morceau=lacrimosa", "prefixe": ""}
+    {"id": "dido-sun", "titre": "Dido's Lament", "sous": "Purcell · piano seul, arrangement Ruoshi Sun", "mots": ["dido", "didon", "purcell", "lament", "lamento", "sun"], "page": "partition.html?morceau=dido-sun", "prefixe": "dido-sun/"},
+    {"id": "lacrimosa", "titre": "Lacrimosa", "sous": "Mozart · Thalberg, op. 70 n° 5", "mots": ["lacrimosa", "lacrymosa", "mozart", "thalberg", "requiem"], "page": "partition.html?morceau=lacrimosa", "prefixe": ""},
+    {"id": "chopin-prelude-4", "titre": "Prélude op. 28 n° 4", "sous": "Chopin · mi mineur · édition Peters (libre)", "mots": ["chopin 4", "prelude 4", "prelude en mi mineur", "chopin mi mineur"], "page": "partition.html?morceau=chopin-prelude-4", "prefixe": "chopin-prelude-4/"},
+    {"id": "chopin-prelude-6", "titre": "Prélude op. 28 n° 6", "sous": "Chopin · si mineur · édition Peters (libre)", "mots": ["chopin 6", "prelude 6", "prelude en si mineur", "chopin si mineur"], "page": "partition.html?morceau=chopin-prelude-6", "prefixe": "chopin-prelude-6/"}
   ]
 }
