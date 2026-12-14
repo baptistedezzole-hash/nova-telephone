@@ -575,8 +575,17 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       for (let m = a; m <= b; m++) {
         x += '<measure number="' + m + '">';
         if (m === a) x += "<attributes><divisions>" + UQ + "</divisions><key><fifths>" + MO.fifths + "</fifths><mode>" + (MO.mode || "minor") + "</mode></key><time><beats>" + MO.beats + "</beats><beat-type>" + MO.beatType + "</beat-type></time><clef>" + CLES[CLE_AU_DEBUT[p][m]] + "</clef></attributes>";
-        const voix = VOIX[p][m], deux = voix.length > 1, etat = {};
-        const altDe = (h) => { const k = h.pas + h.oct; return k in etat ? etat[k] : (MO.alt[h.pas] || 0); };
+        const voix = VOIX[p][m], deux = voix.length > 1;
+        // 14/12 : altérations calculées dans l'ordre du TEMPS, toutes voix confondues (avant : voix après voix,
+        // d'où le Fa dièse sans dièse de Dido m. 12 et 22, voix 2, parce que le Fa dièse de la voix 1, plus tard, était lu avant)
+        const ACC = {}; {
+          const ev = []; voix.forEach((jl, v) => { let q = 0; jl.forEach((j, i) => { if (j.k === "cle") return; if (j.k === "n" && !j.fin) j.h.forEach((h, k) => ev.push({ q, v, i, k, h })); q += j.d; }); });
+          ev.sort((e1, e2) => e1.q - e2.q || e1.v - e2.v || e1.i - e2.i || e1.k - e2.k);
+          const etat = {};
+          for (const e of ev) { const h = e.h, cle = h.pas + h.oct, avant = cle in etat ? etat[cle] : (MO.alt[h.pas] || 0);
+            if (avant !== h.alt || h.force) ACC[e.v + ":" + e.i + ":" + e.k] = h.alt > 1 ? "double-sharp" : h.alt < -1 ? "flat-flat" : h.alt > 0 ? "sharp" : h.alt < 0 ? "flat" : "natural";
+            etat[cle] = h.alt; }
+        }
         voix.forEach((jl, v) => {
           if (v) x += "<backup><duration>" + CPM + "</duration></backup>";
           let pos = 0;
@@ -612,12 +621,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
             }
             const dg = doigtsDe(p, m, v, i, j), haut = (j.main || MAIN_DEF[p]) === "D";
             j.h.forEach((h, k) => {
-              let acc = "";
-              if (!j.fin) {
-                const voulu = h.alt;
-                if (altDe(h) !== voulu || h.force) acc = voulu > 1 ? "double-sharp" : voulu < -1 ? "flat-flat" : voulu > 0 ? "sharp" : voulu < 0 ? "flat" : "natural";
-                etat[h.pas + h.oct] = voulu;
-              }
+              const acc = j.fin ? "" : (ACC[v + ":" + i + ":" + k] || "");
               x += "<note>" + (k ? "<chord/>" : "") + "<pitch><step>" + h.pas + "</step>" + (h.alt ? "<alter>" + h.alt + "</alter>" : "") + "<octave>" + h.oct + "</octave></pitch>" +
                 "<duration>" + j.d + "</duration>" + (j.fin ? '<tie type="stop"/>' : "") + (j.lie ? '<tie type="start"/>' : "") +
                 "<voice>" + (v + 1) + "</voice>" + typeXml(j.d) + (acc ? "<accidental>" + acc + "</accidental>" : "") + tmXml(j.d) +
