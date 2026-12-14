@@ -123,6 +123,23 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 .partie .tete .ec.on{background:var(--orange);border-color:var(--orange);color:#fff}
 #rendu svg g.note.pt-son, #rendu svg g.note.pt-son :not(text){fill:#e08a1e !important;stroke:#e08a1e !important}
 #test-sortie{display:none}
+/* 14/12 boucle + partition entière : le reste grisé, la zone en boucle en évidence, deux poignées */
+#feuille{touch-action:pan-y}
+#rendu svg g.measure.pt-gris{opacity:.3}
+#rendu svg g.measure.pt-mi{opacity:.62}
+#rendu svg rect.pt-zone{fill:#e08a1e;fill-opacity:.13;stroke:#e08a1e;stroke-opacity:.75;pointer-events:none}
+#rendu svg rect.pt-zone.parent{fill-opacity:.04;stroke-dasharray:60 40;stroke-opacity:.6}
+#rendu svg rect.pt-zone.attente{fill:#8f7bff;fill-opacity:.12;stroke:#8f7bff;stroke-dasharray:50 35}
+.poignee{position:absolute;top:0;left:0;width:30px;margin-left:-15px;z-index:3;cursor:ew-resize;touch-action:none;display:flex;justify-content:center}
+.poignee[hidden]{display:none}
+.poignee::before{content:"";width:6px;height:100%;border-radius:3px;background:var(--orange);box-shadow:0 0 0 2px #fff8,0 1px 6px #0006}
+.poignee::after{content:"";position:absolute;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:var(--orange);border:2px solid #fff}
+#b-boucle{flex:none;background:#1b1340;border:1px solid #43378a;border-radius:999px;padding:6px 14px;font-weight:800;min-height:38px;color:#ffd8a8;white-space:nowrap}
+#b-boucle.on{background:var(--orange);border-color:var(--orange);color:#fff}
+#b-boucle.attente{border-color:var(--accent);color:#e6deff}
+#b-entiere{background:none;cursor:pointer;font-family:inherit;padding:5px 10px;color:var(--doux)}
+#b-entiere.on{color:#ffd8a8;border-color:var(--orange)}
+@media (max-width:520px){ #b-boucle{padding:6px 10px} }
 /* 10/12 rythme (Dido, partie 2) : la barre qui défile, les coups jugés, le tempo */
 #curseur{position:absolute;left:0;top:0;width:3px;border-radius:2px;background:var(--encours);box-shadow:0 0 10px #1c6fd699;pointer-events:none;z-index:2;will-change:transform}
 #rendu svg g.note.pt-r-juste, #rendu svg g.note.pt-r-juste :not(text){fill:#1f9d55 !important;stroke:#1f9d55 !important}
@@ -149,6 +166,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <button class="rond" id="b-retour" hidden aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
   <h1 id="h-titre">Apprentissage partition</h1>
   <span id="hl" hidden>hors ligne</span>
+  <button class="pas" id="b-entiere" hidden aria-pressed="true" title="Partition entière / partie seule">Entière</button>
   <button class="pas" id="b-doigts" hidden aria-pressed="true" title="Doigtés proposés : affichés / cachés">1·2·3</button>
   <span class="pas" id="p-midi" title="Clavier MIDI">MIDI</span>
   <span class="pas" id="p-micro" title="Micro" hidden>micro</span>
@@ -167,6 +185,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     <div class="ligne"><span>Une faute</span><button class="choix" data-o="cont" data-v="0">Bloque</button><button class="choix" data-o="cont" data-v="1">Continuer malgré la faute</button></div>
     <div class="ligne"><span>Noms des notes</span><button class="choix" data-o="noms" data-v="0">Masqués</button><button class="choix" data-o="noms" data-v="1">Affichés</button></div>
     <div class="ligne"><span>Doigtés (proposés)</span><button class="choix" data-o="doigts" data-v="0">Masqués</button><button class="choix" data-o="doigts" data-v="1">Affichés</button></div>
+    <div class="ligne"><span>Partition</span><button class="choix" data-o="entiere" data-v="1">Entière</button><button class="choix" data-o="entiere" data-v="0">Partie seule</button></div>
+    <div class="ligne"><span>Mise en évidence</span><button class="choix" data-o="evid" data-v="1">Oui</button><button class="choix" data-o="evid" data-v="0">Non (vraie partition)</button></div>
     <div class="ligne"><span>Métronome (rythme)</span><button class="choix" data-o="metro" data-v="1">Oui</button><button class="choix" data-o="metro" data-v="0">Non</button></div>
     <div class="ligne"><span>Tolérance (rythme)</span><button class="choix" data-o="tol" data-v="12">Serrée</button><button class="choix" data-o="tol" data-v="20">Large</button><button class="choix" data-o="tol" data-v="30">Très large</button></div>
     <div class="ligne"><span>Deux mains</span><button class="choix" data-o="chmd" data-v="0">Juste jouer</button><button class="choix" data-o="chmd" data-v="1">Chanter la MD</button></div>
@@ -174,7 +194,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 </section>
 
 <section id="exo" hidden>
-  <div class="barre"><button class="rond" id="b-prec" aria-label="Partie précédente" title="Partie précédente (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button id="b-sel" aria-label="Choisir la partie" title="Choisir la partie (P)"><b id="e-titre"></b><i>▾</i></button><button class="rond" id="b-suiv" aria-label="Partie suivante" title="Partie suivante (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><small id="e-compte"></small></div>
+  <div class="barre"><button class="rond" id="b-prec" aria-label="Partie précédente" title="Partie précédente (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button id="b-sel" aria-label="Choisir la partie" title="Choisir la partie (P)"><b id="e-titre"></b><i>▾</i></button><button class="rond" id="b-suiv" aria-label="Partie suivante" title="Partie suivante (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><button id="b-boucle" title="Boucle : touche une mesure puis une autre, ou glisse sur la partition">⟲ Boucle</button><button class="rond" id="b-efface" hidden aria-label="Retirer la boucle" title="Retirer la boucle (Échap)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><small id="e-compte"></small></div>
   <div id="e-consigne"></div>
   <div id="prog"><i></i></div>
   <div id="feuille"><div id="rendu"><div class="attente">Chargement de la partition…</div></div><div id="curseur" hidden></div></div>
@@ -196,7 +216,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
   // ---------- mémoire de l'appareil ----------
   const CLE = "nova-partition-1";
-  let M = { v: {}, opt: { chant: "chant", cont: false, noms: false, chmd: false, doigts: true, metro: true, tol: 20 } };
+  let M = { v: {}, opt: { chant: "chant", cont: false, noms: false, chmd: false, doigts: true, metro: true, tol: 20, entiere: true, evid: true } };
   let stockOk = true;
   try { const l = JSON.parse(localStorage.getItem(CLE) || "{}"); if (l && typeof l === "object") { if (l.v && typeof l.v === "object") M.v = l.v; if (l.opt) Object.assign(M.opt, l.opt); if (l.dev) M.dev = l.dev; if (l.cpt) M.cpt = l.cpt; } } catch (e) { stockOk = false; }
   if (params.get("stock") === "memoire") stockOk = false;
@@ -607,8 +627,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function coachProchain() { for (const [p, e] of SEQ) if (!valide(p, e)) return [p, e]; return [0, "tout"]; }
   function sequenceApres(p, e) { const i = SEQ.findIndex((s) => s[0] === p && s[1] === e); return SEQ[(i + 1) % SEQ.length]; }
 
-  function groupesDe(p, mains) {
-    const [a, b] = PARTIES[p], par = new Map();
+  function groupesDe(p, mains, z) {          // z = [a, b] : la boucle en cours (sinon la partie)
+    const [a, b] = z || PARTIES[p], par = new Map();
     for (const ev of EVTS) {
       if (ev.m < a || ev.m > b || ev.fin || !mains.includes(ev.main)) continue;
       if (!par.has(ev.t)) par.set(ev.t, []);
@@ -619,8 +639,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       return { t, notes, ev };
     });
   }
-  function itemsDe(p, etape) {
-    const E = ETAPES[etape], g = groupesDe(p, E.mains);
+  function itemsDe(p, etape, z) {
+    const E = ETAPES[etape], g = groupesDe(p, E.mains, z);
     if (!E.chant) return g.map((x) => ({ t: x.t, notes: x.notes, ev: x.ev }));
     const it = [];
     for (const x of g) {                     // chanté : du grave à l'aigu, une fois par nom de note (octaves fusionnées)
@@ -654,12 +674,17 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     });
     return chargement;
   }
-  let rendu = { p: null, L: 0, manque: 0 };
-  async function dessiner(p, force) {
-    const feuille = $("#feuille"), L = Math.max(280, feuille.clientWidth - 8);
-    if (!force && rendu.mo === MO.id && rendu.p === p && rendu.dg === doigtesOn() + ":" + !!DOIGTS && Math.abs(rendu.L - L) < 40) return true;
-    try { await chargerVerovio(); } catch (e) { $("#rendu").innerHTML = '<div class="attente">La partition ne se charge pas (Verovio absent). Reviens avec du réseau une fois.</div>'; return false; }
+  let rendu = { p: null, L: 0, manque: 0, mes: [] };
+  // 14/12 : par défaut, la VRAIE partition entière (même écriture, même mise en page) ; « partie seule » = l'ancien affichage
+  function plage(p) {
+    if (entiere()) return [DEB, FIN];
     const [a, b] = PARTIES[p];
+    return BL ? [Math.min(a, BL.a), Math.max(b, BL.b)] : [a, b];
+  }
+  async function dessiner(p, force) {
+    const feuille = $("#feuille"), L = Math.max(280, feuille.clientWidth - 8), [a, b] = plage(p);
+    if (!force && rendu.mo === MO.id && rendu.a === a && rendu.b === b && rendu.dg === doigtesOn() + ":" + !!DOIGTS && Math.abs(rendu.L - L) < 40) return true;
+    try { await chargerVerovio(); } catch (e) { $("#rendu").innerHTML = '<div class="attente">La partition ne se charge pas (Verovio absent). Reviens avec du réseau une fois.</div>'; return false; }
     const large = L > 700;
     tk.setOptions({ pageWidth: Math.round(borne(L * (large ? 2.2 : 2.9), 1000, 2700)), pageHeight: 60000, scale: large ? 45 : 40, adjustPageHeight: true,
       breaks: "auto", header: "none", footer: "none", svgViewBox: true, svgRemoveXlink: true, pageMarginLeft: 40, pageMarginRight: 40,
@@ -705,23 +730,34 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
         g.appendChild(tx);
       }
     }
-    rendu = { mo: MO.id, p, L, manque, dg: doigtesOn() + ":" + !!DOIGTS };
+    // les mesures dessinées, dans l'ordre (pour toucher / glisser une mesure, griser, encadrer)
+    const gm = [...$("#rendu").querySelectorAll("g.measure")], mes = gm.length === b - a + 1 ? gm.map((g, i) => ({ m: a + i, g })) : [];
+    rendu = { mo: MO.id, p, a, b, L, manque, mes, dg: doigtesOn() + ":" + !!DOIGTS };
     return true;
   }
 
   // ---------- l'exercice ----------
   let E = null;              // { p, etape, items, cur, pris:Set, fautes, fautif, debut, fini, starts, mode, hOk, nOk }
   function modeDe(etape) { return ETAPES[etape].rythme ? "rythme" : ETAPES[etape].chant ? M.opt.chant : "midi"; }
+  // ---------- 14/12 BOUCLE : une ou plusieurs mesures en boucle, et une sous-boucle dedans (retour d'un geste à la boucle parente) ----------
+  // BL = { p, a, b, s: [a, b] | null } ; ATT = mesure touchée en attente de la 2e { m } ; rien n'est gardé (l'acquis et le suivi ne bougent pas)
+  let BL = null, ATT = null;
+  const entiere = () => M.opt.entiere !== false, evidOn = () => M.opt.evid !== false;
+  const zoneDe = (p) => (BL ? (BL.s || [BL.a, BL.b]) : PARTIES[p]);
   async function lancer(p, etape) {
     if (E && !E.fini) clore(false);
     arreterEcoute(); arreterRythme();
     p = +p; if (!PARTIES[p] || !etapesDe(p).includes(etape)) [p, etape] = coachProchain();
-    const items = itemsDe(p, etape), [a, b] = PARTIES[p], starts = [];
+    if (BL && BL.p !== p) BL = null;
+    if (!E || E.p !== p) ATT = null;
+    const z = zoneDe(p), items = itemsDe(p, etape, z), [a, b] = z, starts = [];
     for (let m = a; m <= b; m += 2) { const i = items.findIndex((x) => x.t >= (m - DEB) * CPM); if (i >= 0 && !starts.includes(i)) starts.push(i); }
-    E = { p, etape, items, cur: 0, pris: new Map(), faits: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false };
+    E = { p, etape, items, cur: 0, pris: new Map(), faits: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false,
+      zone: [a, b], enBoucle: !!BL, tours: 0, fautesTot: 0, notesTot: 0 };
     montrer("exo");
     const D = ETAPES[etape];
-    $("#e-titre").textContent = (p ? "Partie " + p : "Enchaînement") + " · m. " + a + "-" + b + " — " + D.court;
+    $("#e-titre").textContent = (p ? "Partie " + p : "Enchaînement") + (BL ? " · boucle m. " + (a === b ? a : a + "-" + b) : " · m. " + a + "-" + b) + " — " + D.court;
+    boutonsBoucle();
     fermerSelecteur();
     const io = ORDRE.indexOf(p); $("#b-prec").disabled = io <= 0; $("#b-suiv").disabled = io < 0 || io >= ORDRE.length - 1;
     let cons = D.titre;
@@ -740,6 +776,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const ici = E;
     await dessiner(p);
     if (E !== ici) return;
+    voirZone();
     if (D.rythme) return preparerRythme();
     peindre();
     infoMidi();
@@ -758,8 +795,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     r.classList.toggle("noms", !!M.opt.noms);
     $("#b-noms").classList.toggle("on", !!M.opt.noms);
     r.querySelectorAll("g.note.pt-att, g.note.pt-cur, g.note.pt-autre, g.note.pt-faux").forEach((g) => g.classList.remove("pt-att", "pt-cur", "pt-autre", "pt-faux"));
-    const [a, b] = PARTIES[E.p], mains = ETAPES[E.etape].mains;
-    for (const ev of EVTS) if (ev.m >= a && ev.m <= b && !mains.includes(ev.main)) for (const id of ev.ids) { const g = document.getElementById(id); if (g) g.classList.add("pt-autre"); }
+    const [a, b] = E.zone, mains = ETAPES[E.etape].mains;
+    if (evidOn()) for (const ev of EVTS) if (ev.m >= a && ev.m <= b && !mains.includes(ev.main)) for (const id of ev.ids) { const g = document.getElementById(id); if (g) g.classList.add("pt-autre"); }
+    marquer();
     if (E.R) return peindreRythme();
     const it = E.items[E.cur];
     if (it && !E.fini) {
@@ -769,7 +807,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       suivre(idsDe(it.ev)[0]);
     }
     const n = E.items.length;
-    $("#e-compte").textContent = Math.min(E.cur, n) + " / " + n + (E.fautes ? " · " + E.fautes + " faute" + (E.fautes > 1 ? "s" : "") : "");
+    $("#e-compte").textContent = (E.tours ? "tour " + (E.tours + 1) + " · " : "") + Math.min(E.cur, n) + " / " + n + (E.fautes ? " · " + E.fautes + " faute" + (E.fautes > 1 ? "s" : "") : "");
     $("#prog i").style.width = (n ? 100 * Math.min(E.cur, n) / n : 0) + "%";
     rapport();
   }
@@ -783,7 +821,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     E.cur++; E.pris = new Map(); E.fautif = false; E.hOk = false; E.nOk = false;
     while (E.faits.has(E.cur)) E.cur++;           // notes d'un accord déjà jouées au clavier (étapes chantées)
     if ($("#msg").className === "err") message("");
-    if (E.cur >= E.items.length) return finir();
+    if (E.cur >= E.items.length) return E.enBoucle ? tourBoucle() : finir();
     peindre();
   }
   function faute(texte) {
@@ -799,10 +837,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const seuilFautes = (n) => Math.max(1, Math.round(n * 0.05));
   function clore(complete) {           // une étape finie ou quittée en route : dans le suivi (une fois)
     if (!E || E.comptee) return;
-    if (!complete && E.cur === 0) return;
+    if (!complete && E.cur === 0 && !E.tours) return;
     E.comptee = true;
-    noter({ type: "pt", morceau: MO.id, partie: E.p, etape: E.etape, mode: E.mode, notes: Math.min(E.cur, E.items.length, 5000), fautes: Math.min(E.fautes, 5000), ms: Date.now() - E.debut, complete: !!complete,
-      ...(E.R ? { tempo: E.R.T, pct: E.R.pct == null ? 0 : E.R.pct } : {}) });
+    // 14/12 en boucle : jamais « complete » (l'acquis ne bouge pas), mais le travail compte : notes et fautes de tous les tours
+    noter({ type: "pt", morceau: MO.id, partie: E.p, etape: E.etape, mode: E.mode, notes: Math.min((E.notesTot | 0) + Math.min(E.cur, E.items.length), 5000), fautes: Math.min((E.fautesTot | 0) + E.fautes, 5000), ms: Date.now() - E.debut, complete: !!complete,
+      ...(E.R ? { tempo: E.R.T, pct: E.R.pct == null ? 0 : E.R.pct } : {}), ...(E.enBoucle ? { boucle: E.zone.slice(), tours: E.tours } : {}) });
     synchroBientot();
   }
   function finir() {
@@ -833,6 +872,202 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function recommencer() { if (!E) return; clore(false); lancer(E.p, E.etape); }
 
+  // ---------- 14/12 BOUCLE : choisir au doigt / à la souris, griser le reste, tours sans fin ----------
+  function tourBoucle() {               // la zone est finie : on la reprend tout de suite (ni « réussie », ni acquis)
+    const f = E.fautes;
+    E.tours++; E.fautesTot += f; E.notesTot += E.items.length;
+    E.cur = 0; E.pris = new Map(); E.faits = new Set(); E.fautif = false; E.rep = null; E.fautes = 0; E.hOk = false; E.nOk = false;
+    message("Tour " + E.tours + " · " + f + " faute" + (f > 1 ? "s" : ""));
+    peindre();
+  }
+  function choisirPlage(a, b) {         // une plage de mesures : dans la boucle = sous-boucle, sinon nouvelle boucle
+    if (!E) return;
+    if (a > b) [a, b] = [b, a];
+    a = borne(a, DEB, FIN); b = borne(b, DEB, FIN); ATT = null;
+    if (BL && a >= BL.a && b <= BL.b) BL.s = a === BL.a && b === BL.b ? null : [a, b];
+    else BL = { p: E.p, a, b, s: null };
+    return lancer(E.p, E.etape);
+  }
+  function tapMesure(m) {               // 1er toucher = mesure en attente (violet) ; 2e = la plage ; deux fois la même = une mesure
+    if (!E || m == null) return;
+    if (!ATT) { ATT = { m }; marquer(); boutonsBoucle(); rapport(); return; }
+    const a = ATT.m; ATT = null;
+    return choisirPlage(a, m);
+  }
+  function effacerUn() {                // ✕ / Échap : l'attente, puis la sous-boucle (retour à la boucle), puis la boucle
+    if (!E) return;
+    if (ATT) { ATT = null; marquer(); boutonsBoucle(); rapport(); return; }
+    if (BL && BL.s) { BL.s = null; return lancer(E.p, E.etape); }
+    if (BL) { BL = null; return lancer(E.p, E.etape); }
+  }
+  function boutonBoucle() {             // le gros bouton : arrête tout / boucle la mesure en attente / boucle la partie
+    if (!E) return;
+    if (BL) { BL = null; ATT = null; return lancer(E.p, E.etape); }
+    if (ATT) return choisirPlage(ATT.m, ATT.m);
+    const [a, b] = PARTIES[E.p]; BL = { p: E.p, a, b, s: null };
+    return lancer(E.p, E.etape);
+  }
+  function boutonsBoucle() {
+    const b = $("#b-boucle"), z = BL && (BL.s || [BL.a, BL.b]);
+    b.classList.toggle("on", !!BL); b.classList.toggle("attente", !BL && !!ATT);
+    b.textContent = "⟲ " + (z ? "m. " + (z[0] === z[1] ? z[0] : z[0] + "-" + z[1]) : ATT ? "m. " + ATT.m : "Boucle");
+    b.title = BL ? "Arrêter la boucle" : "Boucle : touche une mesure puis une autre, ou glisse sur la partition";
+    $("#b-efface").hidden = !BL && !ATT;
+    $("#b-efface").title = ATT ? "Annuler la mesure touchée (Échap)" : BL && BL.s ? "Revenir à la boucle m. " + BL.a + "-" + BL.b + " (Échap)" : "Retirer la boucle (Échap)";
+  }
+  // les mesures dessinées : leur cadre = les portées seules (les liaisons dépassent sur la voisine)
+  function cadreMes(g) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const st of g.querySelectorAll(":scope > g.staff")) {
+      const r = st.getBoundingClientRect(); if (!r.width) continue;
+      x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+    }
+    if (!isFinite(x0)) { const r = g.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }
+    return { left: x0, top: y0, right: x1, bottom: y1 };
+  }
+  function mesureA(cx, cy) {            // la mesure sous le doigt (sinon la plus proche)
+    let best = null, d0 = Infinity;
+    for (const o of rendu.mes) {
+      const r = cadreMes(o.g);
+      const dx = cx < r.left ? r.left - cx : cx > r.right ? cx - r.right : 0, dy = cy < r.top ? r.top - cy : cy > r.bottom ? cy - r.bottom : 0;
+      const d = dx + dy * 3; if (d < d0) { d0 = d; best = o.m; }
+      if (d === 0) break;
+    }
+    return best;
+  }
+  const NS = "http://www.w3.org/2000/svg";
+  function cadreSvg(gs, cls) {          // un cadre par ligne (système) sous les mesures gs
+    const parSys = new Map();
+    for (const g of gs) { const s = g.closest("g.system"); if (!s) continue; if (!parSys.has(s)) parSys.set(s, []); parSys.get(s).push(g); }
+    for (const [s, l] of parSys) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const g of l) for (const st of g.querySelectorAll(":scope > g.staff")) {
+        let bb; try { bb = st.getBBox(); } catch (e) { continue; }
+        if (!bb || !bb.width) continue;
+        x0 = Math.min(x0, bb.x); y0 = Math.min(y0, bb.y); x1 = Math.max(x1, bb.x + bb.width); y1 = Math.max(y1, bb.y + bb.height);
+      }
+      if (!isFinite(x0)) continue;
+      const r = document.createElementNS(NS, "rect"), px = 30, py = 110;
+      r.setAttribute("class", "pt-zone" + (cls ? " " + cls : "")); r.setAttribute("x", x0 - px); r.setAttribute("y", y0 - py);
+      r.setAttribute("width", x1 - x0 + 2 * px); r.setAttribute("height", y1 - y0 + 2 * py); r.setAttribute("rx", 60); r.setAttribute("stroke-width", 14);
+      s.insertBefore(r, s.firstChild);
+    }
+  }
+  let MZ = "", NREND = 0;
+  function marquer(apercu) {            // griser hors de la boucle (ou de la partie), encadrer la boucle, placer les poignées
+    if (!E || $("#exo").hidden) { poignees(null); return; }
+    const z = apercu || E.zone, par = BL ? [BL.a, BL.b] : PARTIES[E.p], sous = !!(apercu ? BL : BL && BL.s);
+    if (rendu.n == null) rendu.n = ++NREND;
+    const cle = [rendu.n, z, par, sous, BL ? 1 : 0, ATT ? ATT.m : "", evidOn()].join("|");
+    if (cle === MZ && !apercu) return;
+    MZ = apercu ? "" : cle;
+    const r = $("#rendu");
+    r.querySelectorAll("rect.pt-zone").forEach((x) => x.remove());
+    r.querySelectorAll("g.measure.pt-gris, g.measure.pt-mi").forEach((g) => g.classList.remove("pt-gris", "pt-mi"));
+    if (!evidOn() || !rendu.mes.length) { poignees(null); return; }
+    for (const o of rendu.mes) {
+      if (o.m < par[0] || o.m > par[1]) o.g.classList.add("pt-gris");
+      else if (sous && (o.m < z[0] || o.m > z[1])) o.g.classList.add("pt-mi");
+    }
+    const dans = (q) => rendu.mes.filter((o) => o.m >= q[0] && o.m <= q[1]).map((o) => o.g);
+    if (BL || apercu) {
+      if (sous) cadreSvg(dans(par), "parent");
+      cadreSvg(dans(z), "");
+    }
+    if (ATT) cadreSvg(dans([ATT.m, ATT.m]), "attente");
+    poignees(BL || apercu ? z : null);
+  }
+  const PGN = [0, 1].map((k) => { const d = document.createElement("div"); d.className = "poignee"; d.dataset.c = k ? "b" : "a"; d.hidden = true; $("#feuille").appendChild(d); return d; });
+  function poignees(z) {
+    if (!z || !rendu.mes.length) { PGN.forEach((d) => { d.hidden = true; }); return; }
+    const f = $("#feuille"), rf = f.getBoundingClientRect();
+    [z[0], z[1]].forEach((m, k) => {
+      const o = rendu.mes.find((x) => x.m === m), d = PGN[k];
+      if (!o) { d.hidden = true; return; }
+      const r = cadreMes(o.g), x = (k ? r.right : r.left) - rf.left + f.scrollLeft - f.clientLeft, y = r.top - rf.top + f.scrollTop - f.clientTop;
+      d.hidden = false; d.style.left = Math.round(x) + "px"; d.style.top = Math.round(y - 8) + "px"; d.style.height = Math.round(r.bottom - r.top + 16) + "px";
+    });
+  }
+  let PG = null;                        // une poignée tirée
+  PGN.forEach((d) => {
+    d.addEventListener("pointerdown", (e) => {
+      e.stopPropagation(); e.preventDefault();
+      if (!E || !BL) return;
+      try { d.setPointerCapture(e.pointerId); } catch (x) { /* pas grave */ }
+      PG = { c: d.dataset.c, id: e.pointerId, z: E.zone.slice(), n: null };
+    });
+    d.addEventListener("pointermove", (e) => {
+      if (!PG || PG.id !== e.pointerId) return;
+      const m = mesureA(e.clientX, e.clientY); if (m == null) return;
+      const z = PG.z.slice(); if (PG.c === "a") z[0] = Math.min(m, z[1]); else z[1] = Math.max(m, z[0]);
+      PG.n = z; marquer(z);
+    });
+    d.addEventListener("pointerup", (e) => { if (!PG || PG.id !== e.pointerId) return; const n = PG.n; PG = null; if (n) ajusterZone(n[0], n[1]); else marquer(); });
+    d.addEventListener("pointercancel", () => { PG = null; MZ = ""; marquer(); });
+  });
+  function ajusterZone(a, b) {          // une poignée lâchée : la boucle (ou la sous-boucle) change de bords
+    if (!E || !BL) return;
+    if (BL.s) { a = Math.max(a, BL.a); b = Math.min(b, BL.b); BL.s = a === BL.a && b === BL.b ? null : [a, b]; }
+    else { BL.a = a; BL.b = b; }
+    return lancer(E.p, E.etape);
+  }
+  function voirZone() {                 // défilement doux vers la zone travaillée
+    if (!E || !rendu.mes.length) return;
+    const o = rendu.mes.find((x) => x.m === E.zone[0]); if (!o) return;
+    const f = $("#feuille"), r = cadreMes(o.g), rf = f.getBoundingClientRect();
+    if (r.top >= rf.top + 4 && r.bottom <= rf.bottom - rf.height * 0.2) return;
+    f.scrollTo({ top: Math.max(0, r.top - rf.top + f.scrollTop - rf.height * 0.12), behavior: TEST ? "auto" : "smooth" });
+  }
+  // partition entière / partie seule
+  function marquerEntiere() { const b = $("#b-entiere"), on = entiere(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+  function basculerEntiere(v) {
+    M.opt.entiere = v === undefined ? !entiere() : !!v; garder(); marquerEntiere();
+    if (E && !$("#exo").hidden) return dessiner(E.p).then(() => { peindre(); voirZone(); });
+    return Promise.resolve();
+  }
+  // toucher / glisser sur la partition
+  let GE = null;
+  $("#feuille").addEventListener("pointerdown", (e) => {
+    const R = E && E.R;
+    if (R && RY === R && !E.fini && (R.phase === "compte" || R.phase === "jeu")) { if (R.tap) frappeRythme(-1, performance.now()); return; }   // pendant un passage : l'écran = une frappe
+    if (!E || $("#exo").hidden || !rendu.mes.length || (e.pointerType === "mouse" && e.button !== 0)) return;
+    GE = { id: e.pointerId, x0: e.clientX, y0: e.clientY, m0: mesureA(e.clientX, e.clientY), glisse: false, n: null };
+  });
+  $("#feuille").addEventListener("pointermove", (e) => {
+    if (!GE || GE.id !== e.pointerId) return;
+    const dx = e.clientX - GE.x0, dy = e.clientY - GE.y0;
+    if (!GE.glisse) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { GE.glisse = true; try { $("#feuille").setPointerCapture(e.pointerId); } catch (x) { /* pas grave */ } }
+      else if (Math.abs(dy) > 12) { GE = null; return; }        // il fait défiler
+      else return;
+    }
+    const m = mesureA(e.clientX, e.clientY); if (m == null || GE.m0 == null) return;
+    GE.n = [Math.min(GE.m0, m), Math.max(GE.m0, m)]; marquer(GE.n);
+  });
+  $("#feuille").addEventListener("pointerup", (e) => {
+    if (!GE || GE.id !== e.pointerId) return;
+    const g = GE; GE = null;
+    if (g.glisse) { if (g.n) choisirPlage(g.n[0], g.n[1]); else { MZ = ""; marquer(); } return; }
+    if (Math.abs(e.clientX - g.x0) < 10 && Math.abs(e.clientY - g.y0) < 10) tapMesure(g.m0);
+  });
+  $("#feuille").addEventListener("pointercancel", () => { if (GE && GE.glisse) { MZ = ""; marquer(); } GE = null; });
+  $("#b-boucle").addEventListener("click", (e) => { e.currentTarget.blur(); boutonBoucle(); });
+  $("#b-efface").addEventListener("click", (e) => { e.currentTarget.blur(); effacerUn(); });
+  $("#b-entiere").addEventListener("click", (e) => { e.currentTarget.blur(); basculerEntiere(); });
+  function etatBoucle() {
+    const r = $("#rendu");
+    return { bl: BL && { a: BL.a, b: BL.b, s: BL.s }, att: ATT && ATT.m, zone: E && E.zone, enBoucle: E && E.enBoucle, tours: E && E.tours, fautesTot: E && E.fautesTot,
+      gris: [...r.querySelectorAll("g.measure.pt-gris")].length, mi: [...r.querySelectorAll("g.measure.pt-mi")].length,
+      rects: [...r.querySelectorAll("rect.pt-zone")].map((x) => x.getAttribute("class")), autres: r.querySelectorAll("g.note.pt-autre").length,
+      poignees: PGN.filter((d) => !d.hidden).length, boutonOn: $("#b-boucle").classList.contains("on"), bouton: $("#b-boucle").textContent,
+      effaceVisible: !$("#b-efface").hidden, entiere: entiere(), evid: evidOn(), boutonEntiere: !$("#b-entiere").hidden,
+      rendu: [rendu.a, rendu.b], mesures: rendu.mes.length, manque: rendu.manque, titre: $("#e-titre").textContent, relance: !!EC.relance };
+  }
+  function centreMesure(m) {            // pour les essais : le point d'écran d'une mesure
+    const o = rendu.mes.find((x) => x.m === m); if (!o) return null;
+    const r = cadreMes(o.g); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+  }
+
   // ---------- 10/12 RYTHME : « n'importe quelle touche, en rythme », puis « en mesure » avec la barre qui défile ----------
   // Le tempo (noire = T) reste FIXE pendant tout un passage ; il ne change qu'entre deux passages :
   // réussi (≥ 85 % dans les temps) -> +6 %, moins de 50 % -> −5 %, sinon il reste. Gardé par étape (M.v[clé].tempo).
@@ -848,7 +1083,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const DANS = new Set(["juste", "avance", "retard"]);
   function tempoDe(p, e) { const v = M.v[cleV(p, e)]; return v && v.tempo >= TEMPO_MIN && v.tempo <= TEMPO_MAX ? v.tempo : TEMPO_DEB; }
   function preparerRythme() {
-    const D = ETAPES[E.etape], T = tempoDe(E.p, E.etape), croMs = 30000 / T, noireMs = 2 * croMs, [a, b] = PARTIES[E.p];
+    const D = ETAPES[E.etape], T = E.enBoucle && E.tempoB ? E.tempoB : tempoDe(E.p, E.etape), croMs = 30000 / T, noireMs = 2 * croMs, [a, b] = E.zone;
     const tol = [12, 20, 30].includes(+M.opt.tol) ? +M.opt.tol : 20;
     RY = { tap: D.rythme === "tap", T, croMs, noireMs, lim: noireMs * tol / 100, tol, phase: "pret", t0: 0, now: -1e12, dernier: -1e12, trop: 0, idx: -1,
       att: E.items.map((it, i) => ({ i, t: (it.t - (a - DEB) * CPM) * croMs, notes: it.notes, ev: it.ev, j: null, d: null })),
@@ -856,7 +1091,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     E.R = RY;
     for (const id of idsDe(E.items.flatMap((x) => x.ev))) { const g = document.getElementById(id); if (g) { g.classList.remove("pt-r-juste", "pt-r-leger", "pt-r-hors", "pt-r-manque"); g.querySelectorAll("text.pt-fl").forEach((t) => t.remove()); } }
     if (!TEST) try { ctxAudio(); } catch (e) { /* pas de son : la barre marche quand même */ }
-    message(RY.tap ? "Tape n'importe quelle touche (ou l'écran) pour lancer le décompte." : "Joue une note ou « ▶ Décompte » : une mesure de tics, puis la barre part.");
+    message(RY.tap ? "Tape n'importe quelle touche (ou le pad) pour lancer le décompte." : "Joue une note ou « ▶ Décompte » : une mesure de tics, puis la barre part.");
     panneauRythme(); placerCurseur(); peindre();
   }
   function versPerf(c, tA) {          // instant audio -> horloge des frappes (performance.now), latence de sortie comprise
@@ -891,7 +1126,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function arreterRythme() {
     const R = RY; RY = null;
     if (!R) return;
-    cancelAnimationFrame(R.raf);
+    cancelAnimationFrame(R.raf); clearTimeout(R.relance);
     for (const o of R.sons) try { o.stop(); } catch (e) { /* déjà fini */ }
     R.sons = [];
     if (R.gMetro) try { R.gMetro.disconnect(); } catch (e) { /* déjà */ }
@@ -952,6 +1187,15 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     R.pct = pct; R.moy = Math.round(moy);
     R.tendance = ec.length < 2 ? "" : moy < -0.08 * R.noireMs ? "tu pars en avance" : moy > 0.08 * R.noireMs ? "tu ralentis" : "bien posé";
     R.T2 = tempoSuivant(R.T, pct);
+    if (E.enBoucle && BL) {             // 14/12 en boucle : ni acquis ni « fin » ; un tour de plus, au tempo ajusté, et ça repart
+      E.tours++; E.fautesTot += n - dans; E.notesTot += n; E.tempoB = R.T2; E.cur = n;
+      const msg = $("#msg"); msg.className = "res";
+      msg.textContent = "Tour " + E.tours + " · " + pct + " % dans les temps · ♩ " + R.T + (R.T2 !== R.T ? " → " + R.T2 : "");
+      peindre(); panneauRythme(); placerCurseur(R.finMs);
+      const ici = E;
+      R.relance = setTimeout(() => { if (E === ici && RY === R && BL && !$("#exo").hidden) { if (R.gMetro) try { R.gMetro.disconnect(); } catch (e) { /* déjà */ } E.cur = 0; preparerRythme(); demarrer(); } }, TEST ? 30 : 1500);
+      return;
+    }
     E.fini = true; E.cur = n; E.fautes = n - dans;
     { const [cp, ce] = coachProchain(); E.front = cp === E.p && ce === E.etape; }
     const ok = pct >= 85, k = cleV(E.p, E.etape), v = M.v[k] || { ok: false, n: 0, best: null };
@@ -1004,6 +1248,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const R = E && E.R; if (!R || RY !== R || R.phase === "compte" || R.phase === "jeu") return;
     const k = cleV(E.p, E.etape), v = M.v[k] || { ok: false, n: 0, best: null };
     v.tempo = borne((R.phase === "fin" ? R.T2 : R.T) + d, TEMPO_MIN, TEMPO_MAX); M.v[k] = v; garder();
+    if (E.enBoucle) E.tempoB = v.tempo;
     if (R.phase === "fin") { R.T2 = v.tempo; panneauRythme(); } else preparerRythme();
   }
   function basculerMetro() {
@@ -1076,7 +1321,6 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (R.phase === "fin") return recommencer();
     if (R.tap) frappeRythme(-1, performance.now()); else if (R.phase === "pret") demarrer(performance.now());
   });
-  $("#feuille").addEventListener("pointerdown", () => { const R = E && E.R; if (R && RY === R && R.tap && !E.fini) frappeRythme(-1, performance.now()); });
 
   // ----- au clavier MIDI -----
   // 10/12 accords : un accord (toutes les notes d'une même position) se plaque, dans n'importe quel ordre.
@@ -1136,7 +1380,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (R.ok >= 2 || R.i >= E.cur) {
       E.cur = R.i; E.pris = new Map([...R.pris].map((x) => [x, { n: x, q: TOUCHES.has(x) ? TOUCHES.get(x) : performance.now() }])); E.fautif = false; E.rep = null;
       if ($("#msg").className === "err") message("");
-      if (E.cur >= E.items.length) return finir(), true;
+      if (E.cur >= E.items.length) return (E.enBoucle ? tourBoucle() : finir()), true;
       peindre();
     }
     return true;
@@ -1393,7 +1637,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function surligner(ids, on) { for (const id of ids) { const g = document.getElementById(id); if (g) g.classList.toggle("pt-son", on); } }
   function arreterEcoute() {
-    EC.jeton = null;
+    EC.jeton = null; clearTimeout(EC.relance); EC.relance = 0;
     for (const s of EC.sources) try { s.stop(); } catch (e) { /* déjà fini */ }
     for (const t of EC.minuteries) clearTimeout(t);
     EC.sources = []; EC.minuteries = []; EC.on = false; EC.quoi = "";
@@ -1437,11 +1681,16 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       g.gain.setValueAtTime(v, deb); g.gain.setValueAtTime(v, arret); g.gain.exponentialRampToValueAtTime(0.001, arret + 0.4);
       src.connect(g).connect(sortie); src.start(deb); src.stop(arret + 0.45);
       EC.sources.push(src); EC.notes++; fin = Math.max(fin, n.t + n.d + 0.45);
-      if (n.ids && n.ids.length) EC.minuteries.push(setTimeout(() => surligner(n.ids, true), (deb - c.currentTime) * 1000),
+      if (n.ids && n.ids.length) EC.minuteries.push(setTimeout(() => { surligner(n.ids, true); if (EC.quoi === "partie") suivre(n.ids[0]); }, (deb - c.currentTime) * 1000),
         setTimeout(() => surligner(n.ids, false), (arret - c.currentTime) * 1000));
     }
     EC.duree = fin;
-    EC.minuteries.push(setTimeout(() => { if (EC.jeton === jt) arreterEcoute(); }, (t0 - c.currentTime + fin) * 1000 + 100));
+    EC.minuteries.push(setTimeout(() => {
+      if (EC.jeton !== jt) return;
+      arreterEcoute();
+      // 14/12 en boucle : l'écoute de la zone repart toute seule, jusqu'à ce qu'il l'arrête
+      if (quoi === "partie" && BL && E && !$("#exo").hidden) EC.relance = setTimeout(() => { if (BL && E && !EC.on && !$("#exo").hidden) ecouterPartie(); }, 250);
+    }, (t0 - c.currentTime + fin) * 1000 + 100));
   }
   function ecouterAttendu() {
     if (!E || E.fini || !E.items[E.cur]) return;
@@ -1451,7 +1700,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (!E) return;
     if (EC.on && EC.quoi === "partie") return arreterEcoute();
     if (E.R && (E.R.phase === "compte" || E.R.phase === "jeu")) return;      // pendant un passage en rythme : rien par-dessus les tics
-    const [a, b] = PARTIES[E.p];
+    const [a, b] = E.zone;
     jouerNotes(notesDe(a, b, ETAPES[E.etape].mains, E.R ? E.R.croMs / 1000 : 0), "partie");      // en rythme : au tempo de l'exercice
   }
   function ecouterMenu(p) {           // au menu : p = numéro de partie, ou « tout » = le morceau entier
@@ -1483,6 +1732,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     arreterEcoute(); if (q !== "exo") arreterRythme();
     $("#menu").hidden = q !== "menu"; $("#exo").hidden = q !== "exo"; $("#b-retour").hidden = q === "menu";
     $("#b-doigts").hidden = q !== "exo" || !DOIGTS || !DOIGTS.morceaux || !DOIGTS.morceaux[MO.id]; marquerDoigts();
+    $("#b-entiere").hidden = q !== "exo"; marquerEntiere();
+    if (q !== "exo") { BL = null; ATT = null; MZ = ""; poignees(null); }
     if (q === "menu") { eteindreMicro(); eteindreVoix(); menu(); }
   }
   function menu() {
@@ -1571,6 +1822,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   addEventListener("keydown", (e) => {
     if ($("#exo").hidden) return;
     if (!$("#selecteur").hidden) { if (e.key === "Escape" || e.key.toLowerCase() === "p") { e.preventDefault(); fermerSelecteur(); } return; }   // ouvert : rien d'autre
+    if (e.key === "Escape") { if (BL || ATT) { e.preventDefault(); effacerUn(); } return; }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); if (!e.repeat) allerPartie(e.key === "ArrowLeft" ? -1 : 1); return; }
     if (e.repeat) return;
     if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); return ouvrirSelecteur(); }
@@ -1624,12 +1876,17 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     etat: () => ({ mo: MO.id, p: E && E.p, etape: E && E.etape, mode: E && E.mode, cur: E && E.cur, n: E && E.items.length, fautes: E && E.fautes, fini: E && E.fini, reussie: E && E.reussie,
       starts: E && E.starts, msg: $("#msg").textContent, msgErr: $("#msg").className === "err", manque: rendu.manque, v: M.v, opt: M.opt, file: fileLire().filter((e) => e.type === "pt").length }),
     evts: () => EVTS.map((e) => ({ p: e.p, m: e.m, t: e.t, midi: e.midi, nom: e.nom, main: e.main, fin: e.fin, ids: e.ids.length })),
-    file: () => fileLire(), opt: (o) => { Object.assign(M.opt, o); garder(); if ($("#exo").hidden) menu(); else peindre(); }, menu: () => { E = null; montrer("menu"); },
+    file: () => fileLire(), opt: (o) => { const av = entiere(); Object.assign(M.opt, o); garder(); if ($("#exo").hidden) return menu(); marquerEntiere(); MZ = ""; if (entiere() !== av) return dessiner(E.p).then(peindre); peindre(); }, menu: () => { E = null; montrer("menu"); },
     sy: () => Object.assign({}, SY),
     doigtes: () => ({ charge: !!DOIGTS, on: doigtesOn(), bouton: !$("#b-doigts").hidden, classe: $("#b-doigts").className, n: document.querySelectorAll("#rendu g.fing").length,
       textes: [...document.querySelectorAll("#rendu g.fing")].map((g) => g.textContent.trim()) }),
     basculerDoigts, boutonDoigts: () => $("#b-doigts").click(),
     rythme: etatRythme, tap: (q) => frappeRythme(-1, q), rythmeTic: (t) => ticRythme(t), demarrer, juger, tempoSuivant, rythmeSimuler,
+    boucle: (a, b) => { if (!E) return; BL = { p: E.p, a, b, s: null }; ATT = null; return lancer(E.p, E.etape); },
+    sousBoucle: (a, b) => { if (!E || !BL) return; BL.s = [a, b]; return lancer(E.p, E.etape); },
+    effacerBoucle: effacerUn, tapMesure, glisser: choisirPlage, poignee: ajusterZone, entiere: basculerEntiere, evid: (v) => { M.opt.evid = !!v; garder(); MZ = ""; peindre(); },
+    boutonBoucle: () => $("#b-boucle").click(), boutonEfface: () => $("#b-efface").click(), boutonEntiere: () => $("#b-entiere").click(),
+    etatBoucle, centreMesure, mesureA, voirZone, scroll: () => $("#feuille").scrollTop,
     rythmeParfait: () => rythmeSimuler([]), tempo: changerTempo, metro: basculerMetro, padClic: () => $("#r-pad").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
   };
   const mo0 = params.get("morceau");
