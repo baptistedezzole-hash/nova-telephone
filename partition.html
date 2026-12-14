@@ -80,7 +80,36 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 .partie.ici{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .partie.ici .tete b::after{content:" · en cours";color:var(--accent);font-weight:600;font-size:.8em}
 .puce.ici{background:var(--accent);border-color:var(--accent);color:#fff}
-#e-consigne{flex:none;color:#cfc4ff;font-size:clamp(14px,2vh,17px);margin-top:-4px}
+#e-consigne{flex:none;color:#cfc4ff;font-size:clamp(14px,2vh,17px);margin-top:-4px;display:flex;align-items:center;gap:10px;min-width:0}
+/* 14/12 : code couleur de l'action (chanter, nommer, jouer MG / MD / deux mains, jouer + chanter) */
+#exo{position:relative;--act:#8f7bff;--act2:#8f7bff}
+#exo[data-act="chant"]{--act:#ff5fa8;--act2:#ff5fa8}
+#exo[data-act="nom"]{--act:#ffb22e;--act2:#ffb22e}
+#exo[data-act="mg"]{--act:#22c6c0;--act2:#22c6c0}
+#exo[data-act="md"]{--act:#3f9bff;--act2:#3f9bff}
+#exo[data-act="deux"]{--act:#a385ff;--act2:#a385ff}
+#exo[data-act="duo"]{--act:#22c6c0;--act2:#ff5fa8}
+#exo[data-act="duo-md"]{--act:#3f9bff;--act2:#ff5fa8}
+#e-act{flex:none;display:inline-flex;align-items:center;gap:7px;padding:5px 14px 5px 10px;border-radius:999px;color:#fff;font-size:clamp(17px,2.6vh,22px);
+  background:linear-gradient(90deg,var(--act),var(--act2));box-shadow:0 2px 12px color-mix(in srgb,var(--act2) 45%,transparent);white-space:nowrap}
+#e-act svg{width:1.25em;height:1.25em;flex:none}
+#e-act b{font-weight:800;letter-spacing:.01em}
+#e-act small{font-size:.72em;font-weight:600;opacity:.92}
+#e-cons-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+#exo #feuille{box-shadow:0 0 0 5px var(--act),0 0 22px color-mix(in srgb,var(--act) 35%,transparent);border:0}
+#exo[data-act="duo"] #feuille,#exo[data-act="duo-md"] #feuille{box-shadow:0 0 0 5px var(--act),0 0 0 9px var(--act2),0 0 22px color-mix(in srgb,var(--act2) 35%,transparent)}
+#exo #prog i{background:linear-gradient(90deg,var(--act),var(--act2))}
+#exo #feuille.rappel{animation:rappel-pulse .9s ease-in-out 3}
+@keyframes rappel-pulse{50%{box-shadow:0 0 0 9px var(--act),0 0 34px var(--act)}}
+#rappel{position:absolute;left:50%;transform:translateX(-50%);z-index:5;padding:10px 22px;border-radius:999px;background:var(--act2);color:#fff;
+  font-size:min(clamp(22px,4vh,34px),6vw);font-weight:800;box-shadow:0 6px 24px rgba(0,0,0,.35);pointer-events:none;white-space:nowrap}
+#rappel[hidden]{display:none}
+#rendu svg g.note.pt-voix, #rendu svg g.note.pt-voix :not(text){fill:#e0338a !important;stroke:#e0338a !important}
+#rendu svg g.note.pt-chante, #rendu svg g.note.pt-chante :not(text){fill:#b8427e !important;stroke:#b8427e !important}
+@media (max-width:520px){ #e-consigne{flex-wrap:wrap;row-gap:4px} #e-cons-txt{flex:1 1 100%;white-space:normal;font-size:12.5px;line-height:1.25} #e-act{padding:4px 12px 4px 8px} }
+.puce[data-act]::before{content:"";display:inline-block;width:.62em;height:.62em;border-radius:50%;margin-right:6px;vertical-align:.02em;background:linear-gradient(90deg,var(--a),var(--a2,var(--a)))}
+.puce[data-act="chant"]{--a:#ff5fa8}.puce[data-act="nom"]{--a:#ffb22e}.puce[data-act="mg"]{--a:#22c6c0}.puce[data-act="md"]{--a:#3f9bff}.puce[data-act="deux"]{--a:#a385ff}
+.puce[data-act="duo"]{--a:#22c6c0;--a2:#ff5fa8}.puce[data-act="duo-md"]{--a:#3f9bff;--a2:#ff5fa8}
 #prog{height:6px;border-radius:3px;background:#1b1340;flex:none;overflow:hidden}
 #prog i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .2s}
 #feuille{flex:1;min-height:0;background:var(--papier);border-radius:18px;overflow:auto;position:relative;padding:6px 4px}
@@ -183,6 +212,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <button id="coach"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l12 8-12 8z"/></svg></span><span><b id="coach-titre">Continuer</b><small id="coach-sous"></small></span></button>
   <div id="liste"></div>
   <div id="options">
+    <div class="ligne"><span>Ordre des mains</span><button class="choix" data-o="ordre" data-v="g">Main gauche d'abord</button><button class="choix" data-o="ordre" data-v="d">Main droite d'abord</button></div>
     <div class="ligne"><span>Chant</span><button class="choix" data-o="chant" data-v="chant">Hauteur</button><button class="choix" data-o="chant" data-v="nom">Nom dit</button><button class="choix" data-o="chant" data-v="chant-nom">Les deux</button></div>
     <div class="ligne"><span>Une faute</span><button class="choix" data-o="cont" data-v="0">Bloque</button><button class="choix" data-o="cont" data-v="1">Continuer malgré la faute</button></div>
     <div class="ligne"><span>Noms des notes</span><button class="choix" data-o="noms" data-v="0">Masqués</button><button class="choix" data-o="noms" data-v="1">Affichés</button></div>
@@ -225,6 +255,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   if (params.get("stock") === "memoire") stockOk = false;
   if (!["chant", "nom", "chant-nom"].includes(M.opt.chant)) M.opt.chant = "chant";
   if (![12, 20, 30].includes(+M.opt.tol)) M.opt.tol = 20;
+  if (!["g", "d"].includes(M.opt.ordre)) M.opt.ordre = "g";       // 14/12 : ordre des mains (réglage), la gauche d'abord par défaut
   const garder = () => { if (stockOk) try { localStorage.setItem(CLE, JSON.stringify(M)); } catch (e) { stockOk = false; } };
 
   // ---------- UN SEUL SUIVI PIANO (même file et même envoi que Sans piano et Lecture à vue) ----------
@@ -356,7 +387,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     7: "E3! G3/8,Eb3 G3/4",
     8: "D3 A3/8,Bb2 G3 Bb3/4",
     9: { v1: "A3/4,A3/8", v2: "G3/8,F#3/4", v3: "C3/4,D3/4,D2/4" },
-    10: { v1: "G3/4,G4/4,Eb4/4", v2: "G2/8,G3 Bb3/4" },
+    10: { v1: "G3/4,G4/4D,Eb4/4", v2: "G2/8,G3 Bb3/4" },
     11: { v1: "C4/4,D4/8", v2: "F#3 A3/8,F3! A3/4" },
     12: { v1: "Bb3/4,C4/8", v2: "E3!/8,Eb3/4" },
     13: "D3 A3/8,Bb2 Bb3/4",
@@ -490,7 +521,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const AJOUTES = {
     "chopin-prelude-4": {"id":"chopin-prelude-4","titre":"Prélude op. 28 n° 4","sous":"Chopin · mi mineur · édition Peters (libre)","portees":[{"0":"x/36,B3/9,B4/3","1":"B4/36,C5/12","2":"B4/36,C5/12","3":"B4/36,C5/12","4":"B4/36,Bb4!/12","5":"A4/36,B4/12","6":"A4/36,B4/12","7":"A4/36,B4/9,A4/3","8":"A4/36,G#4!/12_","9":"-G#4/12,A4/6,B4/6,D5/6,C5/6,E4/6,A4/6","10":"F#4/36,A4/12","11":"F#4/36,A4/12","12":"G4!/6,F#4/6,C4/6,B3/6,D#4!/6,F#4/6,D5/4,C5/4,B4/4","13":"B4/36,C5/12","14":"B4/36,C5/12","15":"B4/36,C5/12","16":"B4/9,A#4!/3,A#4/12,G##5!/12,F#5/9,E5/3","17":"E5/6,D#5!/6,C6/6,D#5/6,D#5/6,E5/6,G5/6,B4/6","18":"D5!/6,C5/6,E5/4,E4/4,A4/4,F#4/18,A4/6","19":"F#4/36,A4/12","20":"F#4/36_,-F#4/9,E4/3","21":"E4/36,F#4/12","22":"E4/36,F#4/12","23":"E4/24,r/24","24":"E4/24,D#4!/24","25":"E4/48"},{"0":"x/36,r/12","1":"G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6","2":"F#3 A3 E4/6,F#3 A3 E4/6,F#3 A3 E4/6,F#3 A3 E4/6,F#3 A3 D#4!/6,F#3 A3 D#4/6,F#3 A3 D#4/6,F#3 A3 D#4/6","3":"F3! A3 D#4!/6,F3 A3 D#4/6,F3 A3 D#4/6,F3 A3 D#4/6,F3 A3 D4!/6,F3 A3 D4/6,F3 G#3! D4/6,F3 G#3 D4/6","4":"E3 G#3! D4/6,E3 G#3 D4/6,E3 G#3 D4/6,E3 G#3 D4/6,E3 G3! D4/6,E3 G3 D4/6,E3 G3 C#4!/6,E3 G3 C#4/6","5":"E3 G3 C4/6,E3 G3 C4/6,E3 G3 C4/6,E3 G3 C4/6,E3 F#3 C4/6,E3 F#3 C4/6,E3 F#3 C4/6,E3 F#3 C4/6","6":"E3 F#3 C4/6,E3 F#3 C4/6,E3 F#3 C4/6,E3 F#3 C4/6,D#3! F#3 C4/6,D#3 F#3 C4/6,D#3 F#3 C4/6,D#3 F#3 C4/6","7":"D3 F#3 C4/6,D3 F#3 C4/6,D3 F#3 C4/6,D3 F#3 C4/6,D3 F#3 C4/6,D3 F#3 C4/6,D3 F#3 C4/6,D3 F#3 C4/6","8":"D3 F3! C4/6,D3 F3 C4/6,D3 F3 C4/6,D3 F3 C4/6,D3 F3 B3/6,D3 F3 B3/6,D3 F3 B3/6,D3 F3 B3/6","9":"C3 E3 B3/6,C3 E3 B3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6","10":"B2 E3 A3/6,B2 E3 A3/6,B2 D#3! A3/6,B2 D#3 A3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6","11":"B2 D#3! A3/6,B2 D#3 A3/6,B2 D#3 A3/6,B2 D#3 A3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6","12":"B2 D#3! A3/12,r/12,r/24","13":"G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6","14":"F#3 A3 E4/6,F#3 A3 E4/6,F#3 A3 E4/6,F#3 A3 E4/6,F3! A3 D#4!/6,F3 A3 D#4/6,F3 A3 D#4/6,F3 A3 D#4/6","15":"F3! G#3! D#4!/6,F3 G#3 D#4/6,F3 G#3 D4!/6,F3 G#3 D4/6,E3 G#3 D4/6,E3 G#3 D4/6,E3 G#3 D4/6,E3 G#3 D4/6","16":"E3 G3 D4/6,E3 G3 D4/6,E3 G3 C#4!/6,E3 G3 C#4/6,C#3! E3 A#3!/6,C#3 E3 A#3/6,C3! E3 A3!/6,C3 E3 A3/6","17":"B1 B2/6,A3 C4 F#4 A4/6,A3 C4 F#4 A4/6,A3 C4 F#4 A4/6,G3 B3 D#4! F#4/6,G3 B3 E4/6,G3 B3 E4/6,G3 B3 E4/6","18":"A3 C4 E4/6,A3 C4 E4/6,A2/6,E3 F#3 C4/6,B2 E3 B3/6,B2 E3 B3/6,C3 E3 A3/6,C3 E3 A3/6","19":"B2 E3 B3/6,B2 E3 B3/6,B2 E3 B3/6,B2 E3 B3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6,C3 E3 A3/6","20":"B2 E3 B3/6,B2 E3 B3/6,B2 E3 B3/6,B2 E3 B3/6,B2 D#3! B3/6,B2 D#3 B3/6,B2 D#3 A3/6,B2 D#3 A3/6","21":"C3 G3/6,C3 G3/6,C3 G3/6,C3 G3/6,C3 Bb3!/6,C3 Bb3/6,C3 E3 A3/6,C3 E3 A3/6","22":"B2 E3 A3/6,B2 E3 A3/6,B2 E3 G#3!/6,B2 E3 G#3!/6,B2 E3 G3!/6,B2 E3 G3/6,B2 E3 G3/6,B2 E3 G3/6","23":"Bb2! C3 G3/24,r/24","24":"B1 B2! E3 F#3 B3/24,B1 F#2 B2 D#3 F#3 B3/24","25":"E1 E2 E3 G3 B3/48"}],"main":["D","G"],"cle":["G","F"],"deb":0,"fin":25,"fifths":1,"mode":"major","beats":2,"beatType":2,"alt":{"F":1},"ligature":12,"croche":0.0667,"accordMG":true,"prefixe":"chopin-prelude-4/","rythme":[1,2,3,4,5,6,7],"parties":{"1":[0,3],"2":[4,7],"3":[8,11],"4":[12,15],"5":[16,19],"6":[20,23],"7":[24,25],"0":[0,25]},"ordre":[1,2,3,4,5,6,7,0],"cpm":48,"uq":12},
     "chopin-prelude-6": {"id":"chopin-prelude-6","titre":"Prélude op. 28 n° 6","sous":"Chopin · si mineur · édition Peters (libre)","portees":[{"1":{"v1":"B4/2,B4/2,B4/2,B4/2,B4/2,B4/2","v2":"D4 F#4/4,F#4/4,F#4/4"},"2":{"v1":"B4/2,B4/2,B4/2,B4/2,B4/2,B4/2","v2":"D4 F#4/4,D4 F#4/4,D4 F#4/4"},"3":{"v1":"B4/2,B4/2,D5/2,D5/2,D5/2,D5/2","v2":"D4 F#4/4,B4/4,B4/4"},"4":{"v1":"D5/2,D5/2,D5/2,D5/2,D5/2,D5/2","v2":"F#4 B4/4,F#4 B4/4,F#4 B4/4"},"5":{"v1":"D5/2,D5/2,D5/2,D5/2,D5/2,D5/2","v2":"G4 B4/4,B4/4,B4/4"},"6":{"v1":"D5/2,D5/2,C#5/2,C#5/2,A#4! C#5/2,B4 D5/2","v2":"G#4! B4/4,G#4 B4/4,G4!/4"},"7":{"v1":"E5/6,F#5/2,E5/1,D5/1,C#5/1,B4/1","v2":"G4 A#4!/2,G4 B4/2,G4 A#4/2,F#4 C#5/2,F#4 B4/2,F#4/2"},"8":"C#4 F##4! A#4!/2,D4 G#4! B4/2,D4 B4 D5/2,C#4 A#4 C#5/2,r/4","9":{"v1":"B4/2,B4/2,B4/2,B4/2,B4/2,B4/2","v2":"D4 F#4/4,F#4/4,F#4/4"},"10":{"v1":"B4/2,B4/2,B4/2,B4/2,B4/2,B4/2","v2":"D4 F#4/4,D4 F#4/4,D4 F#4/4"},"11":{"v1":"B4/2,B4/2,B4/2,B4/2,B4/2,B4/2","v2":"D4 G4/4,G4/4,G4/4"},"12":{"v1":"C5!/2,C5/2,C5/2,C5/2,C5/2,C5/2","v2":"G4/4,E4 G4/4,E4 G4/4"},"13":{"v1":"C5!/2,C5/2,C5/2,C5/2,C5/2,C5/2","v2":"E4 G4/4,G4/4,E4 G4/4"},"14":{"v1":"C5!/2,C5/2,C5/2,C5/2,B4/2,B4/2","v2":"G4/4,G4/4,G4/4"},"15":{"v1":"A#4!/2,A#4/2,A#4/2,A#4/2,B4/2,B4/2","v2":"C#4 G4/8,x/4","v3":"x/4,C#4 F#4/4,D4 F#4/4"},"16":{"v1":"B4/2,B4/2,A#4!/2,A#4/2,B4/2,B4/2","v2":"C#4 G4/4,C#4 G4/4,D4 G4/4"},"17":{"v1":"B4/2,B4/2,B4/2,B4/2,A#4!/2,A#4/2","v2":"D4 G4/4,C#4 F#4/4,C#4 E4/4"},"18":{"v1":"A#4!/2,A#4/2,B4/2,B4/2,B4/2,B4/2","v2":"C#4 E4/4,B3 D4/4,D4 G4/4"},"19":{"v1":"B4/2,B4/2,A#4!/2,A#4/2,B4/2,B4/2","v2":"C#4 G4/4,C#4 G4/4,D4 F#4/4"},"20":{"v1":"B4/2,B4/2,A#4!/2,A#4/2,B4/2,B4/2","v2":"C#4 G4/4,C#4 G4/4,D4 G4/4"},"21":{"v1":"B4/2,B4/2,B4/2,B4/2,A#4!/2,A#4/2","v2":"D4 G4/4,C#4 F#4/4,C#4 F#4/4"},"22":{"v1":"B4/2,B4/2,B4/2,B4/2,A4/2,A4/2","v2":"D4 F#4/4,D4 F#4/4,D4 F#4/4"},"23":{"v1":"F#4/2,F#4/2,F#4/2,F#4/2,F#4/2,F#4/2","v2":"D4/4,x/8"},"24":{"v1":"F#4/2,F#4/2,F#4/2,F#4/2,F#4/2,F#4/2","v2":"D4/4,D4/4,D4/4"},"25":{"v1":"F#4/2,F#4/2,r/4,F#4/2,F#4/2","v2":"D4/4,x/4,D4/4"},"26":{"v1":"F#4/2,F#4/2,r/4,r/4","v2":"D4/4,x/8"}},{"1":"B2/1,D3/1,F#3/1,B3/1,D4/4,C#4/3,D4/1","2":"B3/6,F#3/2,D3/2,C#3/2","3":"B2/1,F#3/1,B3/1,D4/1,F#4/4,E4/3,F#4/1","4":"D4/6,B3/2,F#3/2,D3/2","5":"G2/1,D3/1,B3/1,D4/1,G4/4,F#4/4","6":"F#4/4,E#4!/4,E4!/2,D4/2","7":"C#4/2,D4/2,C#4/2,A#3!/2,B3/2,D3/2","8":"E3/2,E#3!/2,F#3/4,D3/2,C#3/2","9":"B2/1,D3/1,F#3/1,B3/1,D4/4,C#4/3,D4/1","10":"B3/6,F#3/2,D3/2,B2/2","11":"G2/1,D3/1,G3/1,B3/1,D4/4,E4/2,F4!/2","12":"E4/6,C4!/2,G3/2,C3!/2","13":"C2!/1,G2/1,E3/1,G3/1,E4/4,C2/1,G2/1,E3/1,G3/1","14":"E4/8,r/4","15":"E3/6,F#3!/2,E3/1,D3/1,C#3/1,B2/1","16":"E3/6,F#3/2,E3/1,D3/1,C#3/1,B2/1","17":"A2/1,G2/1,D2/1,E2/1,F#2/8","18":"G2/8,G3/4","19":"E3/6,F#3/2,E3/1,D3/1,C#3/1,B2/1","20":"E3/6,F#3/2,E3/1,D3/1,C#3/1,B2/1","21":"A2/1,G2/1,D2/1,E2/1,F#2/8","22":"B1/12_","23":"-B1/1,B2/1,F#3/1,B3/1,D4/4,C#4/3,D4/1","24":"B3/6,F#3/2,D3/2,C#3/2","25":"B2/12_","26":"-B2/4,r/4,r/4"}],"main":["D","G"],"cle":["G","F"],"deb":1,"fin":26,"fifths":2,"mode":"major","beats":3,"beatType":4,"alt":{"F":1,"C":1},"ligature":4,"croche":0.2,"accordMG":true,"prefixe":"chopin-prelude-6/","rythme":[1,2,3,4,5,6,7],"parties":{"1":[1,4],"2":[5,8],"3":[9,12],"4":[13,16],"5":[17,20],"6":[21,24],"7":[25,26],"0":[1,26]},"ordre":[1,2,3,4,5,6,7,0],"cpm":12,"uq":4},
-    "czibulka-winters-tale": {"id":"czibulka-winters-tale","titre":"A Winter's Tale","sous":"Czibulka · page 1 (m. 1-20)","portees":[{"1":"B4/6,G5/6,F#5/9,E5/3","2":"D5/6,A4/6,B4/12","3":"E5/3,D5/3,G4/3,A4/3,G4/6,F#4/6","4":{"v1":"C5/12,G4 B4/12","v2":"E4/6,F#4/6,x/12"},"5":"B4/6,G5/6,F#5/9,E5/3","6":"E5/6,B4/6,C5/12","7":"D#4!/3,E4/3,B4/3,A4/3,G4/6,D5!/6","8":"E4/6,F#4/6,G4/12","9":"B4/6,D5/3,C5/3,C5/6,B4/6","10":"B4/3,A4/3,G4/3,A4/3,B4/12","11":"B3/6,D4/3,C4/3,C4/6,B3/6","12":"B3/6,A3/2,G3/2,A3/2,B3/12","13":"B4/6,G5/6,F#5/9,E5/3","14":"D5/6,A4/6,B4/12","15":"E5/3,D5/3,G4/3,A4/3,G4/6,F#4/6","16":{"v1":"C5/12,G4 B4/12","v2":"E4/6,F#4/6,x/12"},"17":"B4/6,G5/6,F#5/9,E5/3","18":"E5/6,B4/6,C5/12","19":"D#4!/3,E4/3,B4/3,A4/3,G4/6,D5!/6","20":"E4/6,F#4/6,G4/12"},{"1":"E3/6,G3 B3 E4/6,A2/6,A3 C4 E4/6","2":"D3/6,F#3 C4 D4/6,G3/6,B3 D4/6","3":"B2/6,B3 D4/6,A2/6,A3 C4 D4/6","4":"D3/6,A3 C4 D4/6,G3/6,B3 D4/6","5":"E3/6,G3 B3 E4/6,C3/6,G3 C4 E4/6","6":"G#2!/6,G#3! D4 E4/6,A2/6,A3 C4 E4/6","7":"C3/6,E3 A3 C4/6,D3/6,G3! B3/6","8":{"v1":"r/6,A3 C4/6,G3 B3/6,r/6","v2":"D3/12,x/6,G2/6"},"9":"E4 G4/12,D#4! F#4/12","10":"C4 E4/6,C4 E4/6,B3 D#4!/12","11":"E3 G3/12,D#3! F#3/12","12":"C3 E3/12,B2 D#3!/12","13":"E3/6,G3 B3 E4/6,A2/6,A3 C4 E4/6","14":"D3/6,F#3 C4 D4/6,G3/6,B3 D4/6","15":"B2/6,B3 D4/6,A2/6,A3 C4 D4/6","16":"D3/6,A3 C4 D4/6,G3/6,B3 D4/6","17":"E3/6,G3 B3 E4/6,C3/6,G3 C4 E4/6","18":"G#2!/6,G#3! D4 E4/6,A2/6,A3 C4 E4/6","19":"C3/6,E3 A3 C4/6,D3/6,G3! B3/6","20":{"v1":"r/6,A3 C4/6,G3 B3/6,r/6","v2":"D3/12,x/6,G2/6"}}],"main":["D","G"],"cle":["G","F"],"deb":1,"fin":20,"fifths":1,"mode":"major","beats":4,"beatType":4,"alt":{"F":1},"ligature":6,"croche":0.1333,"accordMG":true,"prefixe":"czibulka-winters-tale/","rythme":[1,2,3,4,5],"parties":{"1":[1,4],"2":[5,8],"3":[9,12],"4":[13,16],"5":[17,20],"0":[1,20]},"ordre":[1,2,3,4,5,0],"cpm":24,"uq":6}
+    "czibulka-winters-tale": {"id":"czibulka-winters-tale","titre":"A Winter's Tale","sous":"Czibulka · page 1 (m. 1-20)","portees":[{"1":"B4/6,G5/6,F#5/9,E5/3","2":"D5/6,A4/6,B4/12","3":"E5/3,D5/3,G4/3,A4/3,G4/6,F#4/6","4":{"v1":"C5/12,G4 B4/12","v2":"E4/6,F#4/6,x/12"},"5":"B4/6,G5/6,F#5/9,E5/3","6":"E5/6,B4/6,C5/12","7":"D#4!/3,E4/3,B4/3,A4/3,G4/6,D5!/6","8":"E4/6,F#4/6,G4/12","9":"B4/6,D5/3,C5/3,C5/6,B4/6","10":"B4/3,A4/3,G4/3,A4/3,B4/12","11":"B3/6,D4/3,C4/3,C4/6,B3/6","12":"B3/6,A3/2,G3/2,A3/2,B3/12","13":"B4/6,G5/6,F#5/9,E5/3","14":"D5/6,A4/6,B4/12","15":"E5/3,D5/3,G4/3,A4/3,G4/6,F#4/6","16":{"v1":"C5/12,G4 B4/12","v2":"E4/6,F#4/6,x/12"},"17":"B4/6,G5/6,F#5/9,E5/3","18":"E5/6,B4/6,C5/12","19":"D#4!/3,E4/3,B4/3,A4/3,G4/6,D5!/6","20":"E4/6,F#4/6,G4/12"},{"1":"E3/6,G3 B3 E4/6,A2/6,A3 C4 E4/6","2":"D3/6,F#3 C4 D4/6,G3/6,B3 D4/6","3":"B2/6,B3 D4/6,A2/6,A3 C4 D4/6","4":"D3/6,A3 C4 D4/6,G3/6,B3 D4/6","5":"E3/6,G3 B3 E4/6,C3/6,G3 C4 E4/6","6":"G#2!/6,G#3! D4 E4/6,A2/6,A3 C4 E4/6","7":"C3/6,E3 A3 C4/6,D3/6,G3! B3/6","8":{"v1":"r/6,A3 C4/6,G3 B3/6,r/6","v2":"D3/12,x/6,G2/6"},"9":"E4 G4/12,D#4! F#4/12","10":"C4 E4/6,C4 E4/6,B3 D#4!/12","11":"E3 G3/12,D#3! F#3/12","12":"C3 E3/12,B2 D#3!/12","13":"E3/6,G3 B3 E4/6,A2/6,A3 C4 E4/6","14":"D3/6,F#3 C4 D4/6,G3/6,B3 D4/6","15":"B2/6,B3 D4/6,A2/6,A3 C4 D4/6","16":"D3/6,A3 C4 D4/6,G3/6,B3 D4/6","17":"E3/6,G3 B3 E4/6,C3/6,G3 C4 E4/6","18":"G#2!/6,G#3! D4 E4/6,A2/6,A3 C4 E4/6","19":"C3/6,E3 A3 C4/6,D3/6,G3! B3/6","20":{"v1":"r/6,A3 C4/6,G3 B3/6,r/6","v2":"D3/12,x/6,G2/6"}}],"main":["D","G"],"cle":["G","F"],"deb":1,"fin":20,"fifths":1,"mode":"major","beats":4,"beatType":4,"alt":{"F":1},"ligature":6,"croche":0.1333,"accordMG":true,"prefixe":"czibulka-winters-tale/","rythme":[1,2,3,4,5],"parties":{"1":[1,4],"2":[5,8],"3":[9,12],"4":[13,16],"5":[17,20],"0":[1,20]},"ordre":[1,2,3,4,5,0],"cpm":24,"uq":6},
+    "bach-bwv974-adagio": {"id":"bach-bwv974-adagio","titre":"Adagio","sous":"Bach / Marcello · Concerto en ré mineur BWV 974, 2e mouvement","portees":[{"1":"D4/8,D4/8,D4/8,D4/8,D4/8,D4/8","2":"E4/8,E4/8,E4/8,E4/8,E4/8,E4/8","3":{"v1":"G4/8,G4/8,G4/8,G4/8,G4/8,G4/8","v2":"E4/8,E4/8,E4/8,E4/8,E4/8,E4/8"},"4":{"v1":"D5/8,F5/8,F5/8,A5/8,A5/8,C6/4,Bb5/4","v2":"F4/8,r/8,x/32"},"5":"Bb5/32,r/16","6":"C5/8,E5/4,D5/4,E5/8,G5/4,F5/4,G5/8,Bb5/4,A5/4","7":"A5/32,r/16","8":"Bb4/4,C5/2,A4/2,Bb4/4,D5/2,C#5!/2,D5/4,E5/2,C#5/2,D5/4,F5/2,E5/2,F5/4,G5/2,E5/2,F5/4,A5/2,G5/2","9":"G5/32,r/16","10":"A4/2,G#4!/2,A4/2,B4!/2,A4/2,B4/2,C#5!/2,B4/2,C#5/2,D5/2,C#5/2,D5/2,E5/2,D5/2,E5/2,F5/2,E5/2,F5/2,G5/2,F5/2,G5/2,F5/2,G5/2,E5/2","11":"F5/16,r/4,F5/4,Bb5/4,A5/4,Bb5/4,G5/4_,-G5/2,F5/2,E5/2,F5/2","12":"E5/16,r/4,E5/4,F5/4,A5/2,G5/2,A5/2,F5/4,G5/2,E5/6,F5/2","13":"D5/16,r/2,D5/2,E5/2,F5/2,G5/2,F5/2,E5/2,F5/2,G5/4,F5/2,E5/2,F5/4,G5/4","14":{"v1":"C#5!/32,r/16","v2":"r/16,E4 G4 A4/8,E4 G4 A4/8,E4 G4 A4/8,E4 G4 A4/8"},"15":{"v1":"F#5!/8,A5/8,A5/8,F#5/8,C5/4,A5/4,F#5/4,C5/4","v2":"A4 C5/8,r/8,x/32"},"16":"C5/16,Bb4/16,r/16","17":"G#5!/4,B5!/4,G#5/4,A5/4,B5/4,G#5/4,E5/4,B5/4,G#5/4,E5/4,D5/4,B5/4","18":"D5/8,C5/8,F5/8,E5/8,E5/8,F5/8_","19":"-F5/8,G5/4,F5/4,E5/8,F5/4,D5/4,E5/16_","20":"-E5/4,G5/4,F5/4,E5/4,D5/4,C#5!/4,E5/4,D5/4,D5/16","21":"D5/4,C5/4,B4!/4,C5/4,D5/4,E5/4,F5/4,E5/4,D5/8,C5/8_","22":"-C5/4,Bb4/4,C5/4,A4/4,Bb4/4,C5/4,D5/4,E5/4,F5/4,G5/4,A5/4,Bb5/4","23":"E5/16_,-E5/2,D5/2,C5/2,D5/2,E5/2,D5/2,F5/2,E5/2,F5/16_","24":"-F5/6,G5/2,F5/2,E5/2,F5/2,G5/2,G5/16_,-G5/4,F5/4,G5/2,E5/2,F5/2,D5/1,Eb5!/1","25":"Eb5!/16_,-Eb5/8,G5/8,Bb5/4,G5/4,F5/4,Eb5/4","26":"Eb5!/16_,-Eb5/4,G5/4,A5/4,Bb5/4,C6/4,A5/4,F5/4,Eb5/4","27":"Eb5!/16,D5/12,E5!/2,F#5!/2,G5/2,A5/2,Bb5/2,A5/2,G5/2,F5!/2,E5/2,G5/1,F5/1","28":"F5/8,G5/16,A5/8,G5/4,F5/8,G5/2,E5/2","29":"F5/6,G5/2,F5/2,E5/2,F5/2,G5/2,D5/8_,-D5/2,C#5!/2,B4!/2,C#5/2,C#5/6,D5/2,C#5/4,D5/2,Bb4!/2","30":"G4/48_","31":"-G4/4,F4/4,E4/4,F4/4,G4/4,A4/4,Bb4/4,A4/4,G5/4,E5/4,F5/4,C#5!/4","32":"D5/6,E5/2,D5/2,C#5!/2,D5/2,E5/2,E5/16_,-E5/4,D5/4,B4!/2,D5/2,F5/2,A5/2","33":"G#5!/8_,-G#5/2,A5/2,G#5/2,F#5!/2,E5/2,F#5/2,G#5/2,F#5/2,G#5/2,A5/2,G#5/2,F#5/1,G#5/1,A5/2,Bb5/2,A5/2,G5!/2,F5!/4,G5/2,E5/2","34":"F5/2,G5/2,A5/2,G5/2,F5/2,E5/2,F5/2,D5/2,D5/6,C#5!/2,D5/2,B4!/2,C#5/4,C#5/12,D5/4","35":{"v1":"D5/32,r/16","v2":"r/16,r/8,A3/8,A3/8,A3/8","v3":"r/8,D4 F4/8,D4 F4/8,D4 F4/8,D4 F4/8,D4 F4/8"},"36":{"v1":"D4 E4/8,D4 E4/8,D4 E4/8,D4 E4/8,C4 E4/8,C4 E4/8","v2":"A3/8,A3/8,A3/8,A3/8,A3/8,A3/8"},"37":{"v1":"D4 F#4!/8,D4 F#4/8,D4 F#4/8,D4 F#4/8,D4 F#4/8,D4 F#4/8","v2":"A3 C4/8,A3 C4/8,A3 C4/8,A3 C4/8,A3 C4/8,A3 C4/8"},"38":{"v1":"D4 G4/8,D4 G4/8,D4 G4/8,D4 G4/8,D4 G4/8,D4 G4/8","v2":"G3 C4/8,G3 Bb3/8,Bb3/8,Bb3/8,Bb3/8,Bb3/8"},"39":{"v1":"G4/24,A4/8,F4/8,E4/8","v2":"C#4!/8,C#4/8,C#4/8,C#4/8,D4/8,C#4/8"},"40":{"v1":"F4/8,G4/8,E4/32","v2":"D4/16_,-D4/16,C#4!/16"},"41":{"v1":"D4/48","v2":"A3/48"}},{"1":"r/48","2":"D4/8,D4/8,D4/8,D4/8,D4/8,D4/8","3":{"v1":"C#4!/8,C#4/8,C#4/8,C#4/8,C#4/8,C#4/8","v2":"A3/8,A3/8,A3/8,A3/8,A3/8,A3/8"},"4":{"v1":"D4/8,D4 F4/8,D4 F4/8,D4 F4/8,D4 F4/8,D4 F4/8","v2":"D3/8,r/8,r/16,r/16"},"5":{"v1":"D4 F4/8,D4 F4/8,D4 F4/8,D4 F4/8,D4 F4/8,D4 F4/8","v2":"G3/8,G3/8,G3/8,G3/8,G3/8,G3/8"},"6":{"v1":"E4/8,E4/8,E4/8,E4/8,E4/8,E4/8","v2":"C4/8,C4/8,C4/8,C4/8,C4/8,C4/8"},"7":{"v1":"C4 E4/8,C4 E4/8,C4 E4/8,C4 E4/8,C4 E4/8,C4 E4/8","v2":"F3/8,F3/8,F3/8,F3/8,F3/8,F3/8"},"8":{"v1":"D4/8,D4/8,D4/8,D4/8,D4/8,D4/8","v2":"Bb3/8,Bb3/8,Bb3/8,Bb3/8,Bb3/8,Bb3/8"},"9":{"v1":"Bb3 D4/8,Bb3 D4/8,Bb3 D4/8,Bb3 D4/8,Bb3 D4/8,Bb3 D4/8","v2":"E3/8,E3/8,E3/8,E3/8,E3/8,E3/8"},"10":{"v1":"C#4!/8,C#4/8,C#4/8,C#4/8,C#4/8,C#4/8","v2":"A3/8,A3/8,A3/8,A3/8,A3/8,A3/8"},"11":{"v1":"D4/8,D4/8,@G,F4 Bb4/8,F4 Bb4/8,F4 Bb4/8,F4 Bb4/8","v2":"D3/8,D3/8,D4/8,D4/8,D4/8,D4/8"},"12":{"v1":"G4 Bb4/8,G4 Bb4/8,E4 A4/8,E4 A4/8,E4 A4/8,E4 A4/8","v2":"D4/8,D4/8,C4/8,C4/8,C4/8,C4/8"},"13":{"v1":"F4 A4/8,F4 A4/8,D4 G4/8,D4 G4/8,D4 G4/8,D4 G4/8","v2":"C4/8,C4/8,Bb3/8,Bb3/8,Bb3/8,Bb3/8"},"14":{"v1":"E4 G4/8,E4 G4/8,@F,A3/8,A3/8,A3/8,A3/8","v2":"A3/8,A3/8,A2/8,A2/8,A2/8,A2/8"},"15":{"v1":"A3/8,D4/8,@G,F#4! A4/8,F#4 A4/8,F#4 A4/8,F#4 A4/8","v2":"D3/16,D4/8,D4/8,D4/8,D4/8"},"16":{"v1":"D4 G4/8,D4 G4/8,D4 G4/8,D4 G4/8,D4 G4/8,D4 G4/8","v2":"G3/8,G3/8,G3/8,G3/8,G3/8,G3/8"},"17":{"v1":"G#4! B4!/8,G#4 B4/8,G#4 B4/8,G#4 B4/8,G#4 B4/8,G#4 B4/8","v2":"E4/8,E4/8,E4/8,E4/8,E4/8,E4/8"},"18":{"v1":"E4 A4/8,E4 A4/8,C5/8,C5/8,C5/8,C5/8","v2":"A3/8,A3/8,A4/8,A4/8,A4/8,A4/8"},"19":{"v1":"Bb4/8,Bb4/8,Bb4/8,Bb4/8,Bb4/8,Bb4/8","v2":"G4/8,G4/8,G4/8,G4/8,G4/8,G4/8"},"20":{"v1":"A4/8,A4/8,A4/8,A4/8,A4/8,A4/8","v2":"F4/8,F4/8,F4/8,F4/8,F4/8,F4/8"},"21":{"v1":"G4/8,G4/8,G4/8,G4/8,G4/8,G4/8","v2":"E4/8,E4/8,E4/8,E4/8,E4/8,E4/8"},"22":{"v1":"F4/8,F4/8,F4/8,F4/8,F4 Bb4/8,F4 Bb4/8","v2":"D4/8,D4/8,D4/8,D4/8,D4/8,D4/8"},"23":{"v1":"G4 Bb4/8,G4 Bb4/8,G4 Bb4/8,G4 Bb4/8,F4 A4/8,F4 A4/8","v2":"C4/8,C4/8,C4/8,C4/8,D4/8,D4/8"},"24":{"v1":"G4/8,F4/8_,-F4/16,E4/16","v2":"Bb3 D4/16,C4/32"},"25":{"v1":"Bb3 G4/8,Bb3 G4/8,Bb3 G4/8,Bb3 G4/8,Bb3 G4/8,Bb3 G4/8","v2":"G3/8,G3/8,G3/8,G3/8,G3/8,G3/8"},"26":{"v1":"C4 F4/8,C4 F4/8,C4 F4/8,C4 F4/8,C4 F4/8,C4 F4/8","v2":"A3/8,A3/8,A3/8,A3/8,A3/8,A3/8"},"27":{"v1":"F4/8,F4/8,F4/8,F4/8,D4/8,G4/8","v2":"Bb3/8,Bb3/8,Bb3/8,Bb3/8,Bb3/8,Bb3/8"},"28":{"v1":"C#4!/8,C#4/8,C#4/8,C#4/8,D4/8,D4/8","v2":"A3/8,A3/8,A3/8,A3/8,Bb3/8,Bb3/8"},"29":{"v1":"D4/8,E4/8,E4/8,G4/8,F4/8,E4/8","v2":"G3 Bb3/8,G3 Bb3/8,A3/8,A3/8,A3/8,A3/8"},"30":{"v1":"D4/4,C#4!/4,E4/4,D4/4,F4/4,E4/4,G4/4,F4/4,E4/4,D4/4,C#4/4,D4/4","v2":"Bb3/8,Bb3/8,Bb3/8,Bb3/8,Bb3/8,Bb3/8"},"31":{"v1":"C#4!/8,C#4/8,C#4/8,C#4/8,@F,A3 C#4/8,A3 D4/8","v2":"A3/8,A3/8,A3/8,A3/8,F3/8,F3/8"},"32":{"v1":"Bb3 D4/8,Bb3 D4/8,C#4!/8,G4/8,F4/8,E4/8","v2":"G3/8,G3/8,A3/8,A3/8,A3/8,A3/8"},"33":{"v1":"B3! D4/8,B3 D4/8,B3 D4/8,B3 D4/8,C#4!/8,C#4/8","v2":"E3/8,E3/8,E3/8,E3/8,A3/8,A3/8"},"34":{"v1":"D4/8,Bb3/8,A3/16,A3/16","v2":"D3/8,G3/8,A3/8,G3/8,A3/8,A2/8"},"35":{"v1":"D3/8,D3/8,D3/8,D3/8,D3/8,D3/8","v2":"r/8,D2/8,D2/8,D2/8,D2/8,D2/8"},"36":{"v1":"E3/8,E3/8,E3/8,E3/8,E3/8,E3/8","v2":"A2/8,A2/8,A2/8,A2/8,A2/8,A2/8"},"37":{"v1":"D3/8,D3/8,D3/8,D3/8,D3/8,D3/8","v2":"D2/8,D2/8,D2/8,D2/8,D2/8,D2/8"},"38":{"v1":"D3/8,D3/8,E3/8,E3/8,E3/8,E3/8","v2":"G2/8,G2/8,G2/8,G2/8,G2/8,G2/8"},"39":{"v1":"A3/16,r/16,D3/16_","v2":"A2/8,A2/8,A2/8,A2/8,Bb2/8,Bb2/8","v3":"E3/8,E3/8,E3/8,E3/8,x/16"},"40":{"v1":"-D3/4,C#3!/4,D3/4,E3/4,r/4,D3/4,E3/4,F3/4,E3/8,F#3!/4,G3/4","v2":"G2/8,G2/8,A2/8,A2/8,A2/8,A2/8"},"41":{"v1":"F#3!/48","v2":"D2/48"}}],"main":["D","G"],"cle":["G","F"],"deb":1,"fin":41,"fifths":-1,"mode":"minor","beats":3,"beatType":4,"alt":{"B":-1},"ligature":16,"croche":0.05,"accordMG":true,"prefixe":"bach-bwv974-adagio/","rythme":[1,2,3,4,5,6,7,8,9,10],"parties":{"1":[1,4],"2":[5,8],"3":[9,12],"4":[13,16],"5":[17,20],"6":[21,24],"7":[25,28],"8":[29,32],"9":[33,36],"10":[37,41],"0":[1,41]},"ordre":[1,2,3,4,5,6,7,8,9,10,0],"cpm":48,"uq":16}
   };
   /* MORCEAUX-AJOUTES:fin */
   for (const k of Object.keys(AJOUTES)) if (!MORCEAUX[k]) { MORCEAUX[k] = AJOUTES[k]; LISTE_MO.push(k); }
@@ -644,6 +676,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     "md-joue": { court: "MD·joue", titre: "Main droite : joue en chantant", mains: "D", chant: false },
     "mg-chant": { court: "MG·chant", titre: "Main gauche : chante les notes", mains: "G", chant: true, accord: true },
     "mg-joue": { court: "MG·joue", titre: "Main gauche : joue", mains: "G", chant: false },
+    // 14/12 : l'exo de la prof avant les deux mains : la MG au clavier, la mélodie de la MD chantée (la voix ne compte jamais de faute)
+    "mg-joue-chant": { court: "MG + chant MD", titre: "Joue la main gauche, chante la main droite", mains: "DG", chant: false, duo: true },
     "deux": { court: "2 mains", titre: "Les deux mains", mains: "DG", chant: false },
     "tout": { court: "Tout", titre: "Enchaînement : les deux mains", mains: "DG", chant: false },
     // 10/12 rythme : d'abord n'importe quelle touche en rythme, puis les vraies notes avec la barre qui défile (sans jamais attendre)
@@ -654,10 +688,14 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     "mesure-mg": { court: "En mesure MG", titre: "En mesure main gauche : les notes, avec la barre", mains: "G", chant: false, rythme: "notes" },
     "mesure-deux": { court: "En mesure 2 m.", titre: "En mesure deux mains : les notes, avec la barre", mains: "DG", chant: false, rythme: "notes" },
   };
-  const ETAPES_RYTHME = ["rythme-md", "rythme-mg", "rythme-deux", "mesure-md", "mesure-mg", "mesure-deux"];
+  // 14/12 : ordre des mains au choix (réglage « Ordre des mains ») : la gauche d'abord par défaut (les harmonies en tête),
+  // puis la droite, puis MG jouée + MD chantée, puis les deux mains. L'acquis est rangé par étape : changer d'ordre ne perd rien.
+  const MG_DABORD = () => M.opt.ordre !== "d";
+  const etapesMains = () => (MG_DABORD() ? ["mg-chant", "mg-joue", "md-chant", "md-joue"] : ["md-chant", "md-joue", "mg-chant", "mg-joue"]);
+  const etapesRythme = () => (MG_DABORD() ? ["rythme-mg", "rythme-md", "rythme-deux", "mesure-mg", "mesure-md", "mesure-deux"] : ["rythme-md", "rythme-mg", "rythme-deux", "mesure-md", "mesure-mg", "mesure-deux"]);
   // 10/12 : une main sans aucune note dans la partie (Dido m. 0-4 : main droite en silences) -> ses étapes sautent (pas d'exercice vide)
-  const etapesDe = (p) => (p === 0 ? ["tout"] : ["md-chant", "md-joue", "mg-chant", "mg-joue", "deux", ...(MO.rythme && MO.rythme.includes(p) ? ETAPES_RYTHME : [])]
-    .filter((e) => !PARTIES[p] || groupesDe(p, ETAPES[e].mains).length));
+  const etapesDe = (p) => (p === 0 ? ["tout"] : [...etapesMains(), "mg-joue-chant", "deux", ...(MO.rythme && MO.rythme.includes(p) ? etapesRythme() : [])]
+    .filter((e) => !PARTIES[p] || (ETAPES[e].duo ? groupesDe(p, "G").length && groupesDe(p, "D").length : groupesDe(p, ETAPES[e].mains).length)));
   let SEQ = [];
   const refaireSeq = () => { SEQ = []; for (const p of ORDRE) for (const e of etapesDe(p)) SEQ.push([p, e]); };
   const cleV = (p, e) => MO.prefixe + p + ":" + e;      // Lacrimosa : clés d'avant (acquis gardé) ; Dido (Sun) : « dido-sun/p:e »
@@ -679,6 +717,14 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function itemsDe(p, etape, z) {
     const E = ETAPES[etape], g = groupesDe(p, E.mains, z);
+    if (E.duo) {                              // MG + chant MD : chaque instant = les notes MG à jouer + la note haute de la MD à chanter
+      return g.map((x) => {
+        const mg = x.ev.filter((e) => e.main === "G"), md = x.ev.filter((e) => e.main !== "G");
+        const notes = [...new Set(mg.map((e) => e.midi))].sort((a, b) => a - b);
+        const h = md.length ? Math.max(...md.map((e) => e.midi)) : null, ve = md.filter((e) => e.midi === h);
+        return { t: x.t, notes, ev: mg, md: md.map((e) => e.midi), voix: h === null ? null : { midi: h, pc: h % 12, nom: ve[0].nom, ev: ve }, pc: h === null ? -1 : h % 12 };
+      });
+    }
     if (!E.chant) return g.map((x) => ({ t: x.t, notes: x.notes, ev: x.ev }));
     const it = [];
     for (const x of g) {                     // chanté : du grave à l'aigu, une fois par nom de note (octaves fusionnées)
@@ -801,6 +847,32 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
   // ---------- l'exercice ----------
   let E = null;             // { p, etape, items, cur, pris:Set, fautes, fautif, debut, fini, starts, mode, hOk, nOk }
+  // 14/12 : LE code couleur de l'action demandée (cadre de la partition + gros badge) : on ne le lit pas, on le voit
+  //   chanter = rose · nommer = ambre · jouer MG = turquoise · jouer MD = bleu · deux mains = violet · jouer + chanter = dégradé rose
+  const ICONES = {
+    voix: '<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0M12 17.5v4"/>',
+    nom: '<path d="M4 5h16v10H9l-5 4z"/><path d="M8.5 9.5h7"/>',
+    joue: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M7.5 5v8M12 5v8M16.5 5v8"/>',
+    duo: '<rect x="2.5" y="9" width="12" height="11" rx="1.5"/><path d="M6.5 9v6M10.5 9v6"/><rect x="16.5" y="2.5" width="5" height="8" rx="2.5"/><path d="M15 9a4 4 0 0 0 8 0"/>',
+  };
+  function actionDe(etape, mode) {
+    const D = ETAPES[etape], qui = D.mains === "G" ? "main gauche" : D.mains === "D" ? "main droite" : "deux mains";
+    if (D.chant) return mode === "nom" ? { k: "nom", ic: "nom", mot: "Dis les noms", qui } : { k: "chant", ic: "voix", mot: mode === "chant-nom" ? "Chante les noms" : "Chante", qui };
+    if (D.duo) return { k: "duo", ic: "duo", mot: "Joue MG", qui: "+ chante MD" };
+    if (etape === "md-joue") return { k: "duo-md", ic: "duo", mot: "Joue + chante", qui: "main droite" };
+    if ((etape === "deux" || etape === "tout") && M.opt.chmd) return { k: "duo", ic: "duo", mot: "Joue 2 mains", qui: "+ chante MD" };
+    return { k: D.mains === "G" ? "mg" : D.mains === "D" ? "md" : "deux", ic: "joue", mot: D.rythme === "tap" ? "Rythme" : "Joue", qui };
+  }
+  // 14/12 : étape chantée (ou nommée) et il joue au clavier MIDI : rappel bien visible, sans faute ni blocage
+  let rappelMin = 0;
+  function rappel(t) {
+    const f = $("#feuille"); let r = $("#rappel");
+    if (!r) { r = document.createElement("div"); r.id = "rappel"; r.setAttribute("aria-live", "polite"); f.parentNode.insertBefore(r, f.nextSibling); }
+    r.textContent = t; r.hidden = false; r.style.top = (f.offsetTop + 14) + "px"; f.classList.add("rappel");
+    if (E) E.rappels = (E.rappels | 0) + 1;
+    clearTimeout(rappelMin); rappelMin = setTimeout(rappelFin, 2600);
+  }
+  function rappelFin() { clearTimeout(rappelMin); const r = $("#rappel"); if (r) r.hidden = true; $("#feuille").classList.remove("rappel"); }
   function modeDe(etape) { return ETAPES[etape].rythme ? "rythme" : ETAPES[etape].chant ? M.opt.chant : "midi"; }
   // ---------- 14/12 BOUCLE : une ou plusieurs mesures en boucle, et une sous-boucle dedans (retour d'un geste à la boucle parente) ----------
   // BL = { p, a, b, s: [a, b] | null } ; ATT = mesure touchée en attente de la 2e { m } ; rien n'est gardé (l'acquis et le suivi ne bougent pas)
@@ -816,7 +888,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const z = zoneDe(p), items = itemsDe(p, etape, z), [a, b] = z, starts = [];
     for (let m = a; m <= b; m += 2) { const i = items.findIndex((x) => x.t >= (m - DEB) * CPM); if (i >= 0 && !starts.includes(i)) starts.push(i); }
     E = { p, etape, items, cur: 0, pris: new Map(), faits: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false,
-      zone: [a, b], enBoucle: !!BL, tours: 0, fautesTot: 0, notesTot: 0 };
+      zone: [a, b], enBoucle: !!BL, tours: 0, fautesTot: 0, notesTot: 0, voixOk: new Set(), rappels: 0 };
     montrer("exo");
     const D = ETAPES[etape];
     $("#e-titre").textContent = (p ? "Partie " + p : "Enchaînement") + (BL ? " · boucle m. " + (a === b ? a : a + "-" + b) : " · m. " + a + "-" + b) + " — " + D.court;
@@ -827,7 +899,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (D.chant) cons += E.mode === "nom" ? " (dis leur nom)" : E.mode === "chant-nom" ? " (chante en disant leur nom)" : "";
     if (etape === "deux" && M.opt.chmd) cons += " · chante la main droite";
     if (D.accord && MO.accordMG) cons += " · accord : du grave à l'aigu, la dernière sur le temps";
-    $("#e-consigne").textContent = cons;
+    const A = actionDe(etape, E.mode);
+    $("#exo").dataset.act = A.k;
+    $("#e-consigne").innerHTML = '<span id="e-act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICONES[A.ic] + "</svg><b>" + A.mot + "</b>" + (A.qui ? "<small>" + A.qui + "</small>" : "") + '</span><span id="e-cons-txt"></span>';
+    $("#e-cons-txt").textContent = cons;
+    rappelFin();
     $("#b-suite").textContent = "Passer ▶"; $("#b-suite").title = "Passer à l'étape suivante sans la jouer";
     message("");
     $("#touches").hidden = !(D.chant && (E.mode !== "chant" || Mi.etat === "ko"));
@@ -861,7 +937,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const r = $("#rendu");
     r.classList.toggle("noms", !!M.opt.noms);
     $("#b-noms").classList.toggle("on", !!M.opt.noms);
-    r.querySelectorAll("g.note.pt-att, g.note.pt-cur, g.note.pt-autre, g.note.pt-faux").forEach((g) => g.classList.remove("pt-att", "pt-cur", "pt-autre", "pt-faux"));
+    r.querySelectorAll("g.note.pt-att, g.note.pt-cur, g.note.pt-autre, g.note.pt-faux, g.note.pt-voix, g.note.pt-chante").forEach((g) => g.classList.remove("pt-att", "pt-cur", "pt-autre", "pt-faux", "pt-voix", "pt-chante"));
     const [a, b] = E.zone, mains = ETAPES[E.etape].mains;
     if (evidOn()) for (const ev of EVTS) if (ev.m >= a && ev.m <= b && !mains.includes(ev.main)) for (const id of ev.ids) { const g = document.getElementById(id); if (g) g.classList.add("pt-autre"); }
     marquer();
@@ -871,7 +947,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       if (it.groupe) for (const id of idsDe(it.groupe)) { const g = document.getElementById(id); if (g) g.classList.add("pt-att"); }
       for (const id of idsDe(it.ev)) { const g = document.getElementById(id); if (g) { g.classList.remove("pt-att"); g.classList.add("pt-cur"); } }
       if (E.mode === "midi") for (const ev of it.ev) if (E.pris.has(ev.midi)) for (const id of ev.ids) { const g = document.getElementById(id); if (g) { g.classList.remove("pt-cur"); g.classList.add("pt-att"); } }
-      suivre(idsDe(it.ev)[0]);
+      if (it.voix) for (const id of idsDe(it.voix.ev)) { const g = document.getElementById(id); if (g) { g.classList.remove("pt-autre"); g.classList.add(E.voixOk.has(E.cur) ? "pt-chante" : "pt-voix"); } }
+      suivre(idsDe(it.ev.length ? it.ev : it.voix ? it.voix.ev : [])[0]);
     }
     const n = E.items.length;
     $("#e-compte").textContent = (E.tours ? "tour " + (E.tours + 1) + " · " : "") + Math.min(E.cur, n) + " / " + n + (E.fautes ? " · " + E.fautes + " faute" + (E.fautes > 1 ? "s" : "") : "");
@@ -889,7 +966,14 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     while (E.faits.has(E.cur)) E.cur++;           // notes d'un accord déjà jouées au clavier (étapes chantées)
     if ($("#msg").className === "err") message("");
     if (E.cur >= E.items.length) return E.enBoucle ? tourBoucle() : finir();
-    peindre();
+    peindre(); duoFin();
+  }
+  let duoMin = null;
+  function duoFin() {                   // MG + chant : les dernières notes seulement chantées (plus rien à jouer) passent toutes seules
+    clearTimeout(duoMin);
+    if (!E || E.fini || !ETAPES[E.etape].duo || E.items.slice(E.cur).some((x) => x.notes.length)) return;
+    const e = E, c = E.cur;
+    duoMin = setTimeout(() => { if (E === e && !E.fini && E.cur === c) avancer(); }, 1800);
   }
   function faute(texte) {
     if (!E.fautif) { E.fautes++; E.fautif = true; }
@@ -920,7 +1004,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     clore(true);
     eteindreMicro(); eteindreVoix();
     const msg = $("#msg"); msg.className = "res";
-    msg.textContent = ok ? "Étape réussie — " + (E.fautes ? E.fautes + " faute" + (E.fautes > 1 ? "s" : "") : "0 faute") : E.fautes + " fautes : on la refait";
+    msg.textContent = (ok ? "Étape réussie — " + (E.fautes ? E.fautes + " faute" + (E.fautes > 1 ? "s" : "") : "0 faute") : E.fautes + " fautes : on la refait") + voixBilan();
     $("#b-suite").textContent = ok ? "Étape suivante ▶" : "On la refait ▶"; $("#b-suite").title = ok ? "Passer à l'étape suivante" : "Refaire cette étape";
     peindre();
   }
@@ -943,8 +1027,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function tourBoucle() {               // la zone est finie : on la reprend tout de suite (ni « réussie », ni acquis)
     const f = E.fautes;
     E.tours++; E.fautesTot += f; E.notesTot += E.items.length;
-    E.cur = 0; E.pris = new Map(); E.faits = new Set(); E.fautif = false; E.rep = null; E.fautes = 0; E.hOk = false; E.nOk = false;
-    message("Tour " + E.tours + " · " + f + " faute" + (f > 1 ? "s" : ""));
+    const vx = voixBilan();
+    E.cur = 0; E.pris = new Map(); E.faits = new Set(); E.fautif = false; E.rep = null; E.fautes = 0; E.hOk = false; E.nOk = false; E.voixOk = new Set();
+    message("Tour " + E.tours + " · " + f + " faute" + (f > 1 ? "s" : "") + vx);
     peindre();
   }
   function choisirPlage(a, b) {         // une plage de mesures : dans la boucle = sous-boucle, sinon nouvelle boucle
@@ -1410,7 +1495,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (n === 21) return recommencer();
     if (E.fini) return;
     if (E.R) return frappeRythme(n, q);
-    if (E.mode !== "midi") { if (ETAPES[E.etape].chant) chantMidi(n, q); return; }
+    if (E.mode !== "midi") {
+      if (ETAPES[E.etape].chant) { if (!parMicro) rappel(E.mode === "nom" ? "Dis le nom !" : "Chante !"); chantMidi(n, q); }
+      return;
+    }
+    if (ETAPES[E.etape].duo && duoNote(n, q, parMicro)) return;
     const it = E.items[E.cur];
     if (consommee(n, q)) return;                                   // 10/12 : une note de la frappe qui vient de valider : rien de plus
     if (it.notes.includes(n)) {
@@ -1451,6 +1540,34 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       peindre();
     }
     return true;
+  }
+
+  // ----- 14/12 : MG jouée + MD chantée -----
+  // La MG se joue (clavier MIDI, sinon le micro) et fait avancer ; la note haute de la MD se chante : entendue = notée,
+  // jamais de faute sur la voix. Une position sans note MG attend la voix, ou passe dès qu'il joue la MG suivante.
+  function duoNote(n, q, parMicro) {
+    const it = E.items[E.cur]; if (!it) return true;
+    if (parMicro && (MI.etat === "on" || (it.voix && it.voix.pc === n % 12 && !it.notes.includes(n)))) { duoVoix(n % 12); return true; }
+    if (it.notes.includes(n)) return false;
+    let j = E.cur; while (j < E.items.length && !E.items[j].notes.length) j++;
+    const prochaine = E.items[j];
+    if (!parMicro && !(prochaine && prochaine.notes.includes(n))) {
+      for (let k = Math.max(0, E.cur - 2); k < Math.min(E.items.length, E.cur + 4); k++) if (E.items[k].md.includes(n)) { rappel("Chante la main droite !"); return true; }
+    }
+    if (it.notes.length) return false;                              // une vraie note MG attendue : le chemin normal juge
+    if (!prochaine || !prochaine.notes.includes(n)) return true;    // position seulement chantée : rien d'autre ne compte
+    while (E.cur < j && !E.fini) avancer();                         // il enchaîne la MG : la voix de ces positions n'est pas comptée
+    return false;
+  }
+  function voixBilan() {                // « · voix 12/16 » : les notes de la MD entendues chantées (indication, jamais une faute)
+    if (!E || !ETAPES[E.etape].duo) return "";
+    const n = E.items.filter((x) => x.voix).length;
+    return n ? " · voix " + E.voixOk.size + "/" + n : "";
+  }
+  function duoVoix(pc) {
+    const it = E.items[E.cur]; if (!it || !it.voix || it.voix.pc !== pc || E.voixOk.has(E.cur)) return;
+    E.voixOk.add(E.cur);
+    if (!it.notes.length) avancer(); else peindre();
   }
 
   // ----- au chant / au nom -----
@@ -1514,6 +1631,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function hauteurStable(pc) {          // une hauteur tenue (assez longtemps) a été entendue
     if (!E || E.fini || !E.items[E.cur]) return;
+    if (ETAPES[E.etape].duo) { if (micOui()) duoVoix(pc); return; }   // MG + chant MD : la voix se chante PENDANT que la MG joue
     if (!micOui() || performance.now() - dernierMidi < 1500) return;   // micro coupé, ou il entendrait le piano qu'on joue
     if (!ETAPES[E.etape].chant) return;                   // étape jouée : c'est le détecteur d'accords qui juge
     const it = E.items[E.cur], av = E.items[E.cur - 1], q = performance.now();
@@ -1550,6 +1668,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const q0 = performance.now();
     if (!E || E.fini || $("#exo").hidden) return;
     if (EC.on || q0 - (EC.finQ || -1e9) < 700) return;          // le piano de la page joue (ou résonne encore)
+    if (ETAPES[E.etape].duo && MI.etat === "on") { for (const x of notes) duoVoix(x.note % 12); return; }   // la MG au clavier : le micro n'écoute que la voix
     if (MI.etat === "on" && q0 - dernierMidi < 1500) return;      // un vrai clavier MIDI joue : c'est lui qui compte
     for (const x of notes) {
       if (!E || E.fini) return;
@@ -2076,6 +2195,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   // avant, « Suite » menait d'une étape chantée à une étape jouée où plus rien n'était capté.
   function micVeut() {
     if (!micOui() || !E || E.fini || $("#exo").hidden) return false;
+    if (ETAPES[E.etape].duo) return true;                     // MG + chant MD : la voix s'écoute toujours
     if (ETAPES[E.etape].chant) return E.mode !== "nom";
     return MI.etat !== "on";
   }
@@ -2333,7 +2453,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     boutonsEcoute();
     document.querySelectorAll(".choix").forEach((b) => {
       const o = b.dataset.o, v = b.dataset.v;
-      b.classList.toggle("on", o === "chant" ? M.opt.chant === v : o === "tol" ? +M.opt.tol === +v : (!!M.opt[o]) === (v === "1"));
+      b.classList.toggle("on", o === "chant" || o === "ordre" ? M.opt[o] === v : o === "tol" ? +M.opt.tol === +v : (!!M.opt[o]) === (v === "1"));
     });
     rapport();
   }
@@ -2345,7 +2465,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
         (ici ? "" : '<button class="ec" data-p="' + p + '" aria-label="Écouter">▶</button>') + '</div><div class="puces">';
       for (const e of etapesDe(p)) {
         const v = M.v[cleV(p, e)], cl = v && v.ok ? "ok" : v && v.n ? "essai" : "";
-        h += '<button class="puce ' + cl + (p === cp && e === ce ? " prochaine" : "") + (la && ici[1] === e ? " ici" : "") + '" data-p="' + p + '" data-e="' + e + '">' + ETAPES[e].court + "</button>";
+        h += '<button class="puce ' + cl + (p === cp && e === ce ? " prochaine" : "") + (la && ici[1] === e ? " ici" : "") + '" data-p="' + p + '" data-e="' + e + '" data-act="' + actionDe(e, modeDe(e)).k + '">' + ETAPES[e].court + "</button>";
       }
       h += "</div></div>";
     }
@@ -2395,7 +2515,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   $("#options").addEventListener("click", (e) => {
     const b = e.target.closest(".choix"); if (!b) return;
     const o = b.dataset.o, v = b.dataset.v;
-    M.opt[o] = o === "chant" ? v : o === "tol" ? +v : v === "1"; garder(); menu();
+    M.opt[o] = o === "chant" || o === "ordre" ? v : o === "tol" ? +v : v === "1";
+    if (o === "ordre") refaireSeq();
+    garder(); menu();
     if (o === "ticEc") basculerTic(M.opt.ticEc);
   });
   $("#b-retour").addEventListener("click", () => { fermerSelecteur(); if (E && !E.fini) clore(false); E = null; montrer("menu"); });
@@ -2466,13 +2588,16 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     choisirPartie: (p) => { const t = document.querySelector('#sel-liste .partie[data-p="' + p + '"] .tete'); if (t) t.click(); return !!t; }, xml: xmlExtrait, dessiner, morceau: choisirMorceau, mo: () => MO.id, moInfo: () => MO, parties: () => PARTIES,
     notesDe, ecouterPartie, ecouterMenu, arreterEcoute, ecoute: () => ({ on: EC.on, quoi: EC.quoi, notes: EC.notes, charges: EC.charges, err: EC.err, duree: EC.duree,
       son: document.querySelectorAll("#rendu g.note.pt-son").length }),
-    attendu: () => (E && E.items[E.cur] ? E.items[E.cur].notes.slice() : null),
-    items: () => (E ? E.items.map((x) => ({ t: x.t, notes: x.notes, nom: x.nom })) : null),
+    attendu: () => { if (!E || !E.items[E.cur]) return null; let j = E.cur; if (ETAPES[E.etape].duo) while (E.items[j] && !E.items[j].notes.length) j++; return E.items[j] ? E.items[j].notes.slice() : []; },
+    items: () => (E ? E.items.map((x) => ({ t: x.t, notes: x.notes, nom: x.nom, md: x.md, voix: x.voix ? x.voix.pc : undefined })) : null),
     etat: () => ({ mo: MO.id, p: E && E.p, etape: E && E.etape, mode: E && E.mode, cur: E && E.cur, n: E && E.items.length, fautes: E && E.fautes, fini: E && E.fini, reussie: E && E.reussie,
       starts: E && E.starts, msg: $("#msg").textContent, msgErr: $("#msg").className === "err", manque: rendu.manque, v: M.v, opt: M.opt, file: fileLire().filter((e) => e.type === "pt").length }),
     evts: () => EVTS.map((e) => ({ p: e.p, m: e.m, t: e.t, midi: e.midi, nom: e.nom, main: e.main, fin: e.fin, ids: e.ids.length })),
     file: () => fileLire(), opt: (o) => { const av = entiere(); Object.assign(M.opt, o); garder(); if ($("#exo").hidden) return menu(); marquerEntiere(); MZ = ""; if (entiere() !== av) return dessiner(E.p).then(peindre); peindre(); }, menu: () => { E = null; montrer("menu"); },
     sy: () => Object.assign({}, SY),
+    action: () => ({ act: $("#exo").dataset.act || null, badge: $("#e-act") ? $("#e-act").textContent : null, ombre: getComputedStyle($("#feuille")).boxShadow,
+      rappel: !!$("#rappel") && !$("#rappel").hidden ? $("#rappel").textContent : null, rappels: E ? E.rappels : 0, voix: E && E.voixOk ? E.voixOk.size : 0, ordre: M.opt.ordre,
+      etapes: E ? etapesDe(E.p) : null, puces: [...document.querySelectorAll(".puce[data-act]")].map((x) => x.dataset.act) }),
     doigtes: () => ({ charge: !!DOIGTS, on: doigtesOn(), bouton: !$("#b-doigts").hidden, classe: $("#b-doigts").className, n: document.querySelectorAll("#rendu g.fing").length,
       textes: [...document.querySelectorAll("#rendu g.fing")].map((g) => g.textContent.trim()) }),
     basculerDoigts, boutonDoigts: () => $("#b-doigts").click(),

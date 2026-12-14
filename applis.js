@@ -47,6 +47,10 @@
   // 26/11 : Labo Netrunner autonome = appli Android (le téléphone scanne lui-même, sans le PC), publiée en Release GitHub
   // (téléchargement direct, en pièce jointe ; Pages perdait le fichier) ; mise à jour par telephone_pages.publier.
   const APK_LABO = "https://github.com/baptistedezzole-hash/nova-telephone/releases/download/labo-netrunner-tel/labo-netrunner-tel.apk";
+  // 14/12 : Nova Wi-Fi (conservatoire, « Cannes sans Fil ») = appli Android à un bouton. Le lien ouvre l'appli et lance
+  // la connexion ; si elle n'est pas installée, Chrome télécharge l'APK de la Release (à publier : tag nova-wifi-tel).
+  const APK_WIFI = "https://github.com/baptistedezzole-hash/nova-telephone/releases/download/nova-wifi-tel/nova-wifi.apk";
+  const LIEN_WIFI = "intent://connecter#Intent;scheme=nova-wifi;package=fr.nova.wifi;S.browser_fallback_url=" + encodeURIComponent(APK_WIFI) + ";end";
   // Applis du PC (le PC dit lesquelles existent) : icônes et couleurs seulement ici.
   const PC = {
     "atelier-yuno": { titre: "Atelier Yuno musique", court: "Atelier musique", ic: "yuno", teinte: "#ff4fd8" },
@@ -181,6 +185,7 @@
   T.innerHTML = `<div class="tete"><div class="lbl">Nova</div><h2>Applis</h2><div class="etatPc"><i></i><span>…</span></div></div>
 <div class="corps"><h3>Sur le téléphone</h3><div class="grille" data-g="locales"></div>
 <a class="autonome" href="${APK_LABO}" target="_blank" rel="noopener" data-cle="labo-appli"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.labo}</svg><span>Labo Netrunner : version autonome (appli)<small>Le téléphone scanne lui-même, sans le PC</small></span></a>
+<a class="autonome" href="${LIEN_WIFI}" data-cle="wifi-conservatoire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.5a12 12 0 0 1 17 0"/><path d="M6.5 12.8a7.5 7.5 0 0 1 11 0"/><path d="M9.5 16a3.2 3.2 0 0 1 5 0"/><circle cx="12" cy="19" r="1.1" fill="currentColor"/></svg><span>Wi-Fi du conservatoire<small>Un appui : connecté, et reconnecté tout seul</small></span></a>
 <h3>Depuis le PC</h3><div class="grille" data-g="pc"></div>
 <h3>Raccourcis</h3><div class="grille" data-g="raccourcis"></div>
 <h3 data-t="divert">Divertissement</h3><div class="grille" data-g="divert"></div>
