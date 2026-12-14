@@ -1,0 +1,9 @@
+{
+  "note": "2026-12-14 Morceaux en travail du Coach piano (PC, Surface, téléphone : publié avec les pages). Ordre = ordre affiché. Progression : celle d'« Apprentissage partition » (partition.html), jamais recopiée.",
+  "morceaux": [
+    {"id": "dido-sun", "titre": "Dido's Lament", "sous": "Purcell · piano seul, arrangement Ruoshi Sun",
+     "mots": ["dido", "didon", "purcell", "lament", "lamento", "sun"], "page": "partition.html?morceau=dido-sun", "prefixe": "dido-sun/"},
+    {"id": "lacrimosa", "titre": "Lacrimosa", "sous": "Mozart · Thalberg, op. 70 n° 5",
+     "mots": ["lacrimosa", "lacrymosa", "mozart", "thalberg", "requiem"], "page": "partition.html?morceau=lacrimosa", "prefixe": ""}
+  ]
+}

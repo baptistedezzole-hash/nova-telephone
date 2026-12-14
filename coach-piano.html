@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07041a">
+<title>Coach piano</title>
+<!-- 2026-12-14 « Coach piano » : UNE entrée pour tout le piano (PC, Surface, téléphone ; même page publiée partout).
+     Morceaux en travail (morceaux-en-travail.json) -> « Apprentissage partition » (partition.html), progression intacte :
+     cette page ne fait que LIRE la mémoire de partition.html (même origine) et le suivi piano commun ; elle n'écrit rien.
+     Puis exercices (Lecture à vue, Sans piano, Lecture de notes), autres morceaux (appli d'apprentissage de l'ordi), suivi.
+     Ancre #a=…&b=…&l=…&m=pc|surface (mise par coach_piano.py / lecture_vue.adresse) : gardée comme partition.html la garde. -->
+<style>
+:root{--fond:#07041a;--fond2:#120b2e;--texte:#f4efff;--doux:#b9b0d6;--ligne:#2b2156;--accent:#8f7bff;--vert:#8fd8a8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--fond);color:var(--texte)}
+body{font:clamp(15px,2vmin,18px)/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;
+  padding:max(14px,env(safe-area-inset-top)) clamp(14px,4vw,48px) max(20px,env(safe-area-inset-bottom));max-width:980px;margin:0 auto}
+h1{font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--doux);margin:4px 0 18px}
+h2{font-size:clamp(20px,3vh,26px);font-weight:800;margin:26px 0 10px}
+body>h2:first-of-type{margin-top:0}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+a.carte{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:inherit;background:var(--fond2);border:1px solid var(--ligne);
+  border-radius:18px;padding:16px 18px;min-height:96px;transition:border-color .15s,transform .15s}
+a.carte:hover,a.carte:focus-visible{border-color:var(--accent);outline:none;transform:translateY(-1px)}
+a.carte.grand{min-height:130px;background:linear-gradient(160deg,#1d1450,#120b2e)}
+.t{font-size:clamp(19px,2.6vh,24px);font-weight:800}
+.s{color:var(--doux);font-size:14px}
+.p{margin-top:auto;font-size:13px;font-weight:700;color:var(--vert)}
+.p.vide{color:#6e6696;font-weight:600}
+.barre{height:5px;border-radius:3px;background:#241b4d;overflow:hidden;margin-top:6px}
+.barre i{display:block;height:100%;background:var(--vert);border-radius:3px}
+.cible{border-color:var(--accent)!important}
+#suivi{color:var(--doux);font-size:15px;background:var(--fond2);border:1px solid var(--ligne);border-radius:18px;padding:14px 18px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Coach piano</h1>
+
+<h2 id="s-morceaux">Morceaux en travail</h2>
+<div class="grille" id="morceaux"></div>
+
+<h2 id="s-exos">Exercices</h2>
+<div class="grille">
+  <a class="carte" id="c-lecture-vue" href="lecture-vue.html"><span class="t">Lecture à vue</span><span class="s">Mes 15 minutes au clavier</span></a>
+  <a class="carte" id="c-lecture" href="lecture.html"><span class="t">Lecture de notes</span><span class="s">Lire les notes, au micro ou au clavier</span></a>
+  <a class="carte" id="c-sans-piano" href="sans-piano.html"><span class="t">Sans piano</span><span class="s">Notes, intervalles, accords, rythme au doigt</span></a>
+</div>
+
+<div id="bloc-appr" hidden>
+  <h2 id="s-apprentissage">Autres morceaux</h2>
+  <div class="grille">
+    <a class="carte" id="c-appr" href="http://127.0.0.1:47841/"><span class="t">Apprentissage</span><span class="s">Bach, tango et les morceaux importés, sur cet ordi</span></a>
+  </div>
+</div>
+
+<h2 id="s-suivi">Suivi</h2>
+<div id="suivi">Le suivi apparaît dès le premier exercice fait.</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const params = new URLSearchParams(location.search);
+  const lire = (k) => { try { const c = JSON.parse(localStorage.getItem(k) || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } };
+  // ---------- même clé d'appareil que partition.html / lecture-vue.html (jamais envoyée ailleurs) ----------
+  const CONF_LV = "nova-lecture-vue-conf", CLE_OK = /^[0-9a-f]{8}\.[A-Za-z0-9_-]{20,200}$/;
+  const TUNNEL_OK = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/, WIFI_OK = /^https:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}(:\d+)?$/;
+  (function confDeLAncre() {
+    const h = String(location.hash || "").replace(/^#/, "");
+    if (!h) return;
+    const p = new URLSearchParams(h), a = p.get("a") || "";
+    if (CLE_OK.test(a)) {
+      const c = { appareil: a, base: TUNNEL_OK.test(p.get("b") || "") ? p.get("b") : "", local: WIFI_OK.test(p.get("l") || "") ? p.get("l") : "",
+        m: p.get("m") === "surface" ? "surface" : "pc" };
+      try { localStorage.setItem(CONF_LV, JSON.stringify(c)); } catch (e) { /* rien */ }
+    }
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* pas grave */ }
+  })();
+  const conf = lire(CONF_LV);
+  const APP = params.get("m") || (conf ? (conf.m === "surface" ? "surface" : "pc") : "tel");
+  $("#bloc-appr").hidden = APP === "tel";
+
+  // ---------- morceaux en travail (liste publiée avec les pages) ----------
+  const SECOURS = [
+    { id: "dido-sun", titre: "Dido's Lament", sous: "Purcell · piano seul, arrangement Ruoshi Sun", page: "partition.html?morceau=dido-sun", prefixe: "dido-sun/" },
+    { id: "lacrimosa", titre: "Lacrimosa", sous: "Mozart · Thalberg, op. 70 n° 5", page: "partition.html?morceau=lacrimosa", prefixe: "" }];
+  const memP = (lire("nova-partition-1") || {}).v || {};
+  function progres(m) {     // étapes réussies dans « Apprentissage partition » (sa propre mémoire, lue seulement)
+    let ok = 0, vus = 0;
+    for (const k of Object.keys(memP)) {
+      const a = m.prefixe ? k.startsWith(m.prefixe) : !k.includes("/");
+      if (!a) continue;
+      vus++; if (memP[k] && memP[k].ok) ok++;
+    }
+    return { ok, vus };
+  }
+  function carte(m) {
+    const a = document.createElement("a");
+    a.className = "carte grand"; a.href = m.page; a.id = "m-" + m.id;
+    const pr = progres(m);
+    a.innerHTML = '<span class="t"></span><span class="s"></span><span class="p"></span>';
+    a.querySelector(".t").textContent = m.titre;
+    a.querySelector(".s").textContent = m.sous || "";
+    const p = a.querySelector(".p");
+    if (pr.ok) p.textContent = pr.ok + (pr.ok > 1 ? " étapes réussies" : " étape réussie");
+    else { p.textContent = pr.vus ? "Commencé" : "Pas encore commencé"; p.classList.add("vide"); }
+    return a;
+  }
+  function afficher(liste) {
+    const g = $("#morceaux"); g.textContent = "";
+    for (const m of liste) if (m && m.id && m.page) g.appendChild(carte(m));
+    cibler();
+  }
+  afficher(SECOURS);
+  fetch("morceaux-en-travail.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : null)
+    .then((d) => { if (d && Array.isArray(d.morceaux) && d.morceaux.length) afficher(d.morceaux); }).catch(() => {});
+
+  // ---------- suivi (vue commune reçue par les pages piano ; lecture seule) ----------
+  const NOMS = { sol: "clé de sol", fa: "clé de fa", ip: "intervalles", io: "intervalles à l'oreille", ac: "accords", ry: "rythme" };
+  const com = lire("nova-piano-commun-1");
+  if (com && com.faits && Object.keys(com.faits).length) {
+    const morceaux = Object.entries(com.faits).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 4)
+      .map(([k, n]) => (NOMS[k] || k) + " : " + n);
+    if (morceaux.length) $("#suivi").textContent = "Exercices faits — " + morceaux.join(" · ") + ". Le bilan complet : demande « mon bilan piano » à Nova.";
+  }
+
+  // ---------- section demandée (?section=morceaux|exos|apprentissage|suivi|lecture|lecture-vue|sans-piano) ----------
+  function cibler() {
+    const s = String(params.get("section") || "").replace(/[^\w-]/g, ""); if (!s) return;
+    const el = $("#c-" + s) || $("#m-" + s) || $("#s-" + s);
+    if (!el) return;
+    if (el.classList.contains("carte")) el.classList.add("cible");
+    el.scrollIntoView({ block: "center" });
+  }
+  window.NovaCoach = { app: APP, morceaux: () => [...document.querySelectorAll("#morceaux .carte")].map((a) => ({ id: a.id.slice(2), href: a.getAttribute("href"), p: a.querySelector(".p").textContent })) };
+})();
+</script>
+</body>
+</html>

@@ -8,7 +8,7 @@ const REVISION = "2026-12-12-mini-nova";   // changer cette ligne = les téléph
 const RACINE = new URL("./", self.location.href).pathname;
 const COQUILLE = ["", "index.html", "appli.js", "reveil.html", "video.js", "bureau.js", "montrer.js", "manifest.webmanifest",
   "icone-180.png", "icone-192.png", "icone-512.png", "icone-masquable-192.png", "icone-masquable-512.png",
-  "cartable-tel.js", "applis.js", "mode-coach.js", "lecture.html", "lecture-vue.html", "sans-piano.html", "partition.html", "doigtes-partition.json", "labo.html"].map(f => RACINE + f);   // 25/11 (5) : tiroir Applis + Lecture de notes hors ligne
+  "cartable-tel.js", "applis.js", "mode-coach.js", "lecture.html", "lecture-vue.html", "sans-piano.html", "partition.html", "doigtes-partition.json", "labo.html", "coach-piano.html", "morceaux-en-travail.json"].map(f => RACINE + f);   // 25/11 (5) : tiroir Applis + Lecture de notes hors ligne
 // 25/11 : le Cartable (cartable/…) est gardé en entier pour s'ouvrir hors ligne ; sa liste est dans cartable/liste.json.
 const CARTABLE = RACINE + "cartable/";
 
@@ -67,7 +67,7 @@ self.addEventListener("fetch", e => {
   if (u.pathname === RACINE + "sw.js" || u.pathname === RACINE + "version.json") return;
   if (r.mode === "navigate") {
     const p = u.pathname === RACINE || u.pathname === RACINE + "index.html" ? RACINE : u.pathname;
-    if (p === RACINE || p === RACINE + "reveil.html" || p === RACINE + "lecture.html" || p === RACINE + "lecture-vue.html" || p === RACINE + "sans-piano.html" || p === RACINE + "partition.html" || p === RACINE + "labo.html") e.respondWith(servir(e, p));
+    if (p === RACINE || p === RACINE + "reveil.html" || p === RACINE + "lecture.html" || p === RACINE + "lecture-vue.html" || p === RACINE + "sans-piano.html" || p === RACINE + "partition.html" || p === RACINE + "coach-piano.html" || p === RACINE + "labo.html") e.respondWith(servir(e, p));
     else if (p.startsWith(CARTABLE + "interface/")) e.respondWith(servir(e, p.endsWith("/") ? p + "index.html" : p));
     return;
   }

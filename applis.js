@@ -39,7 +39,9 @@
     { cle: "cartable", titre: "Cartable", ic: "cartable", teinte: "#e7a35c", url: "cartable/interface/index.html", hl: true },
     // 05/12 : UNE entrée « Piano » = menu commun (lecture-vue.html) : séance au piano, Coach sans piano, exercices au doigt,
     // lecture de notes libre ; les trois pages se relient entre elles (lecture.html, sans-piano.html), toutes hors ligne.
-    { cle: "lecture-vue", titre: "Piano", ic: "lecture", teinte: "#ffd27a", url: "lecture-vue.html", hl: true, micro: true },
+    // 14/12 : « Coach piano » = UNE entrée (morceaux en travail Dido/Lacrimosa, lecture à vue, lecture de notes, sans piano, suivi).
+    { cle: "coach-piano", titre: "Coach piano", ic: "lecture", teinte: "#ffd27a", url: "coach-piano.html", hl: true, micro: true },
+    { cle: "lecture-vue", titre: "Piano", ic: "lecture", teinte: "#ffd27a", url: "lecture-vue.html", hl: true, micro: true, cache: true },   // gardée pour montrer.js / NovaApplis.lancer
     { cle: "labo", titre: "Labo Netrunner", ic: "labo", teinte: "#3df2e0", url: "labo.html", hl: true },   // 26/11 : mesures servies par le PC
   ];
   // 26/11 : Labo Netrunner autonome = appli Android (le téléphone scanne lui-même, sans le PC), publiée en Release GitHub
@@ -213,7 +215,7 @@
   function dessiner() {
     const g = n => T.querySelector(`[data-g="${n}"]`);
     let i = 0;
-    g("locales").replaceChildren(...LOCALES.map(o => tuile(o, "hors ligne", false, () => ouvrirLocale(o), i++)));
+    g("locales").replaceChildren(...LOCALES.filter(o => !o.cache).map(o => tuile(o, "hors ligne", false, () => ouvrirLocale(o), i++)));
     const cles = (listePc || Object.keys(PC).map(cle => ({ cle }))).filter(a => PC[a.cle]);
     g("pc").replaceChildren(...cles.map(a => tuile({ cle: a.cle, ...PC[a.cle] }, "PC", pcOk === false || !navigator.onLine, b => ouvrirPc(a.cle, b), i++)));
     g("raccourcis").replaceChildren(...RACCOURCIS.filter(r => r.ok()).map(r => tuile(r, "", r.reseau && !navigator.onLine, () => {
