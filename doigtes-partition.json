@@ -2124,6 +2124,203 @@
      }
     }
    ]
+  },
+  "czibulka-winters-tale": {
+   "portees": [
+    {
+     "1": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "1",
+        "5",
+        "4",
+        null
+       ]
+      ]
+     },
+     "2": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "2",
+        "1",
+        "2"
+       ]
+      ]
+     },
+     "3": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "5",
+        null,
+        null,
+        null,
+        "1",
+        "2"
+       ]
+      ]
+     },
+     "4": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "5",
+        "1 4"
+       ],
+       [
+        "1",
+        "2",
+        null
+       ]
+      ]
+     },
+     "5": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "1",
+        null,
+        null,
+        null
+       ]
+      ]
+     },
+     "6": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "5",
+        null,
+        null
+       ]
+      ]
+     },
+     "7": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "2",
+        "1",
+        "4",
+        null,
+        null,
+        null
+       ]
+      ]
+     },
+     "8": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "1",
+        null,
+        null
+       ]
+      ]
+     },
+     "9": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "2",
+        "4",
+        "3",
+        "4",
+        null
+       ]
+      ]
+     },
+     "10": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "3",
+        null,
+        null,
+        null,
+        null
+       ]
+      ]
+     },
+     "11": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "1",
+        "3",
+        "2",
+        "3",
+        "2"
+       ]
+      ]
+     },
+     "12": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "3",
+        null,
+        null,
+        null,
+        null
+       ]
+      ]
+     }
+    },
+    {
+     "1": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "5",
+        "4 2 1",
+        "5",
+        "4 2 1"
+       ]
+      ]
+     },
+     "9": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "3 1",
+        "4 2"
+       ]
+      ]
+     },
+     "10": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "3 1",
+        null,
+        "4 2"
+       ]
+      ]
+     },
+     "11": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "3 1",
+        null
+       ]
+      ]
+     },
+     "12": {
+      "statut": "imprimé",
+      "voix": [
+       [
+        "3 1",
+        null
+       ]
+      ]
+     }
+    }
+   ],
+   "source": "imprimés dans la partition (MusicXML <fingering>), ajoutés par coach_piano.py"
   }
  }
 }
