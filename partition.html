@@ -482,13 +482,18 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       parties: { 1: [1, 4], 2: [5, 8], 3: [9, 12], 0: [1, 12] }, ordre: [1, 2, 3, 0] },
   };
   const LISTE_MO = ["dido-sun", "lacrimosa"];     // Dido's Lament (Ruoshi Sun) en premier (10/12)
-  const CPM = 12;                              // croches par mesure (12/8 et 3/2)
+  // 14/12 : morceaux ajoutés par « coach_piano.py ajouter » (MusicXML -> jetons). Ne pas éditer à la main entre les deux marqueurs.
+  /* MORCEAUX-AJOUTES:debut */
+  const AJOUTES = {};
+  /* MORCEAUX-AJOUTES:fin */
+  for (const k of Object.keys(AJOUTES)) if (!MORCEAUX[k]) { MORCEAUX[k] = AJOUTES[k]; LISTE_MO.push(k); }
+  let CPM = 12, UQ = 2;                        // CPM = unités par mesure, UQ = unités par noire (Dido, Lacrimosa : croches, 12 et 2)
   const NOMS = ["do", "ré", "mi", "fa", "sol", "la", "si"], LETTRES = "CDEFGAB", DEMI = [0, 2, 4, 5, 7, 9, 11];
   const NOM_PC = ["do", "do♯", "ré", "mi♭", "mi", "fa", "fa♯", "sol", "sol♯", "la", "si♭", "si"];
   function hauteurDe(s) {
-    const m = /^([A-G])(#|b)?(\d)(!)?$/.exec(s); if (!m) throw new Error("hauteur illisible : " + s);
-    const l = LETTRES.indexOf(m[1]), alt = m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0, oct = +m[3];
-    return { pas: m[1], l, alt, oct, force: !!m[4], midi: DEMI[l] + alt + 12 * (oct + 1), nom: NOMS[l] + (alt > 0 ? "♯" : alt < 0 ? "♭" : "") };
+    const m = /^([A-G])(##|#|bb|b)?(\d)(!)?$/.exec(s); if (!m) throw new Error("hauteur illisible : " + s);
+    const l = LETTRES.indexOf(m[1]), alt = { "##": 2, "#": 1, "bb": -2, "b": -1 }[m[2]] || 0, oct = +m[3];
+    return { pas: m[1], l, alt, oct, force: !!m[4], midi: DEMI[l] + alt + 12 * (oct + 1), nom: NOMS[l] + (alt > 1 ? "𝄪" : alt < -1 ? "𝄫" : alt > 0 ? "♯" : alt < 0 ? "♭" : "") };
   }
   function jeton(s) {
     s = s.trim();
@@ -504,6 +509,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function construire(id) {
     MO = MORCEAUX[id] || MORCEAUX[LISTE_MO[0]];
     PORTEES = MO.portees; MAIN_DEF = MO.main; DEB = MO.deb; FIN = MO.fin; PARTIES = MO.parties; ORDRE = MO.ordre;
+    CPM = MO.cpm || 12; UQ = MO.uq || 2;
     VOIX = PORTEES.map((P) => { const o = {}; for (let m = DEB; m <= FIN; m++) { const v = P[m]; o[m] = (typeof v === "string" ? [v] : [v.v1, v.v2, v.v3].filter(Boolean)).map((x) => x.split(",").map(jeton)); } return o; });
     EVTS = [];
     CLE_AU_DEBUT = PORTEES.map(() => ({}));       // clé de chaque portée au début de chaque mesure
@@ -525,8 +531,19 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
 
   // ---------- MusicXML d'un extrait (fabriqué ici : notes, liaisons, altérations, ligatures, deux voix) ----------
-  const DUREES = { 1: ["eighth", 0], 2: ["quarter", 0], 3: ["quarter", 1], 4: ["half", 0], 6: ["half", 1], 7: ["half", 2], 8: ["whole", 0], 12: ["whole", 1] };
-  const typeXml = (d) => "<type>" + DUREES[d][0] + "</type>" + "<dot/>".repeat(DUREES[d][1]);
+  // 14/12 : durée en unités (UQ par noire) -> figure, points, triolet (Dido et Lacrimosa : mêmes figures qu'avant)
+  const FIGURES = [["breve", 8], ["whole", 4], ["half", 2], ["quarter", 1], ["eighth", 0.5], ["16th", 0.25], ["32nd", 0.125], ["64th", 0.0625]];
+  function figure(d) {
+    const q = d / UQ;
+    for (const tri of [false, true]) {
+      const qq = tri ? q * 3 / 2 : q;
+      for (const [t, b] of FIGURES) for (let k = 0; k <= 2; k++) if (Math.abs(b * (2 - 1 / 2 ** k) - qq) < 1e-9) return { t, k, tri };
+    }
+    return null;
+  }
+  const DUREES = { has: (d) => !!figure(d) };
+  const typeXml = (d) => { const f = figure(d); return "<type>" + f.t + "</type>" + "<dot/>".repeat(f.k); };
+  const tmXml = (d) => (figure(d).tri ? "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>" : "");
   const CLES = { G: "<sign>G</sign><line>2</line>", F: "<sign>F</sign><line>4</line>" };
   // 10/12 : doigtés proposés (doigtes-partition.json) : portees[p][mesure].voix[v][jeton] = « 5p 2 1 » (accord, du grave à l'aigu), « 3-4 » = substitution, p = pédale (non affiché)
   let DOIGTS = null;
@@ -550,28 +567,38 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       x += '<part id="P' + (p + 1) + '">';
       for (let m = a; m <= b; m++) {
         x += '<measure number="' + m + '">';
-        if (m === a) x += "<attributes><divisions>1</divisions><key><fifths>" + MO.fifths + "</fifths><mode>minor</mode></key><time><beats>" + MO.beats + "</beats><beat-type>" + MO.beatType + "</beat-type></time><clef>" + CLES[CLE_AU_DEBUT[p][m]] + "</clef></attributes>";
+        if (m === a) x += "<attributes><divisions>" + UQ + "</divisions><key><fifths>" + MO.fifths + "</fifths><mode>" + (MO.mode || "minor") + "</mode></key><time><beats>" + MO.beats + "</beats><beat-type>" + MO.beatType + "</beat-type></time><clef>" + CLES[CLE_AU_DEBUT[p][m]] + "</clef></attributes>";
         const voix = VOIX[p][m], deux = voix.length > 1, etat = {};
         const altDe = (h) => { const k = h.pas + h.oct; return k in etat ? etat[k] : (MO.alt[h.pas] || 0); };
         voix.forEach((jl, v) => {
           if (v) x += "<backup><duration>" + CPM + "</duration></backup>";
           let pos = 0;
-          const croche = (i) => i >= 0 && i < jl.length && jl[i].k === "n" && jl[i].d === 1;
+          const croche = (i) => i >= 0 && i < jl.length && jl[i].k === "n" && jl[i].d < UQ;
           const posDe = []; { let q = 0; for (const j of jl) { posDe.push(q); if (j.k !== "cle") q += j.d; } }
+          // triolets : crochet « 3 » ouvert au premier, fermé quand le groupe fait un temps (noire) ou à la première note normale
+          const tup = jl.map(() => ""); { let o = -1, acc = 0; jl.forEach((j, i) => {
+            if (j.k === "cle") return;
+            const tri = j.k !== "x" && figure(j.d) && figure(j.d).tri;
+            if (!tri) { if (o >= 0) { tup[o] = tup[o] === "start" ? "" : "stop"; o = -1; acc = 0; } return; }
+            if (o < 0) { tup[i] = "start"; acc = 0; }
+            o = i; acc += j.d;
+            if (acc % UQ === 0) { tup[i] = tup[i] === "start" ? "" : "stop"; o = -1; acc = 0; }
+          }); if (o >= 0) tup[o] = tup[o] === "start" ? "" : "stop"; }
+          const tupXml = (i) => (tup[i] ? '<tuplet type="' + tup[i] + '"/>' : "");
           jl.forEach((j, i) => {
             if (j.k === "cle") { x += "<attributes><clef>" + CLES[j.cle] + "</clef></attributes>"; return; }
             if (j.k === "x") {           // silence invisible (un <forward> fait perdre le temps des notes suivantes à Verovio)
-              x += DUREES[j.d] ? '<note print-object="no"><rest/><duration>' + j.d + "</duration><voice>" + (v + 1) + "</voice>" + typeXml(j.d) + "</note>"
+              x += DUREES.has(j.d) ? '<note print-object="no"><rest/><duration>' + j.d + "</duration><voice>" + (v + 1) + "</voice>" + typeXml(j.d) + tmXml(j.d) + "</note>"
                 : "<forward><duration>" + j.d + "</duration></forward>";
               pos += j.d; return;
             }
             if (j.k === "r") {
               x += "<note><rest" + (j.d === CPM ? ' measure="yes"' : "") + "/><duration>" + j.d + "</duration><voice>" + (v + 1) + "</voice>" +
-                (j.d === CPM ? "" : typeXml(j.d)) + "</note>";
+                (j.d === CPM ? "" : typeXml(j.d) + tmXml(j.d)) + (tup[i] ? "<notations>" + tupXml(i) + "</notations>" : "") + "</note>";
               pos += j.d; return;
             }
             let beam = "";
-            if (j.d === 1) {
+            if (j.d < UQ) {
               const temps = Math.floor(posDe[i] / MO.ligature);
               const av = croche(i - 1) && Math.floor(posDe[i - 1] / MO.ligature) === temps, ap = croche(i + 1) && Math.floor(posDe[i + 1] / MO.ligature) === temps;
               beam = av && ap ? "continue" : av ? "end" : ap ? "begin" : "";
@@ -581,14 +608,14 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
               let acc = "";
               if (!j.fin) {
                 const voulu = h.alt;
-                if (altDe(h) !== voulu || h.force) acc = voulu > 0 ? "sharp" : voulu < 0 ? "flat" : "natural";
+                if (altDe(h) !== voulu || h.force) acc = voulu > 1 ? "double-sharp" : voulu < -1 ? "flat-flat" : voulu > 0 ? "sharp" : voulu < 0 ? "flat" : "natural";
                 etat[h.pas + h.oct] = voulu;
               }
               x += "<note>" + (k ? "<chord/>" : "") + "<pitch><step>" + h.pas + "</step>" + (h.alt ? "<alter>" + h.alt + "</alter>" : "") + "<octave>" + h.oct + "</octave></pitch>" +
                 "<duration>" + j.d + "</duration>" + (j.fin ? '<tie type="stop"/>' : "") + (j.lie ? '<tie type="start"/>' : "") +
-                "<voice>" + (v + 1) + "</voice>" + typeXml(j.d) + (acc ? "<accidental>" + acc + "</accidental>" : "") +
+                "<voice>" + (v + 1) + "</voice>" + typeXml(j.d) + (acc ? "<accidental>" + acc + "</accidental>" : "") + tmXml(j.d) +
                 (deux ? "<stem>" + (v ? "down" : "up") + "</stem>" : "") + (beam && !k ? '<beam number="1">' + beam + "</beam>" : "") +
-                ((j.fin || j.lie || (dg && dg[k])) ? "<notations>" + (j.fin ? '<tied type="stop"/>' : "") + (j.lie ? '<tied type="start"/>' : "") + doigtXml(dg && dg[k], haut) + "</notations>" : "") + "</note>";
+                ((j.fin || j.lie || (dg && dg[k]) || (tup[i] && !k)) ? "<notations>" + (j.fin ? '<tied type="stop"/>' : "") + (j.lie ? '<tied type="start"/>' : "") + (k ? "" : tupXml(i)) + doigtXml(dg && dg[k], haut) + "</notations>" : "") + "</note>";
             });
             pos += j.d;
           });
@@ -702,7 +729,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     for (const e of tm) for (const id of e.on || []) {
       let h = null; try { const v = tk.getMIDIValuesForElement(id); h = v && typeof v.pitch === "number" ? v.pitch : null; } catch (x) { h = null; }
       if (h === null || !portee.has(id)) continue;
-      const k = (Math.round(e.qstamp * 2) + (a - DEB) * CPM) + ":" + portee.get(id) + ":" + h;
+      const k = (Math.round(e.qstamp * UQ) + (a - DEB) * CPM) + ":" + portee.get(id) + ":" + h;
       if (!parCle.has(k)) parCle.set(k, []); parCle.get(k).push(id);
     }
     let manque = 0;
@@ -716,7 +743,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
           if (pp !== ev.p || hh !== ev.midi || Math.floor(tt / CPM) + DEB !== ev.m) continue;
           const d = Math.abs(tt - ev.t); if (d < dist) { dist = d; best = ids; }
         }
-        if (best && dist <= 2) ev.ids = best;
+        if (best && dist <= UQ) ev.ids = best;
       }
       if (!ev.ids.length) manque++;
       for (const id of ev.ids) {                  // le nom de la note, à droite de sa tête (affiché ou non : option)
@@ -1108,7 +1135,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const DANS = new Set(["juste", "avance", "retard"]);
   function tempoDe(p, e) { const v = M.v[cleV(p, e)]; return v && v.tempo >= TEMPO_MIN && v.tempo <= TEMPO_MAX ? v.tempo : TEMPO_DEB; }
   function preparerRythme() {
-    const D = ETAPES[E.etape], T = E.enBoucle && E.tempoB ? E.tempoB : tempoDe(E.p, E.etape), croMs = 30000 / T, noireMs = 2 * croMs, [a, b] = E.zone;
+    const D = ETAPES[E.etape], T = E.enBoucle && E.tempoB ? E.tempoB : tempoDe(E.p, E.etape), croMs = 60000 / (T * UQ), noireMs = 60000 / T, [a, b] = E.zone;
     const tol = [12, 20, 30].includes(+M.opt.tol) ? +M.opt.tol : 20;
     RY = { tap: D.rythme === "tap", T, croMs, noireMs, lim: noireMs * tol / 100, tol, phase: "pret", t0: 0, now: -1e12, dernier: -1e12, trop: 0, idx: -1,
       att: E.items.map((it, i) => ({ i, t: (it.t - (a - DEB) * CPM) * croMs, notes: it.notes, ev: it.ev, j: null, d: null })),
@@ -1134,14 +1161,14 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const R = RY; if (!R || R.phase !== "pret" || !E || E.fini) return;
     if (typeof q !== "number") q = performance.now();
     arreterEcoute();
-    const compte = 6 * R.noireMs;          // une mesure de 3/2 = 6 noires
+    const NB = Math.max(1, Math.round(CPM / UQ)), compte = NB * R.noireMs;          // une mesure de décompte (3/2 : 6 noires ; 3/4 : 3…)
     let c = null;
     if (!TEST) try { c = ctxAudio(); if (c.state !== "running") c = null; } catch (e) { c = null; }
     if (c) {
-      const tA0 = c.currentTime + 0.3 + compte / 1000, nb = Math.round(6 + R.finMs / R.noireMs);
+      const tA0 = c.currentTime + 0.3 + compte / 1000, nb = Math.round(NB + R.finMs / R.noireMs);
       R.t0 = versPerf(c, tA0); R.audio = true;
       R.gMetro = c.createGain(); R.gMetro.gain.value = M.opt.metro ? 1 : 0; R.gMetro.connect(c.destination);
-      for (let k = 0; k < nb; k++) tic1(c, tA0 + (k - 6) * R.noireMs / 1000, k % 6 === 0, k < 6 ? c.destination : R.gMetro);
+      for (let k = 0; k < nb; k++) tic1(c, tA0 + (k - NB) * R.noireMs / 1000, k % NB === 0, k < NB ? c.destination : R.gMetro);
     } else R.t0 = q + 300 + compte;
     R.phase = "compte"; R.now = q; R.dernier = q;
     panneauRythme();
@@ -1163,7 +1190,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     now = R.now = Math.max(R.now, now);
     const t = now - R.t0;
     if (t < -R.lim * 2) {
-      const n = borne(Math.floor((t + 6 * R.noireMs) / R.noireMs) + 1, 1, 6);
+      const NB = Math.max(1, Math.round(CPM / UQ)), n = borne(Math.floor((t + NB * R.noireMs) / R.noireMs) + 1, 1, NB);
       if (n >= 1) { const m = $("#msg"); const s = "Décompte… " + n; if (m.textContent !== s) message(s); }
     } else if (R.phase === "compte") { R.phase = "jeu"; message(""); panneauRythme(); }
     let change = false;
