@@ -732,12 +732,37 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     }
     // les mesures dessinées, dans l'ordre (pour toucher / glisser une mesure, griser, encadrer)
     const gm = [...$("#rendu").querySelectorAll("g.measure")], mes = gm.length === b - a + 1 ? gm.map((g, i) => ({ m: a + i, g })) : [];
+    gm.forEach(ecarterDoigts);
     rendu = { mo: MO.id, p, a, b, L, manque, mes, dg: doigtesOn() + ":" + !!DOIGTS };
     return true;
   }
 
+  // 14/12 : deux doigtés posés au même endroit (3 voix sur une portée, ex. Dido m. 32) : le plus loin de la portée s'écarte (vers le haut au-dessus, vers le bas dessous)
+  function ecarterDoigts(mes) {
+    const fs = [...mes.querySelectorAll("g.fing")]; if (fs.length < 2) return;
+    const sts = [...mes.querySelectorAll(":scope > g.staff")].map((s) => s.getBoundingClientRect()).filter((r) => r.height > 0); if (!sts.length) return;
+    const encre = (r) => ({ l: r.left + r.width * 0.12, r: r.right - r.width * 0.12, t: r.top + r.height * 0.22, b: r.bottom - r.height * 0.22 });
+    const l = fs.map((g) => {
+      const r = g.getBoundingClientRect(); if (!r.width) return null;
+      const cy = (r.top + r.bottom) / 2, st = sts.reduce((x, s) => (Math.abs((s.top + s.bottom) / 2 - cy) < Math.abs((x.top + x.bottom) / 2 - cy) ? s : x));
+      const haut = cy < (st.top + st.bottom) / 2;
+      return { g, e: encre(r), haut, d: haut ? st.top - r.bottom : r.top - st.bottom };
+    }).filter(Boolean).sort((x, y) => x.d - y.d);   // les plus proches de la portée d'abord : ils ne bougent pas
+    const poses = [];
+    for (const f of l) {
+      let dy = 0;
+      for (let k = 0; k < 6; k++) {
+        const c = poses.find((o) => Math.min(o.r, f.e.r) - Math.max(o.l, f.e.l) > 0.5 && Math.min(o.b, f.e.b + dy) - Math.max(o.t, f.e.t + dy) > 0.5);
+        if (!c) break;
+        dy = f.haut ? dy - (f.e.b + dy - c.t + 1) : dy + (c.b - (f.e.t + dy) + 1);
+      }
+      if (dy) { const m = f.g.getScreenCTM(); if (m && m.d) f.g.setAttribute("transform", "translate(0," + (dy / m.d).toFixed(1) + ")"); }
+      poses.push({ l: f.e.l, r: f.e.r, t: f.e.t + dy, b: f.e.b + dy });
+    }
+  }
+
   // ---------- l'exercice ----------
-  let E = null;              // { p, etape, items, cur, pris:Set, fautes, fautif, debut, fini, starts, mode, hOk, nOk }
+  let E = null;             // { p, etape, items, cur, pris:Set, fautes, fautif, debut, fini, starts, mode, hOk, nOk }
   function modeDe(etape) { return ETAPES[etape].rythme ? "rythme" : ETAPES[etape].chant ? M.opt.chant : "midi"; }
   // ---------- 14/12 BOUCLE : une ou plusieurs mesures en boucle, et une sous-boucle dedans (retour d'un geste à la boucle parente) ----------
   // BL = { p, a, b, s: [a, b] | null } ; ATT = mesure touchée en attente de la 2e { m } ; rien n'est gardé (l'acquis et le suivi ne bougent pas)
