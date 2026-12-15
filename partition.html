@@ -692,15 +692,21 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   // puis la droite, puis MG jouée + MD chantée, puis les deux mains. L'acquis est rangé par étape : changer d'ordre ne perd rien.
   const MG_DABORD = () => M.opt.ordre !== "d";
   const etapesMains = () => (MG_DABORD() ? ["mg-chant", "mg-joue", "md-chant", "md-joue"] : ["md-chant", "md-joue", "mg-chant", "mg-joue"]);
-  const etapesRythme = () => (MG_DABORD() ? ["rythme-mg", "rythme-md", "rythme-deux", "mesure-mg", "mesure-md", "mesure-deux"] : ["rythme-md", "rythme-mg", "rythme-deux", "mesure-md", "mesure-mg", "mesure-deux"]);
+  // 15/12 : règle générale, le RYTHME D'ABORD : dans chaque partie de chaque morceau, le rythme seul (une touche, au clavier ou en tapant,
+  // avec le métronome) vient avant de chanter ou de jouer les notes. « En mesure » (les vraies notes avec la barre) reste à la fin.
+  const etapesTap = () => (MG_DABORD() ? ["rythme-mg", "rythme-md", "rythme-deux"] : ["rythme-md", "rythme-mg", "rythme-deux"]);
+  const etapesMesure = () => (MG_DABORD() ? ["mesure-mg", "mesure-md", "mesure-deux"] : ["mesure-md", "mesure-mg", "mesure-deux"]);
   // 10/12 : une main sans aucune note dans la partie (Dido m. 0-4 : main droite en silences) -> ses étapes sautent (pas d'exercice vide)
-  const etapesDe = (p) => (p === 0 ? ["tout"] : [...etapesMains(), "mg-joue-chant", "deux", ...(MO.rythme && MO.rythme.includes(p) ? etapesRythme() : [])]
+  const etapesDe = (p) => (p === 0 ? ["tout"] : [...etapesTap(), ...etapesMains(), "mg-joue-chant", "deux", ...(MO.rythme && MO.rythme.includes(p) ? etapesMesure() : [])]
     .filter((e) => !PARTIES[p] || (ETAPES[e].duo ? groupesDe(p, "G").length && groupesDe(p, "D").length : groupesDe(p, ETAPES[e].mains).length)));
   let SEQ = [];
   const refaireSeq = () => { SEQ = []; for (const p of ORDRE) for (const e of etapesDe(p)) SEQ.push([p, e]); };
   const cleV = (p, e) => MO.prefixe + p + ":" + e;      // Lacrimosa : clés d'avant (acquis gardé) ; Dido (Sun) : « dido-sun/p:e »
   const valide = (p, e) => !!(M.v[cleV(p, e)] && M.v[cleV(p, e)].ok);
-  function coachProchain() { for (const [p, e] of SEQ) if (!valide(p, e)) return [p, e]; return [0, "tout"]; }
+  // 15/12 : progression d'avant la règle « rythme d'abord » : une partie déjà commencée (une étape de notes validée) ne renvoie pas
+  // au rythme (pas de retour en arrière forcé) ; ses étapes rythme restent là, au choix, et rien de l'acquis ne change.
+  const sautable = (p, e) => ETAPES[e].rythme === "tap" && !valide(p, e) && etapesDe(p).some((x) => !ETAPES[x].rythme && valide(p, x));
+  function coachProchain() { for (const [p, e] of SEQ) if (!valide(p, e) && !sautable(p, e)) return [p, e]; return [0, "tout"]; }
   function sequenceApres(p, e) { const i = SEQ.findIndex((s) => s[0] === p && s[1] === e); return SEQ[(i + 1) % SEQ.length]; }
 
   function groupesDe(p, mains, z) {          // z = [a, b] : la boucle en cours (sinon la partie)
@@ -1014,7 +1020,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       if (!E.reussie) return lancer(E.p, E.etape);
       // 10/12 : réussie là où il en était -> la suite du coach ; réussie en révision (revenu en arrière) -> l'étape juste après, pas plus loin
       const i = SEQ.findIndex((x) => x[0] === E.p && x[1] === E.etape);
-      const [p, e] = !E.front && i >= 0 && i + 1 < SEQ.length ? SEQ[i + 1] : coachProchain();
+      let k = i + 1; while (k < SEQ.length && sautable(SEQ[k][0], SEQ[k][1])) k++;
+      const [p, e] = !E.front && i >= 0 && k < SEQ.length ? SEQ[k] : coachProchain();
       return lancer(p, e);
     }
     clore(false);
@@ -1509,18 +1516,11 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       return;
     }
     if (M.opt.cont && E.fautif && E.cur + 1 < E.items.length && E.items[E.cur + 1].notes.includes(n)) { avancer(); return noteOn(n, q); }
-    if (E.rep && suivreReprise(n)) return;
+    // 15/12 : plus AUCUN retour automatique au début (ni d'une phrase, ni de la partie), que ce soit sur la première note
+    // ou après une faute : la position ne bouge que s'il le demande (A0 / « Recommencer », ou en touchant une mesure).
     const ps = phraseDe(E.cur);
     let recent = false;                                            // rejouer ce qui vient d'être réussi : aucune pénalité
     for (let i = Math.max(ps, E.cur - 12); i < E.cur; i++) if (E.items[i].notes.includes(n)) { recent = true; break; }
-    for (let k = E.starts.length - 1; k >= 0; k--) {             // reprendre au début d'une phrase (ou de la partie) : l'exercice repart de là
-      const s = E.starts[k];
-      if (s >= E.cur || !E.items[s].notes.includes(n)) continue;
-      E.rep = { i: s, pris: new Set(), ok: 0 };
-      if (!recent) E.rep.ok = 1;                                   // sans ambiguïté : on repart tout de suite
-      suivreReprise(n);
-      return;
-    }
     if (recent) return;
     const manque = it.notes.filter((x) => !E.pris.has(x));
     if (manque.some((x) => x % 12 === n % 12)) return faute(octaveFausse(n, manque));     // 10/12 : la bonne note à la mauvaise octave = faute
@@ -2478,7 +2478,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     return h;
   }
   // 10/12 : changer de partie sans rien effacer (les étapes validées et le suivi restent) ; ‹ › et le sélecteur
-  function etapeCible(p) { const l = etapesDe(p); return l.find((e) => !valide(p, e)) || l[l.length - 1]; }
+  function etapeCible(p) { const l = etapesDe(p); return l.find((e) => !valide(p, e) && !sautable(p, e)) || l[l.length - 1]; }
   function allerPartie(d) {
     if (!E) return;
     const i = ORDRE.indexOf(E.p) + d; if (i < 0 || i >= ORDRE.length) return;
@@ -2595,7 +2595,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     notesDe, ecouterPartie, ecouterMenu, arreterEcoute, ecoute: () => ({ on: EC.on, quoi: EC.quoi, notes: EC.notes, charges: EC.charges, err: EC.err, duree: EC.duree,
       son: document.querySelectorAll("#rendu g.note.pt-son").length }),
     attendu: () => { if (!E || !E.items[E.cur]) return null; let j = E.cur; if (ETAPES[E.etape].duo) while (E.items[j] && !E.items[j].notes.length) j++; return E.items[j] ? E.items[j].notes.slice() : []; },
-    items: () => (E ? E.items.map((x) => ({ t: x.t, notes: x.notes, nom: x.nom, md: x.md, voix: x.voix ? x.voix.pc : undefined })) : null),
+    items: () => (E ? E.items.map((x) => ({ t: x.t, notes: x.notes, nom: x.nom, md: x.md, voix: x.voix ? x.voix.pc : undefined, oct: x.oct })) : null),
     etat: () => ({ mo: MO.id, p: E && E.p, etape: E && E.etape, mode: E && E.mode, cur: E && E.cur, n: E && E.items.length, fautes: E && E.fautes, fini: E && E.fini, reussie: E && E.reussie,
       starts: E && E.starts, msg: $("#msg").textContent, msgErr: $("#msg").className === "err", manque: rendu.manque, v: M.v, opt: M.opt, file: fileLire().filter((e) => e.type === "pt").length }),
     evts: () => EVTS.map((e) => ({ p: e.p, m: e.m, t: e.t, midi: e.midi, nom: e.nom, main: e.main, fin: e.fin, ids: e.ids.length })),
