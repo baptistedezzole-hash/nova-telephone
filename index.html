@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="6c22e12ce1cec92e">
+<meta name="nova-version" content="6bf56432dfef457c">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -114,30 +114,37 @@ header #btnLibre, header #btnVideo { white-space: nowrap; } header #btnReglages 
 #etat.ecoute { color: rgba(169, 200, 255, .8); } #etat.reflechit { color: rgba(255, 201, 138, .75); }
 #etat.parle { color: rgba(243, 166, 208, .78); } #etat.permission { color: var(--or); }
 #etat.connexion, #etat.erreur { color: rgba(255, 143, 134, .8); }
-/* 2026-11-12 bouton Annuler : une pilule de verre au bas de la scène, visible seulement pendant un envoi, une réflexion ou une réponse */
-#btnAnnuler { position: absolute; z-index: 4; left: 50%; bottom: 6px; display: flex; align-items: center; gap: 9px; height: 46px; min-width: 150px;
-  padding: 0 22px 0 16px; border-radius: 999px; justify-content: center; font-size: 15.5px; font-weight: 520; letter-spacing: .01em; color: #f6ecd3;
-  background: radial-gradient(120% 140% at 50% 0%, rgba(233, 214, 168, .14), rgba(255, 255, 255, .02) 70%), rgba(12, 15, 28, .78);
+/* 2026-12-15 DEUX boutons qu'on ne confond jamais (avant : un seul Annuler qui coupait la voix ET jetait les messages ET arrêtait Nova).
+   « Chut » (haut-parleur barré, bleu) : coupe seulement la voix en cours. « Annuler » (croix dorée) : annule le dernier message envoyé,
+   en deux appuis (le premier le fait passer en « Annuler ? » rouge quelques secondes). Au bas de la scène, côte à côte. */
+#actionsScene { position: absolute; z-index: 4; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; gap: 12px; pointer-events: none; }
+.btnAct { display: none; align-items: center; justify-content: center; gap: 9px; height: 46px; min-width: 118px; padding: 0 20px 0 14px; border-radius: 999px;
+  font-size: 15.5px; font-weight: 560; letter-spacing: .01em; color: #f6ecd3; pointer-events: auto;
+  background: radial-gradient(120% 140% at 50% 0%, rgba(233, 214, 168, .14), rgba(255, 255, 255, .02) 70%), rgba(12, 15, 28, .8);
   border: 1px solid rgba(233, 214, 168, .34); box-shadow: 0 12px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .07);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, 10px) scale(.96);
-  transition: opacity .3s ease, transform .45s var(--ressort), visibility 0s linear .3s, border-color .3s, color .3s; }
-#btnAnnuler.vu { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); transition: opacity .3s ease, transform .45s var(--ressort), visibility 0s, border-color .3s, color .3s; }
-#btnAnnuler:active { transform: translate(-50%, 0) scale(.94); background-color: rgba(30, 24, 18, .85); }
-#btnAnnuler b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; flex: none; color: #1a1408;
-  background: linear-gradient(180deg, #f2e3bc, #d9c18c); box-shadow: 0 0 12px rgba(233, 214, 168, .35); }
-#btnAnnuler b svg { width: 13px; height: 13px; stroke-width: 2.4; }
-#btnAnnuler.fait { opacity: 1; visibility: visible; pointer-events: none; color: #bfe8cf; border-color: rgba(170, 240, 200, .5); transform: translate(-50%, 0);
-  transition: opacity .3s ease, visibility 0s; animation: annuleFait .9s var(--ressort); }
-#btnAnnuler.fait b { background: linear-gradient(180deg, #d6f3e1, #a8e6c0); box-shadow: 0 0 14px rgba(168, 230, 192, .55); }
-@keyframes annuleFait { 0% { transform: translate(-50%, 0) scale(.9); } 45% { transform: translate(-50%, 0) scale(1.06); } 100% { transform: translate(-50%, 0) scale(1); } }
-/* 2026-11-23 : fil ouvert, Annuler vit DANS la barre d'écriture (rond, comme ses voisins) et ne recouvre plus jamais un message.
-   Pour garder le champ large : champ vide = il prend la place d'Envoyer ; texte tapé = il prend celle du micro. */
-#saisie #btnAnnuler { position: static; display: none; flex: none; width: 46px; height: 46px; min-width: 0; padding: 0; gap: 0; place-items: center; transform: none; animation: none;
-  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; transition: border-color .3s, color .3s; }
-#saisie #btnAnnuler.vu, #saisie #btnAnnuler.fait { display: grid; }
-#saisie #btnAnnuler:active { transform: scale(.94); }
-#saisie #btnAnnuler span { display: none; }
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: border-color .25s, color .25s, background-color .25s; }
+.btnAct.vu { display: flex; animation: actEntre .4s var(--ressort); }
+@keyframes actEntre { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
+.btnAct:active { transform: scale(.94); }
+.btnAct b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none; }
+.btnAct b svg { width: 15px; height: 15px; stroke-width: 2.3; }
+#btnChut { color: #dfe7ff; border-color: rgba(110, 150, 255, .55);
+  background: radial-gradient(120% 140% at 50% 0%, rgba(80, 120, 255, .22), rgba(255, 255, 255, .02) 70%), rgba(10, 14, 34, .82); }
+#btnChut b { color: #08103a; background: linear-gradient(180deg, #7ea2ff, #3f63e0); box-shadow: 0 0 12px rgba(80, 120, 255, .45); }
+#btnAnnuler b { color: #1a1408; background: linear-gradient(180deg, #f2e3bc, #d9c18c); box-shadow: 0 0 12px rgba(233, 214, 168, .35); }
+#btnAnnuler b svg { width: 13px; height: 13px; stroke-width: 2.6; }
+#btnAnnuler.confirmer { color: #fff; border-color: rgba(255, 80, 70, .9); background: rgba(150, 18, 22, .92); box-shadow: 0 0 0 3px rgba(255, 60, 50, .22), 0 12px 34px rgba(0, 0, 0, .5);
+  animation: actConfirme .5s var(--ressort); }
+#btnAnnuler.confirmer b { color: #fff; background: linear-gradient(180deg, #ff6a5c, #d4241b); box-shadow: 0 0 14px rgba(255, 70, 60, .6); }
+@keyframes actConfirme { 0% { transform: scale(.92); } 50% { transform: scale(1.06); } 100% { transform: none; } }
+/* fil ouvert : les deux vivent DANS la barre d'écriture (ronds comme leurs voisins), jamais par-dessus un message.
+   Champ vide = ils prennent la place d'Envoyer ; texte tapé = celle du micro. « Annuler ? » s'élargit pour se lire. */
+#saisie .btnAct { display: none; flex: none; width: 46px; height: 46px; min-width: 0; padding: 0; gap: 0; place-items: center; border-radius: 50%;
+  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+#saisie .btnAct.vu { display: grid; }
+#saisie .btnAct span { display: none; }
+#saisie #btnAnnuler.confirmer { display: flex; width: auto; padding: 0 14px 0 10px; gap: 7px; border-radius: 999px; animation: actConfirme .5s var(--ressort); }
+#saisie #btnAnnuler.confirmer span { display: inline; font-size: 14.5px; }
 #saisie.avecAnnuler #champ:placeholder-shown ~ #envoyer { display: none; }
 #brouillon.vu + #saisie.avecAnnuler #champ:placeholder-shown ~ #envoyer { display: grid; }
 #saisie.avecAnnuler #champ:not(:placeholder-shown) ~ #dicterSaisie { display: none; }
@@ -516,6 +523,7 @@ a.lien .lienCo small { font-size: 11.5px; color: var(--txt3); overflow: hidden; 
 a.lien .lienFl { flex: none; font-size: 22px; line-height: 1; color: var(--or); opacity: .7; }
 /* 2026-11-23 fiable : état discret d'un message écrit ici */
 .hb.loc-attente, .msg.loc-attente { opacity: .62; }
+.msg.annule, .msg.loc-annule, .hb.loc-annule { opacity: .42; text-decoration: line-through; text-decoration-color: rgba(255, 110, 100, .7); }   /* 2026-12-15 message annulé (bouton Annuler) */
 .hb.loc-attente::after, .msg.loc-attente::after { content: " ⏳"; font-size: 11px; }
 .hb.loc-envoye::after, .msg.loc-envoye::after { content: " ✓"; font-size: 11px; opacity: .6; }
 @keyframes hbEntre { from { opacity: 0; transform: translateY(8px); } }
@@ -556,7 +564,10 @@ a.lien .lienFl { flex: none; font-size: 22px; line-height: 1; color: var(--or); 
     <div id="orbe"><canvas id="orbeGl" hidden></canvas><canvas id="orbeCv"></canvas></div>
     <div id="etat" class="lbl"></div>
     <div id="chipMic" role="status" aria-live="polite"><i></i><span></span></div>
-    <button type="button" id="btnAnnuler" aria-label="Annuler le message"><b><svg class="ic" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></b><span>Annuler</span></button>
+    <div id="actionsScene">
+      <button type="button" id="btnChut" class="btnAct" aria-label="Chut : couper la voix"><b><svg class="ic" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></b><span>Chut</span></button>
+      <button type="button" id="btnAnnuler" class="btnAct" aria-label="Annuler le message"><b><svg class="ic" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></b><span>Annuler</span></button>
+    </div>
   </div>
   <div id="texte">
     <div id="cartes"></div>
@@ -2156,7 +2167,8 @@ const Sortie = (() => {
     const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 20000); toast("Fichier memos-nova.json enregistré.", 3000);
   }
-  async function ajouter(it) { it.mid = it.mid || nouvelId(); it.t = it.t || tOrdre || Date.now(); mem.set(it.mid, it); rendre(); await ecrireBd(it); return it; }
+  let dernier = null;   // 2026-12-15 : le dernier message parti d'ici (même déjà livré), le seul que le bouton Annuler retire
+  async function ajouter(it) { it.mid = it.mid || nouvelId(); it.t = it.t || tOrdre || Date.now(); mem.set(it.mid, it); if (!it.restaure) dernier = { mid: it.mid, t: Date.now(), conv: it.conv || "nova" }; rendre(); await ecrireBd(it); return it; }
   async function sauver(it) { if (it.annule) return; await ecrireBd(it); }
   // 2026-11-12 bouton Annuler : retire les messages récents (même celui en cours d'envoi) et rend leurs identifiants.
   // Les mémos plus anciens (gardés pendant une coupure) ne sont pas touchés : ils restent exportables.
@@ -2169,6 +2181,17 @@ const Sortie = (() => {
     clearTimeout(relance); rendre(); return mids;
   }
   const recents = (ageMax = 180000) => trier().filter(x => Date.now() - (x.t || 0) <= ageMax).length;
+  // 2026-12-15 bouton Annuler : UN seul message, le dernier envoyé (ou la dictée en cours). Rend { mids : ceux retirés d'ici,
+  // mid : celui à annuler sur le PC (déjà livré ou non) }. Les autres messages en attente partent normalement.
+  function annulerDernier() {
+    const liste = trier().filter(x => !x.annule), mids = [];
+    let cible = dernier && mem.get(dernier.mid);
+    if (!cible) { const enCours = liste.filter(x => x.kind === "voix" && !x.fini); cible = enCours.length ? enCours[enCours.length - 1] : liste[liste.length - 1]; }
+    if (cible) { cible.annule = true; mem.delete(cible.mid); mids.push(cible.mid); ecrireBd(cible, true); rendre(); if (mem.size) planifier(300); }
+    const mid = cible ? cible.mid : (dernier && Date.now() - dernier.t < 180000 ? dernier.mid : "");
+    if (dernier && dernier.mid === mid) dernier = Object.assign({}, dernier, { annule: true });
+    return { mids, mid };
+  }
   async function retirer(it) { mem.delete(it.mid); rendre(); await ecrireBd(it, true); }
   function planifier(ms) { clearTimeout(relance); relance = setTimeout(vider, ms); }
   // 2026-12-13 vocaux coincés (vraie cause) : PC saturé (jeu lancé) = Whisper à 70-160 s, plus que la limite du tunnel (~100 s) :
@@ -2386,7 +2409,7 @@ const Sortie = (() => {
     if (occupe && Date.now() - occupeT > 240000) { gen++; occupe = false; revoir = false; }   // envoi suspendu depuis 4 min : la file est libérée
     if (mem.size && !occupe) vider();
   }, 8000);
-  return { contact, ajouter, sauver, vider, restaurer, nouvelId, rendre, exporter, annuler, recents, nb: () => enAttente().length, _mem: mem };
+  return { contact, ajouter, sauver, vider, restaurer, nouvelId, rendre, exporter, annuler, annulerDernier, recents, dernier: () => dernier, nb: () => enAttente().length, _mem: mem };
 })();
 // =====================================================================================================
 // 2026-11-13 VIDÉOS : envoyées à part (jamais dans la file des messages, qui ne doit pas être bloquée par un gros fichier),
@@ -2680,66 +2703,83 @@ async function envoyer(texte) {
 }
 addEventListener("load", () => setTimeout(() => Sortie.restaurer(), 1200));
 // =====================================================================================================
-// 2026-11-12 BOUTON ANNULER : pendant un envoi, une réflexion ou une réponse. Retire ce qui attend de partir, coupe la voix ici,
-// et demande au PC d'interrompre le tour de Nova (/api/annuler). Un PC pas encore rechargé répond 404 : l'annulation reste locale.
+// 2026-12-15 DEUX BOUTONS QU'ON NE CONFOND JAMAIS (avant : un seul « Annuler » qui coupait la voix, jetait tous les messages
+// des 3 dernières minutes ET arrêtait le travail de Nova sur le PC ; touché par erreur pour la faire taire, tout partait).
+//  - « Chut » : coupe SEULEMENT la voix en cours ici. Aucun message retiré, aucun appel au PC, le tour et les agents continuent,
+//    les réponses suivantes sont lues normalement.
+//  - « Annuler » : visible seulement pendant un envoi (jamais quand Nova parle seulement). Premier appui = « Annuler ? » rouge
+//    quelques secondes ; seul le deuxième appui annule, et seulement le DERNIER message. Le PC ne coupe le tour que s'il vient de lui.
 // =====================================================================================================
-let annuleSeq = 0, annuleJusqua = 0, annuleFaitT = 0;
-function annulable(e) {
-  try { return annulable2(e); } catch (x) { return false; }   // appelé par maj() avant que tout soit prêt au démarrage
+let annuleSeq = 0, annuleJusqua = 0, confirmeDebut = 0, confirmeJusqua = 0, confirmeT = 0;
+const CONFIRME_MS = 3500;
+function chutVisible() { return (local === "parle" || !!lecture) && !sonBloque; }
+function annulable() {   // un vrai envoi en cours (pas une simple lecture)
+  try {
+    if (local === "ecoute" || (novaEtat === "permission" && conv === "nova")) return false;
+    if (local === "attente" || local === "envoi" || Sortie.recents() > 0) return true;
+    const d = Sortie.dernier(), ne = etatConv();
+    return conv === "nova" && connecte && !!d && !d.annule && d.conv === conv && Date.now() - d.t < 180000 && (ne === "envoi" || ne === "reflechit");
+  } catch (x) { return false; }   // appelé par maj() avant que tout soit prêt au démarrage
 }
-function annulable2(e) {
-  if (local === "ecoute" || (novaEtat === "permission" && conv === "nova")) return false;
-  if (local === "attente" || local === "envoi" || local === "parle" || lecture || Sortie.recents() > 0) return true;
-  return conv === "nova" && connecte && (e === "envoi" || e === "reflechit" || e === "parle");
-}
-// 2026-11-23 : dans le fil, seul un vrai travail compte. Une réponse arrivée dont le son attend un toucher n'a plus rien à annuler
-// (la pastille « Toucher pour entendre » s'en occupe), et l'état regardé est celui du PC, pas la lecture locale.
-function annulableFil() {
-  if (local === "ecoute" || (novaEtat === "permission" && conv === "nova")) return false;
-  if (local === "attente" || local === "envoi" || Sortie.recents() > 0) return true;
-  if ((local === "parle" || lecture) && !sonBloque) return true;
-  const ne = etatConv();
-  return conv === "nova" && connecte && (ne === "envoi" || ne === "reflechit" || ne === "parle");
-}
-function majAnnuler(e) {
-  const b = $("btnAnnuler"), s = $("saisie"); if (!b || !s) return;
+function majAnnuler() {
+  const b = $("btnAnnuler"), c = $("btnChut"), s = $("saisie"), boite = $("actionsScene"); if (!b || !c || !s || !boite) return;
   const dansFil = filOuvert();
-  if (!("_suivant" in b)) b._suivant = b.nextSibling;   // sa place d'origine dans la scène
-  if (dansFil && b.parentNode !== s) s.insertBefore(b, $("envoyer"));
-  else if (!dansFil && b.parentNode === s) $("scene").insertBefore(b, b._suivant);
-  if (!b.classList.contains("fait")) {
-    if (e === undefined) { const ne = etatConv(); e = local === "attente" ? (ne === "repos" ? "envoi" : ne) : (local || ne); }
-    let oui = false;
-    try { oui = dansFil ? annulableFil() : annulable(e); } catch (x) { oui = false; }   // appelé avant que tout soit prêt au démarrage
-    b.classList.toggle("vu", oui);
+  if (dansFil && c.parentNode !== s) { s.insertBefore(c, $("envoyer")); s.insertBefore(b, $("envoyer")); }
+  else if (!dansFil && c.parentNode === s) { boite.appendChild(c); boite.appendChild(b); }
+  const confirme = Date.now() < confirmeJusqua;
+  let ann = false, chut = false;
+  try { ann = confirme || annulable(); chut = chutVisible(); } catch (x) {}
+  b.classList.toggle("vu", ann);
+  c.classList.toggle("vu", chut);
+  if (!ann && b.classList.contains("confirmer")) finConfirmer(true);
+  s.classList.toggle("avecAnnuler", dansFil && (ann || chut));
+}
+function chut() {   // la voix se tait, rien d'autre
+  if (!chutVisible()) { majAnnuler(); return; }
+  stopLecture();
+  vib(8);
+  if (mainsLibres) reecouter = true;
+  maj(); setTimeout(suite, 400);
+}
+function finConfirmer(sansMaj) {
+  const b = $("btnAnnuler"); clearTimeout(confirmeT); confirmeJusqua = 0;
+  b.classList.remove("confirmer"); b.lastElementChild.textContent = "Annuler"; b.setAttribute("aria-label", "Annuler le message");
+  if (!sansMaj) majAnnuler();
+}
+function appuiAnnuler() {
+  const b = $("btnAnnuler"), now = Date.now();
+  if (now < confirmeJusqua) {
+    if (now - confirmeDebut < 350) return;   // double toucher trop rapide (rebond du doigt) : ce n'est pas une confirmation
+    finConfirmer(true); annuler(); return;
   }
-  s.classList.toggle("avecAnnuler", dansFil && (b.classList.contains("vu") || b.classList.contains("fait")));
+  confirmeDebut = now; confirmeJusqua = now + CONFIRME_MS;
+  b.classList.add("confirmer"); b.lastElementChild.textContent = "Annuler ?"; b.setAttribute("aria-label", "Toucher encore pour annuler le message");
+  vib(10);
+  clearTimeout(confirmeT); confirmeT = setTimeout(() => finConfirmer(), CONFIRME_MS);
+  majAnnuler();
 }
 async function annuler() {
-  const b = $("btnAnnuler");
-  const mids = Sortie.annuler();
-  const avait = { lecture: !!lecture, local };
-  srTexte = null; if (enreg) { enreg.annuler(true); enreg = null; } arreterEcoute();   // 2026-11-23 : la dictée en cours est jetée, rien ne repart
-  stopLecture();
-  for (const x of file) jouees.add(x.id); file.length = 0;   // les réponses déjà arrivées ne seront pas lues
-  if (ST.id && !ST.fin) finirSousTitre(ST.id);
-  annuleSeq = seq; annuleJusqua = Date.now() + 8000;
-  local = ""; reecouter = false;
+  const { mids, mid } = Sortie.annulerDernier();
+  const dicte = local === "envoi";
+  if (dicte) { srTexte = null; if (enreg) { enreg.annuler(true); enreg = null; } }   // la dictée en cours est jetée, rien ne repart
+  if (local === "attente" || local === "envoi") { local = ""; reecouter = false; }
+  if (mid) { try { etatLocal(mid, "annule"); } catch (x) {}   // sa bulle reste (barrée, ici et dans le fil) : on voit ce qui a été annulé
+    try { let m = entrees.get("loc-" + mid); if (!m) entrees.forEach(v => { if (v.dataset.mid === mid) m = v; }); if (m) m.classList.add("annule"); } catch (x) {} }
   vib([12, 40, 12]);
-  b.classList.remove("vu"); b.classList.add("fait"); b.lastElementChild.textContent = "Annulé";
-  clearTimeout(annuleFaitT);
-  annuleFaitT = setTimeout(() => { b.classList.remove("fait"); b.lastElementChild.textContent = "Annuler"; maj(); }, 1400);
   maj();
+  if (!mid) { if (mainsLibres) { reecouter = true; setTimeout(suite, 900); } return; }
+  const livre = !mids.length;   // déjà parti chez le PC : sa réponse éventuelle n'est pas lue
+  if (livre) { annuleSeq = seq; annuleJusqua = Date.now() + 8000; }
   let r = null;
-  try { r = await api("/api/annuler", { mids, conv, tour: conv === "nova" }, { delai: 8000 }); } catch (x) { r = null; }
-  if (r && r.ok && r.seq) annuleSeq = Math.max(annuleSeq, r.seq);
-  const surPc = !!(r && r.ok), coupe = !!(r && r.arrete);
-  toast(coupe ? "Annulé : Nova s'arrête." : surPc ? "Annulé." : (mids.length || avait.lecture ? "Annulé sur le téléphone." : "Annulé."), 2600);
+  try { r = await api("/api/annuler", { mids: [mid], conv, tour: conv === "nova", tour_mid: mid }, { delai: 8000 }); } catch (x) { r = null; }
+  if (livre && r && r.ok && r.arrete && r.seq) annuleSeq = Math.max(annuleSeq, r.seq);
+  if (livre && r && r.ok && !r.arrete) annuleJusqua = 0;   // le tour en cours n'était pas le sien : rien n'est coupé ici non plus
   if (mainsLibres) { reecouter = true; setTimeout(suite, 900); }
 }
-$("btnAnnuler").onclick = () => { deverrouillerSon(); annuler(); };
-$("btnAnnuler").addEventListener("mousedown", ev => { if (ev.currentTarget.parentNode === $("saisie")) ev.preventDefault(); });   // le clavier reste ouvert
-{ const suivre = new MutationObserver(() => majAnnuler());   // une seule règle : le bouton suit toute ouverture ou fermeture du fil
+$("btnChut").onclick = () => { deverrouillerSon(); chut(); };
+$("btnAnnuler").onclick = () => { deverrouillerSon(); appuiAnnuler(); };
+for (const id of ["btnChut", "btnAnnuler"]) $(id).addEventListener("mousedown", ev => { if (ev.currentTarget.parentNode === $("saisie")) ev.preventDefault(); });   // le clavier reste ouvert
+{ const suivre = new MutationObserver(() => majAnnuler());   // une seule règle : les boutons suivent toute ouverture ou fermeture du fil
   [$("app"), $("vueFil"), ...document.querySelectorAll(".feuille")].forEach(x => suivre.observe(x, { attributes: true, attributeFilter: ["class", "hidden"] })); }
 // 2026-11-09 memos : bouton d'export dans les réglages, avec le nombre de mémos en attente
 { const bx = document.getElementById("optExport"); if (bx) bx.onclick = () => Sortie.exporter();
