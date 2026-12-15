@@ -1544,11 +1544,17 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 
   // ----- 14/12 : MG jouée + MD chantée -----
   // La MG se joue (clavier MIDI, sinon le micro) et fait avancer ; la note haute de la MD se chante : entendue = notée,
-  // jamais de faute sur la voix. Une position sans note MG attend la voix, ou passe dès qu'il joue la MG suivante.
+  // jamais de faute sur la voix. Une position sans note MG attend la voix, ou passe dès qu'il joue la MG suivante,
+  // ou (15/12) dès qu'il joue au clavier la note haute de la MD de cette position : une seule main suffit quand l'autre tient.
   function duoNote(n, q, parMicro) {
     const it = E.items[E.cur]; if (!it) return true;
     if (parMicro && (MI.etat === "on" || (it.voix && it.voix.pc === n % 12 && !it.notes.includes(n)))) { duoVoix(n % 12); return true; }
     if (it.notes.includes(n)) return false;
+    if (!parMicro && !it.notes.length && it.md && it.md.includes(n)) {   // 15/12 : position MD seule (la MG ne fait que tenir ou se tait) : la MD jouée au clavier suffit
+      if (consommee(n, q)) return true;
+      if (it.voix && n === it.voix.midi) { marquerFrappe(it.t, it.md, q); avancer(); }   // la note haute (celle à chanter) valide ; ses autres notes d'accord ne comptent pas
+      return true;
+    }
     let j = E.cur; while (j < E.items.length && !E.items[j].notes.length) j++;
     const prochaine = E.items[j];
     if (!parMicro && !(prochaine && prochaine.notes.includes(n))) {
