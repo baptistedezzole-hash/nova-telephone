@@ -48,9 +48,10 @@
   // (téléchargement direct, en pièce jointe ; Pages perdait le fichier) ; mise à jour par telephone_pages.publier.
   const APK_LABO = "https://github.com/baptistedezzole-hash/nova-telephone/releases/download/labo-netrunner-tel/labo-netrunner-tel.apk";
   // 14/12 : Nova Wi-Fi (conservatoire, « Cannes sans Fil ») = appli Android à un bouton. Le lien ouvre l'appli et lance
-  // la connexion ; si elle n'est pas installée, Chrome télécharge l'APK de la Release (à publier : tag nova-wifi-tel).
-  const APK_WIFI = "https://github.com/baptistedezzole-hash/nova-telephone/releases/download/nova-wifi-tel/nova-wifi.apk";
-  const LIEN_WIFI = "intent://connecter#Intent;scheme=nova-wifi;package=fr.nova.wifi;S.browser_fallback_url=" + encodeURIComponent(APK_WIFI) + ";end";
+  // la connexion. 15/12 (« aucun retour, j'ai l'impression que ça ne se lance même pas ») : l'APK n'avait jamais été publié,
+  // et le secours partait sur GitHub (404, impossible hors ligne) sans rien afficher. Maintenant : appli absente -> wifi.html
+  // (même adresse, gardée hors ligne : installer l'APK en cache + étapes) ; et un panneau d'état à chaque appui (wifiEtat).
+  const LIEN_WIFI = "intent://connecter#Intent;scheme=nova-wifi;package=fr.nova.wifi;S.browser_fallback_url=" + encodeURIComponent(RACINE + "wifi.html?absente=1") + ";end";
   // Applis du PC (le PC dit lesquelles existent) : icônes et couleurs seulement ici.
   const PC = {
     "atelier-yuno": { titre: "Atelier Yuno musique", court: "Atelier musique", ic: "yuno", teinte: "#ff4fd8" },
@@ -131,6 +132,21 @@
 #applis .autonome svg { flex:none; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 #applis .autonome small { display:block; color:rgba(214,224,255,.5); font-size:11px; }
 #applis .autonome:active { transform:scale(.98); }
+#wifiEtat { position:fixed; z-index:2147483002; left:14px; right:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); max-width:460px; margin:0 auto;
+  display:none; gap:12px; align-items:flex-start; padding:14px 44px 14px 16px; border-radius:18px; color:#f4efff; font:15px/1.4 var(--sans,system-ui,sans-serif);
+  background:rgba(12,10,30,.96); box-shadow:inset 0 0 0 1px rgba(233,214,168,.3),0 14px 40px rgba(0,0,0,.6); }
+#wifiEtat.vu { display:flex; }
+#wifiEtat i { flex:none; width:11px; height:11px; margin-top:6px; border-radius:50%; background:#e9d6a8; box-shadow:0 0 10px #e9d6a8; }
+#wifiEtat.cours i { animation:wifiPouls 1s ease-in-out infinite; }
+#wifiEtat.ko { box-shadow:inset 0 0 0 1px rgba(255,92,122,.6),0 14px 40px rgba(0,0,0,.6); }
+#wifiEtat.ko i { background:#ff5c7a; box-shadow:0 0 10px #ff5c7a; }
+#wifiEtat.ko b { color:#ffb3c1; }
+#wifiEtat b { display:block; font-weight:600; }
+#wifiEtat span { display:block; color:rgba(214,224,255,.7); font-size:13.5px; }
+#wifiEtat a { display:inline-block; margin-top:8px; padding:8px 14px; border-radius:12px; color:#14101f; font-weight:600; text-decoration:none;
+  background:linear-gradient(160deg,#f3e3b8,#d9bf83); }
+#wifiEtat .x { position:absolute; top:6px; right:6px; width:34px; height:34px; border:0; background:none; color:rgba(214,224,255,.6); font-size:20px; }
+@keyframes wifiPouls { 50% { opacity:.25; } }
 #applis .note { margin:22px 6px 0; font-size:12px; line-height:1.45; color:rgba(214,224,255,.45); }
 #applisMot { position:fixed; z-index:2147483600; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 28px); transform:translate(-50%,20px);
   max-width:calc(100vw - 40px); padding:12px 18px; border-radius:16px; font:500 14px/1.35 var(--sans,system-ui); color:#f4efff; opacity:0;
@@ -201,6 +217,35 @@
     const avant = $("btnLibre") || $("btnReglages"); h.insertBefore(btn, avant && avant.parentNode === h ? avant : null);
   }
   poserBouton();
+
+  // 15/12 : retour visible du bouton Wi-Fi du conservatoire (le suivi détaillé vit dans l'appli Nova Wi-Fi et sa notification).
+  const wifiEtat = document.createElement("div"); wifiEtat.id = "wifiEtat"; wifiEtat.setAttribute("role", "status");
+  document.body.appendChild(wifiEtat);
+  let wifiT = 0;
+  function wifiDire(titre, sous, genre, lien) {
+    wifiEtat.className = "vu" + (genre ? " " + genre : "");
+    wifiEtat.innerHTML = `<i></i><div><b></b><span></span>${lien ? `<a href="${RACINE}wifi.html">${lien}</a>` : ""}</div><button class="x" type="button" aria-label="Fermer">×</button>`;
+    wifiEtat.querySelector("b").textContent = titre; wifiEtat.querySelector("span").textContent = sous;
+    wifiEtat.querySelector(".x").onclick = () => { clearTimeout(wifiT); wifiEtat.className = ""; };
+  }
+  function wifiAppui() {
+    clearTimeout(wifiT);
+    wifiDire("Ouverture de Nova Wi-Fi…", "La connexion démarre dans l'appli.", "cours");
+    let partie = false;
+    const vu = () => {
+      if (document.hidden) { partie = true; return; }
+      if (partie) { document.removeEventListener("visibilitychange", vu);
+        wifiDire("Nova Wi-Fi est lancée", "Suis les étapes dans sa notification : portail, attente du code, connecté.", "");
+        wifiT = setTimeout(() => { wifiEtat.className = ""; }, 9000); }
+    };
+    document.addEventListener("visibilitychange", vu);
+    wifiT = setTimeout(() => {
+      if (partie) return;
+      document.removeEventListener("visibilitychange", vu);
+      wifiDire("Nova Wi-Fi ne s'ouvre pas", "L'appli n'est sans doute pas installée sur ce téléphone.", "ko", "Installer et voir les étapes");
+    }, 2800);
+  }
+  T.querySelector('[data-cle="wifi-conservatoire"]').addEventListener("click", wifiAppui);
 
   let motT = 0;
   function dire(t, ms = 3200) { mot.textContent = t; mot.classList.add("vu"); clearTimeout(motT); motT = setTimeout(() => mot.classList.remove("vu"), ms); }

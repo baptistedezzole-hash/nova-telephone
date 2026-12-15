@@ -7,6 +7,8 @@
     {"id": "chopin-prelude-6", "titre": "Prélude op. 28 n° 6", "sous": "Chopin · si mineur · édition Peters (libre)", "mots": ["chopin 6", "prelude 6", "prelude en si mineur", "chopin si mineur"], "page": "partition.html?morceau=chopin-prelude-6", "prefixe": "chopin-prelude-6/"},
     {"id": "czibulka-winters-tale", "titre": "A Winter's Tale", "sous": "Czibulka · page 1 (m. 1-20)", "mots": ["winter s tale", "czibulka", "winters tale", "a winter s tale"], "page": "partition.html?morceau=czibulka-winters-tale", "prefixe": "czibulka-winters-tale/"},
     {"id": "bach-bwv974-adagio", "titre": "Adagio", "sous": "Bach / Marcello · Concerto en ré mineur BWV 974, 2e mouvement", "mots": ["adagio", "bach", "bwv 974", "974", "marcello", "concerto en re mineur"], "page": "partition.html?morceau=bach-bwv974-adagio", "prefixe": "bach-bwv974-adagio/"},
-    {"id": "absente", "titre": "L'Absente", "sous": "Lamento pour piano", "mots": ["absente", "lamento"], "page": "partition.html?morceau=absente", "prefixe": "absente/"}
+    {"id": "absente", "titre": "L'Absente", "sous": "Lamento pour piano", "mots": ["absente", "lamento"], "page": "partition.html?morceau=absente", "prefixe": "absente/"},
+    {"id": "braise-noire", "titre": "Braise noire", "sous": "Tango pour piano", "mots": ["braise", "tango", "braise noire"], "page": "partition.html?morceau=braise-noire", "prefixe": "braise-noire/"},
+    {"id": "veilleur", "titre": "Le Veilleur des sables", "sous": "Chant du désert pour piano · Nova", "mots": ["veilleur", "sables", "zaahen", "desert", "desert"], "page": "partition.html?morceau=veilleur", "prefixe": "veilleur/"}
   ]
 }
