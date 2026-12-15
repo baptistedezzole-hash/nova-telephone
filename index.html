@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="4f11c9acfb773c5f">
+<meta name="nova-version" content="bf2ea3a5ab3be6f5">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -153,6 +153,7 @@ header #btnLibre, header #btnVideo { white-space: nowrap; } header #btnReglages 
   animation: entre .6s var(--ressort) backwards; }
 .ag i { width: 5px; height: 5px; border-radius: 50%; background: #f4f6ff;
   box-shadow: 0 0 6px 2px rgba(178, 201, 255, .55), 0 0 18px 4px rgba(178, 201, 255, .18); animation: scintille 2.6s ease-in-out infinite; }
+.ag.pause i { background: #9fb2dc; box-shadow: 0 0 0 1.5px rgba(159, 178, 220, .55), 0 0 10px 2px rgba(120, 145, 200, .3); animation: none; }   /* 2026-12-15 en pause : pas fini */
 .ag.fini i { background: #fff6dc; box-shadow: 0 0 7px 2px rgba(233, 214, 168, .8), 0 0 22px 6px rgba(233, 214, 168, .25); animation: none; }
 @keyframes scintille { 50% { transform: scale(.65); opacity: .7; } }
 #agentsTxt { position: absolute; top: 46px; left: 0; right: 0; text-align: center; pointer-events: none; }
@@ -329,6 +330,8 @@ header #btnLibre, header #btnVideo { white-space: nowrap; } header #btnReglages 
 .ligne { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid rgba(214, 224, 255, .06); }
 .ligne .st { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #f4f6ff; box-shadow: 0 0 8px rgba(178, 201, 255, .7); }
 .ligne .st.fini { background: #fff6dc; box-shadow: 0 0 9px rgba(233, 214, 168, .9); }
+.ligne .st.pause { background: transparent; box-shadow: none; border: 1.5px solid #9fb2dc; }
+.ligne small.pause { color: #a9bde6; }
 .ligne .tx { flex: 1; min-width: 0; }
 .ligne .tx div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
 .ligne .tx small { display: block; margin-top: 2px; font-size: 12px; color: var(--txt3); }
@@ -1712,16 +1715,19 @@ $("fil").addEventListener("click", ev => {   // toucher une réponse : la rééc
 });
 
 const vusAgents = new Set(JSON.parse(lire("nova-agents-vus", "[]")));
+// 2026-12-15 tri : en haut les agents en cours et en pause (pas finis), récents d'abord ; puis les finis, le plus récemment fini en premier
+const rangAgent = (a) => !a.fini ? [0, -(+a.debut || 0)] : [1, -(+a.fin || +a.debut || 0)];
 function agents(liste) {
-  const cle = JSON.stringify(liste.map(a => [a.id, a.fini, a.outils]));
+  liste = (liste || []).slice().sort((x, y) => { const p = rangAgent(x), q = rangAgent(y); return p[0] - q[0] || p[1] - q[1]; });
+  const cle = JSON.stringify(liste.map(a => [a.id, a.fini, a.outils, a.pause || ""]));
   agentsListe = liste;
   if (cle === agents.cle) return; agents.cle = cle;
   placerAgents();
   const box = $("listeAgents"); box.innerHTML = "";
   if (!liste.length) box.appendChild(el("div", "vide", "Aucun agent en ce moment."));
-  for (const a of liste.slice().reverse()) {
-    const l = el("div", "ligne"); l.appendChild(el("i", "st" + (a.fini ? " fini" : "")));
-    const tx = el("div", "tx"); tx.appendChild(el("div", "", a.texte)); tx.appendChild(el("small", "", a.fini ? "fini" : (a.outils ? a.outils + " actions" : "en cours"))); l.appendChild(tx);
+  for (const a of liste) {
+    const l = el("div", "ligne"); l.appendChild(el("i", "st" + (a.fini ? " fini" : a.pause ? " pause" : "")));
+    const tx = el("div", "tx"); tx.appendChild(el("div", "", a.texte)); tx.appendChild(el("small", a.pause ? "pause" : "", a.fini ? "fini" : a.pause ? "en pause — pas fini : " + a.pause : (a.outils ? a.outils + " actions" : "en cours"))); l.appendChild(tx);
     if (a.fini) { const b = el("button", "act", "Écouter"); b.onclick = () => ecouterAgent(a); l.appendChild(b); }
     box.appendChild(l);
   }
@@ -1732,14 +1738,14 @@ function placerAgents() {
   const W = box.clientWidth || innerWidth, pas = Math.min(40, (W - 60) / Math.max(1, n));
   const mi = Math.max(1, (n - 1) / 2), courbe = Math.min(2.2, 26 / (mi * mi)), larg = Math.max(14, Math.min(34, pas));   // arc qui reste dans sa bande, même à 20+ étoiles
   L.forEach((a, i) => {
-    const k = i - (n - 1) / 2, b = el("button", "ag" + (a.fini ? " fini" : "")); b.appendChild(el("i"));
+    const k = i - (n - 1) / 2, b = el("button", "ag" + (a.fini ? " fini" : a.pause ? " pause" : "")); b.appendChild(el("i"));
     b.style.left = (W / 2 + k * pas) + "px"; b.style.top = (k * k * courbe + 4) + "px"; if (larg < 34) { b.style.width = larg + "px"; b.style.marginLeft = (-larg / 2) + "px"; } b.style.animationDelay = (i * 60) + "ms";
     b.setAttribute("aria-label", a.texte);
-    b.onclick = () => { vib(6); if (a.fini) ecouterAgent(a); else toast("✦ " + a.texte + (a.outils ? " · " + a.outils + " actions" : " · en cours")); };
+    b.onclick = () => { vib(6); if (a.fini) ecouterAgent(a); else toast("✦ " + a.texte + (a.pause ? " · en pause, pas fini" : a.outils ? " · " + a.outils + " actions" : " · en cours")); };
     box.appendChild(b);
   });
-  const fin = L.filter(a => a.fini).length, cours = n - fin;
-  const t = el("div", "lbl", [cours ? cours + (cours > 1 ? " agents en cours" : " agent en cours") : "", fin ? fin + (fin > 1 ? " finis" : " fini") : ""].filter(Boolean).join(" · "));
+  const fin = L.filter(a => a.fini).length, pau = L.filter(a => !a.fini && a.pause).length, cours = n - fin - pau;
+  const t = el("div", "lbl", [cours ? cours + (cours > 1 ? " agents en cours" : " agent en cours") : "", pau ? pau + " en pause" : "", fin ? fin + (fin > 1 ? " finis" : " fini") : ""].filter(Boolean).join(" · "));
   t.id = "agentsTxt"; box.appendChild(t);
 }
 function ecouterAgent(a) {

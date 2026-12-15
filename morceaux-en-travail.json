@@ -6,6 +6,7 @@
     {"id": "chopin-prelude-4", "titre": "Prélude op. 28 n° 4", "sous": "Chopin · mi mineur · édition Peters (libre)", "mots": ["chopin 4", "prelude 4", "prelude en mi mineur", "chopin mi mineur"], "page": "partition.html?morceau=chopin-prelude-4", "prefixe": "chopin-prelude-4/"},
     {"id": "chopin-prelude-6", "titre": "Prélude op. 28 n° 6", "sous": "Chopin · si mineur · édition Peters (libre)", "mots": ["chopin 6", "prelude 6", "prelude en si mineur", "chopin si mineur"], "page": "partition.html?morceau=chopin-prelude-6", "prefixe": "chopin-prelude-6/"},
     {"id": "czibulka-winters-tale", "titre": "A Winter's Tale", "sous": "Czibulka · page 1 (m. 1-20)", "mots": ["winter s tale", "czibulka", "winters tale", "a winter s tale"], "page": "partition.html?morceau=czibulka-winters-tale", "prefixe": "czibulka-winters-tale/"},
-    {"id": "bach-bwv974-adagio", "titre": "Adagio", "sous": "Bach / Marcello · Concerto en ré mineur BWV 974, 2e mouvement", "mots": ["adagio", "bach", "bwv 974", "974", "marcello", "concerto en re mineur"], "page": "partition.html?morceau=bach-bwv974-adagio", "prefixe": "bach-bwv974-adagio/"}
+    {"id": "bach-bwv974-adagio", "titre": "Adagio", "sous": "Bach / Marcello · Concerto en ré mineur BWV 974, 2e mouvement", "mots": ["adagio", "bach", "bwv 974", "974", "marcello", "concerto en re mineur"], "page": "partition.html?morceau=bach-bwv974-adagio", "prefixe": "bach-bwv974-adagio/"},
+    {"id": "absente", "titre": "L'Absente", "sous": "Lamento pour piano", "mots": ["absente", "lamento"], "page": "partition.html?morceau=absente", "prefixe": "absente/"}
   ]
 }
