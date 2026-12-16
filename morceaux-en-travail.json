@@ -9,6 +9,7 @@
     {"id": "bach-bwv974-adagio", "titre": "Adagio", "sous": "Bach / Marcello · Concerto en ré mineur BWV 974, 2e mouvement", "mots": ["adagio", "bach", "bwv 974", "974", "marcello", "concerto en re mineur"], "page": "partition.html?morceau=bach-bwv974-adagio", "prefixe": "bach-bwv974-adagio/"},
     {"id": "absente", "titre": "L'Absente", "sous": "Lamento pour piano", "mots": ["absente", "lamento"], "page": "partition.html?morceau=absente", "prefixe": "absente/"},
     {"id": "braise-noire", "titre": "Braise noire", "sous": "Tango pour piano", "mots": ["braise", "tango", "braise noire"], "page": "partition.html?morceau=braise-noire", "prefixe": "braise-noire/"},
-    {"id": "veilleur", "titre": "Le Veilleur des sables", "sous": "Chant du désert pour piano · Nova", "mots": ["veilleur", "sables", "zaahen", "desert"], "page": "partition.html?morceau=veilleur", "prefixe": "veilleur/"}
+    {"id": "veilleur", "titre": "Le Veilleur des sables", "sous": "Chant du désert pour piano · Nova", "mots": ["veilleur", "sables", "zaahen", "desert"], "page": "partition.html?morceau=veilleur", "prefixe": "veilleur/"},
+    {"id": "tango-express", "titre": "Tango express", "sous": "Tango pour piano · partie A", "mots": ["tango express", "express", "tango 2"], "page": "partition.html?morceau=tango-express", "prefixe": "tango-express/"}
   ]
 }
