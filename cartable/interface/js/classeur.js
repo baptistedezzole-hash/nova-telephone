@@ -975,6 +975,27 @@
   // 10/12 l'écoute continue a tourné la page toute seule (feuille ouverte) : le classeur se met à cette page, pour le retour
   K.toutesPages = () => (k ? k.pages : []);
   K.suivrePage = (pg) => { if (!k || !pg) return false; const i = indexDe(pg); if (i < 0) return false; sauter(placeDe(i)); return true; };
+  // 16/12 Nova « ouvre la page X » : amène la page à l'écran, une étape à la fois (section, partition repliée, page) ; l'appelant
+  // rappelle tant qu'on répond { attendre } (une animation est en cours). -> { vue, n, total, partition } | { attendre } | { erreur }
+  K.montrerPage = function (pg) {
+    if (!ouvert || !k) return { erreur: "le classeur n'est pas ouvert" };
+    if (anime || arr || enVol || ptr || pf) return { attendre: true };
+    if (k.pages.indexOf(pg) < 0) return { erreur: "cette page n'est pas dans ce classeur" };
+    if (!fouille.hidden) { fermerFouille(); return { attendre: true }; }
+    if (aDevoirs() && !!pg.devoir !== enDevoirs()) return K.section(pg.devoir ? "devoirs" : "classeur") ? { attendre: true } : { erreur: "la section ne change pas" };
+    if (docOuv && RP.cle(k, pg) !== docOuv.cle) return K.refermerPartition(true) ? { attendre: true } : { erreur: "la partition ouverte ne se referme pas" };
+    const v = pages(), i = v.indexOf(pg);
+    if (i < 0) {                                             // repliée sous la couverture de sa partition : on ouvre le mini-classeur
+      const g = !docOuv && RP.groupe(k, pg), ci = g ? v.indexOf(RP.couverture(g)) : -1;
+      if (ci < 0) return { erreur: "la page n'apparaît pas dans le classeur" };
+      if (placeDe(ci) !== s) { sauter(placeDe(ci)); majOnglets(); }
+      return K.ouvrirPartition(ci) ? { attendre: true } : { erreur: "la partition ne s'ouvre pas" };
+    }
+    const ns = placeDe(i);
+    if (ns !== s) { S.jouer("page"); sauter(ns); majOnglets(); }
+    const vue = double ? (i === 2 * s - 1 || i === 2 * s) : i === s;
+    return vue ? { vue: true, n: i + 1, total: v.length, partition: docOuv ? nomDoc.textContent : null } : { erreur: "la page n'est pas à l'écran" };
+  };
   K.pageCourante = () => (k ? pages()[double ? Math.min(nb() - 1, 2 * s) : s] || null : null);
   el.addEventListener("wheel", (e) => {
     if (!fouille.hidden) return;

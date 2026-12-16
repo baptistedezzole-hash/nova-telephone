@@ -521,6 +521,15 @@
         return out;
       },
       docDe,
+      // 16/12 la dernière fois qu'une page a été touchée (ses champs ou son encre), en ms ; 0 = inconnu (repli : sa création)
+      modifiee(id) {
+        let m = 0;
+        const lire = (x) => { const d = dates.get(x); if (d) for (const h of Object.values(d)) { const t = lireHLC(h); if (t && t.ms > m) m = t.ms; } };
+        lire(id);
+        const tr = traitsDe.get(id); if (tr) for (const t of tr) lire(t);
+        const o = objets.get(id);
+        return m || (o && o.cree) || 0;
+      },
       // trie les feuilles d'un classeur : "recent" | "ancien" (date de création), "titre" (A→Z, sans titre à la fin), "origine"
       // (remet l'ordre d'avant le premier tri, gardé dans ext_ordreAvant). Rien n'est jeté. Avec des intercalaires : on trie DANS
       // chaque section (les pages ne changent pas d'intercalaire). -> { change, mode, retour? }
@@ -709,6 +718,7 @@
           else { const a = new Set(m.split(" ")); const b = ti.split(" ").filter((x) => a.has(x)).length; s = b ? 30 + b * 10 : 0; }
           if (s > score || (s === score && meilleur && (o.cree || 0) > (meilleur.cree || 0))) { score = s; meilleur = o; }
         }
+        if (opts && opts.avecScore) return meilleur ? { o: meilleur, s: score } : null;   // 16/12 Nova compare classeur / intercalaire / page
         return meilleur;
       },
       dernier(filtre) {                                    // le dernier objet créé (ex. « la photo » = dernière photo)
@@ -1117,7 +1127,45 @@
           c.ranger(quoi.id, dans.id);
           r.id = quoi.id; r.dit = "Rangé dans « " + (dans.titre || dans.type) + " »."; break;
         }
-        case "ouvrir": { const o = trouverOuErreur(cmd.quoi); r.id = o.id; r.dit = "J'ouvre « " + (o.titre || o.type) + " »."; break; }
+        case "ouvrir": {
+          // 16/12 aussi une PAGE rangée (titre, intercalaire, identifiant) : r.id = son classeur, r.page = la page ; l'interface l'affiche
+          // et confirme (r.affichee) avant la réponse. derniere = la page touchée en dernier (de l'intercalaire ou du classeur trouvé).
+          const brut = String(cmd.quoi || "").trim();
+          let q = plat(brut).replace(/ (a|sur) (l )?(ecran (de )?)?(droite|gauche)$| sur l autre ecran$/, "").trim(), derniere = !!cmd.derniere;
+          const mD = q.match(/^(?:les |la |le |mes |ma |mon )?(?:dernieres?|derniers?) (?:notes?|modifs?|modifications?|choses? ecrites?|ecrits?)(?: (?:du|de la|de l|des|de|d|dans le|dans la|dans l|dans))? (.+)$/);
+          if (mD) { derniere = true; q = mD[1]; }
+          const recente = (l) => l.reduce((a, b) => (c.modifiee(b.id) >= c.modifiee(a.id) ? b : a));
+          const classeurDe = (o) => { let p = o; for (let i = 0; i < 4 && p; i++) { p = rangee(p); if (p && ["classeur", "cahier"].includes(p.type)) return p; } return null; };
+          let o = parId(brut) || (derniere ? null : trouverPage(q));
+          if (!o) {
+            if (!q) throw new Error("quoi ouvrir ?");
+            const l = [c.trouver(q, { type: "classeur", avecScore: 1 }), c.trouver(q, { type: "cahier", avecScore: 1 }), c.trouver(q, { type: "intercalaire", avecScore: 1 }),
+                       c.trouver(q, { type: "feuille", avecScore: 1 }), c.trouver(q, { avecScore: 1 })].filter(Boolean);
+            let m = null; for (const x of l) if (!m || x.s > m.s) m = x;   // à égalité : un classeur, puis un intercalaire, puis une page
+            if (!m) throw new Error("je ne trouve pas « " + brut + " »");
+            o = m.o;
+          }
+          let k = null, pg = null;
+          if (o.type === "intercalaire") {
+            k = classeurDe(o); if (!k) throw new Error("l'intercalaire « " + (o.titre || "") + " » n'est dans aucun classeur");
+            const sec = c.sections(k.id).find((x) => x.inter && x.inter.id === o.id), l = sec ? sec.feuilles : [];
+            if (!l.length) throw new Error("l'intercalaire « " + (o.titre || "") + " » de « " + (k.titre || "classeur") + " » est vide");
+            pg = derniere ? recente(l) : l[0]; r.intercalaire = o.titre || "";
+          } else if (o.type === "feuille" && classeurDe(o)) { k = classeurDe(o); pg = o; }
+          else if (["classeur", "cahier"].includes(o.type) && derniere) {
+            const l = c.enfants(o.id).filter((x) => x.type === "feuille");
+            if (!l.length) throw new Error("« " + (o.titre || "Le classeur") + " » est vide");
+            k = o; pg = recente(l);
+          }
+          if (!pg) { r.id = o.id; r.dit = "J'ouvre « " + (o.titre || o.type) + " »."; break; }
+          r.id = k.id; r.page = pg.id; r.pageTitre = pg.titre || ""; r.classeur = k.titre || "";
+          if (!r.intercalaire) { const sec = c.sections(k.id).find((x) => x.inter && x.feuilles.some((f) => f.id === pg.id)); if (sec) r.intercalaire = sec.inter.titre || ""; }
+          const d = docDe(pg); if (d) r.document = d.titre || "";
+          if (derniere) r.modifiee = c.modifiee(pg.id);
+          if (!auditeursNova.size) { r.ok = false; r.erreur = "le cartable n'est pas affiché : impossible de montrer la page"; break; }
+          r.dit = "J'ouvre « " + (pg.titre || d && d.titre || "la page") + " » dans « " + (k.titre || "le classeur") + " »" + (r.intercalaire ? ", intercalaire « " + r.intercalaire + " »" : "") + ".";
+          break;
+        }
         case "renommer": { const o = trouverOuErreur(cmd.quoi); c.renommer(o.id, cmd.titre); r.id = o.id; r.dit = "Renommé."; break; }
         case "jeter": {                                       // un objet du bureau, ou une page rangée dans un classeur (elle seule part)
           const o = trouverPage(cmd.quoi) || trouverOuErreur(cmd.quoi), k = rangee(o);

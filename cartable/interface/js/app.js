@@ -194,9 +194,44 @@
       return { feuille: pg ? idN(pg.id) : null, classeur: k ? idN(k.id) : null };
     });
     const pageOuverteEst = (id) => { const pg = F.ouvert() && F.page(); return !!(pg && id && (pg.id === id || idN(pg.id) === id)); };
+    // 16/12 « ouvre la page X » : le classeur, puis la page (pages repliées comprises) ; r.affichee seulement si elle est VRAIMENT à l'écran
+    const tant = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await U.attendre(50); } return !!f(); };
+    async function montrerPage(r) {
+      const rate = (e) => { r.ok = false; r.erreur = e; delete r.dit; };
+      try {
+        if (F.ouvert()) { F.fermer(); if (!(await tant(() => !F.ouvert(), 3000))) return rate("la feuille ouverte ne se referme pas"); }
+        const kc = K.courant && K.courant();
+        if (K.ouvert() && !(kc && idN(kc.id) === r.id)) {
+          if (!(await tant(() => !K.etat().anime, 3000))) return rate("le classeur ouvert est occupé");
+          K.fermer(); if (!(await tant(() => !K.ouvert(), 3000))) return rate("le classeur ouvert ne se referme pas");
+        }
+        if (!K.ouvert()) {
+          const o = P.donnees().objets.find((x) => x.id === r.id || idN(x.id) === r.id);
+          const v = (o && B.vue(o.id)) || B.vue(r.id);
+          if (!v || !B.surToucher) return rate("le classeur n'est pas sur le bureau");
+          await U.attendre(60); B.surToucher(v);
+          if (!(await tant(() => K.ouvert() && !K.etat().anime, 4000))) return rate("le classeur ne s'ouvre pas");
+        }
+        const k = K.courant(), pg = k && K.toutesPages().find((p) => p.id === r.page || idN(p.id) === r.page);
+        if (!pg) return rate("la page n'est pas dans le classeur affiché");
+        for (let i = 0; i < 80; i++) {
+          const x = K.montrerPage(pg);
+          if (x.erreur) return rate(x.erreur);
+          if (x.vue) {
+            await U.attendre(30); const y = K.montrerPage(pg);       // encore là après le dessin ?
+            if (!y.vue) continue;
+            r.affichee = { id: r.page, n: y.n, total: y.total, partition: y.partition || null };
+            return;
+          }
+          await U.attendre(80);
+        }
+        rate("la page n'a pas pu être affichée à temps");
+      } catch (e) { rate(String((e && e.message) || e)); }
+    }
     N.surNova(async (cmd, r) => {
       if (!cmd || !r) return;
-      if (cmd.action === "ouvrir" && r.ok && r.id) {                 // la réponse part tout de suite, l'ouverture suit (animation)
+      if (cmd.action === "ouvrir" && r.ok && r.page) await montrerPage(r);   // 16/12 une page précise : la réponse attend qu'elle soit à l'écran
+      else if (cmd.action === "ouvrir" && r.ok && r.id) {            // la réponse part tout de suite, l'ouverture suit (animation)
         U.attendre(60).then(() => { const v = B.vue(r.id); if (v && !F.ouvert() && !K.ouvert()) B.surToucher(v); });
       }
       if ((cmd.action === "importer" || cmd.action === "propre") && r.ok) {      // photo ajoutée par Nova, mise au propre à la voix
