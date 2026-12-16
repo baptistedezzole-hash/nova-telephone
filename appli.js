@@ -336,6 +336,9 @@
       const r = await fetchOrig(base + u.pathname + u.search, { method: req.method, headers: entetes, body: corps, cache: "no-store",
         mode: meme ? "same-origin" : "cors", credentials: meme ? "same-origin" : "omit", signal: (init && init.signal) || undefined });
       if (r.status === 502 || (r.status >= 520 && r.status <= 530)) { NA.base = ""; NA.decouvrir(); }   // tunnel disparu (Cloudflare)
+      // 2026-12-16 : l'adresse qui vient de répondre sert aussi aux <img>/<iframe> (montrer.js) ; avant, NA.base restait ""
+      // après un ping raté (4G lente) alors que l'appel passait par conf.base : pages de PDF en 404 sur github.io.
+      else if (r.ok && base) { NA.baseUtile = base; if (!NA.base) choisir(base); }
       return r;
     } catch (x) {
       if (!(x && x.name === "AbortError")) { NA.base = ""; NA.decouvrir(); }

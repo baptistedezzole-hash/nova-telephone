@@ -277,7 +277,7 @@
   const poids = o => !o ? "" : o < 1024 * 1024 ? Math.max(1, Math.round(o / 1024)) + " Ko" : (o / 1048576).toFixed(o < 10485760 ? 1 : 0).replace(".", ",") + " Mo";
   function poserActions(d, src) {
     fic = { nom: String(d.nom || "fichier").slice(0, 150), mime: String(d.mime || "application/octet-stream"), src,
-      dl: (NA.base || "") + d.dl, octets: +d.octets || 0, blob: null, promesse: null };
+      dl: (NA.base || NA.baseUtile || "") + d.dl, octets: +d.octets || 0, blob: null, promesse: null };
     P.classList.add("actions-on");
     if (fic.octets && fic.octets <= PRECHARGE) charger(fic).catch(() => {});
   }
@@ -322,7 +322,7 @@
     if (pages.length) {
       for (const u of pages) {
         const im = document.createElement("img"); im.className = "page"; im.alt = ""; im.decoding = "async"; im.referrerPolicy = "no-referrer";
-        im.src = (NA.base || "") + u; L.appendChild(im);
+        im.src = (NA.base || NA.baseUtile || "") + u; L.appendChild(im);
       }
       const nb = +d.nb_pages || 0;
       if (nb > pages.length) { const s = document.createElement("div"); s.className = "suite"; s.textContent = `${pages.length} pages sur ${nb} en aperçu : télécharge le PDF pour la suite.`; L.appendChild(s); }
@@ -464,7 +464,7 @@
     if (d && typeof d.url === "string" && okLien(d.url) && !okUrl(d.url)) { boutonLien(d.url, d.titre || p.titre); return; }
     if (!d || typeof d.url !== "string" || !/^\/montre\/[A-Za-z0-9_-]{43}\//.test(d.url)) return dire("Rien à afficher ici.");
     ouvert = Object.assign({}, p, { taille: Array.isArray(d.taille) ? d.taille : null, paysage: !!d.paysage, type: d.type });
-    const src = (NA.base || "") + d.url;
+    const src = (NA.base || NA.baseUtile || "") + d.url;
     if (okUrl(d.dl)) poserActions(d, src);
     if (d.type === "fichier") {   // 2026-11-25 PDF (pages en images), son, vidéo, texte, document : lu ici, jamais dans un cadre
       P.classList.add("fichier");
