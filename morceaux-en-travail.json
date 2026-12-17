@@ -10,6 +10,7 @@
     {"id": "absente", "titre": "L'Absente", "sous": "Lamento pour piano", "mots": ["absente", "lamento"], "page": "partition.html?morceau=absente", "prefixe": "absente/"},
     {"id": "braise-noire", "titre": "Braise noire", "sous": "Tango pour piano", "mots": ["braise", "tango", "braise noire"], "page": "partition.html?morceau=braise-noire", "prefixe": "braise-noire/"},
     {"id": "veilleur", "titre": "Le Veilleur des sables", "sous": "Chant du désert pour piano · Nova", "mots": ["veilleur", "sables", "zaahen", "desert"], "page": "partition.html?morceau=veilleur", "prefixe": "veilleur/"},
-    {"id": "tango-express", "titre": "Tango express", "sous": "Tango pour piano · partie A", "mots": ["tango express", "express", "tango 2"], "page": "partition.html?morceau=tango-express", "prefixe": "tango-express/"}
+    {"id": "tango-express", "titre": "Tango express", "sous": "Tango pour piano · partie A", "mots": ["tango express", "express", "tango 2"], "page": "partition.html?morceau=tango-express", "prefixe": "tango-express/"},
+    {"id": "cogito", "titre": "cogito, ergo sum", "sous": "far · relevé du piano roll", "mots": ["cogito", "ergo sum", "far"], "page": "partition.html?morceau=cogito", "prefixe": "cogito/"}
   ]
 }
