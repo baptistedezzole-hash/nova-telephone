@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="f48b45acbe8cb0bc">
+<meta name="nova-version" content="d28bb43cc60458ea">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -2013,6 +2013,7 @@ async function jouerUrl(url) {
 }
 let reecouter = false;
 function suite() {   // la prochaine chose à faire : lire une réponse, ou se remettre à écouter
+  if (window.NovaDicteeTel) return;   // 2026-12-22 il dicte dans « Écrire à Nova » (montrer.js) : Nova ne parle JAMAIS pendant qu'il parle, la réponse attend la fin
   if (local === "ecoute" || local === "envoi" || local === "parle" || lecture) return;
   const e = file[0];
   if (e) { lireEntree(e); return; }
@@ -2283,7 +2284,7 @@ const Sortie = (() => {
           if (t && prets.every(x => x.douteux) && (BRUIT_VOIX.test(t.replace(/[.!?…,;:]+/g, "").trim()) || /sous.?titr|amara\.org|abonne/i.test(t))) t = "";   // envoi forcé sur du silence : pas d'hallucination de Whisper
           const fins = prets.map(retirer);   // retirés AVANT l'émission : jamais deux fois
           if (prets.some(x => x.annule)) { await Promise.all(fins); continue; }   // annulé pendant ce temps : rien ne part
-          if (t && local === "ecoute") arreterEcoute();   // écoute au repos (mains libres) : elle laisse la place, elle reprendra après la réponse
+          if (t && local === "ecoute" && !window.NovaDicteeTel) arreterEcoute();   // 2026-12-22 jamais pendant la dictée « Écrire à Nova » ; écoute au repos (mains libres) : elle laisse la place, elle reprendra après la réponse
           if (local === "envoi") local = "";
           if (t) { tOrdre = Math.min(...prets.map(x => x.t || Date.now())); try { envoyerVoix(t, manuel); } finally { tOrdre = 0; } }   // garde sa place dans la file
           else { if (local !== "ecoute") { local = ""; if (manuel) { toi(""); toast("Je n'ai rien entendu."); } if (mainsLibres) { reecouter = true; setTimeout(suite, 900); } } maj(); }
@@ -3059,6 +3060,7 @@ window.NovaEcoute = {
 const SILENCE = 1900, SILENCE_PC = 2200, PATIENCE = 20000;   // comme sur le PC : 2,8 s de silence = envoi ; rien pendant 20 s = pause
 let reco = null, enreg = null, ecouteId = 0, ecouteFinir = null, finirDesPret = false;
 function ecouter(talkie = false, calme = false) {
+  if (calme && window.NovaDicteeTel) return;   // 2026-12-22 dictée « Écrire à Nova » en cours : l'écoute mains libres ne la coupe pas
   stopLecture(); arreterEcoute();
   if (micCoupe) { if (!calme) { vib([8, 40, 8]); toast("Micro coupé · touche le petit micro barré pour le rallumer.", 3200); } maj(); return; }   // 2026-11-13 : rien n'est écouté
   if (novaEtat === "permission" && conv === "nova") return;

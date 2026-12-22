@@ -440,7 +440,7 @@
     fermerVue(); ticket = n;
     ouvert = p; rot = null; noterVu(p.id);
     P.querySelector(".titre span").textContent = p.titre || "Nova te montre";
-    P.classList.remove("liste-on", "plein", "mot-on", "externe");
+    P.classList.remove("liste-on", "plein", "externe"); if (!window.NovaDicteeTel) P.classList.remove("mot-on");   // 2026-12-22 une dictée en cours ne disparaît jamais
     Retour.ouvrir("montre", fermer);   // geste retour d'Android = ferme le panneau (revient au fil de Nova)
     P.classList.add("vu"); requestAnimationFrame(() => P.classList.add("on"));
     if (p.type === "lien") {
@@ -494,6 +494,7 @@
   }
 
   function fermer() {
+    quitterDictee();   // 2026-12-22 fermer pendant une dictée = elle part quand même, en entier
     Retour.fermer("montre");
     fermerVue(); ouvert = null;
     P.classList.remove("on", "liste-on", "mot-on");
@@ -566,7 +567,7 @@
   };
   P.querySelector(".poignee").onclick = () => { P.classList.remove("plein"); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setTimeout(disposer, 60); setTimeout(disposer, 400); };
   P.querySelector(".r").onclick = () => { try { vue && vue.contentWindow && vue.contentWindow.postMessage({ nova: "touche", key: "r", code: "KeyR" }, "*"); } catch (x) {} };
-  scene.addEventListener("click", e => { if (e.target === scene) { P.classList.remove("liste-on"); if (!zone.value.trim()) P.classList.remove("mot-on"); } });
+  scene.addEventListener("click", e => { if (e.target === scene) { P.classList.remove("liste-on"); if (!zone.value.trim() && !window.NovaDicteeTel) P.classList.remove("mot-on"); } });
   addEventListener("message", e => {
     if (!vue || vue.tagName !== "IFRAME" || e.source !== vue.contentWindow) return;
     const d = e.data || {};
@@ -590,7 +591,7 @@
   let pastT = 0;
   const annoncer = (t, ms = 2600) => { pastille.textContent = t; pastille.classList.add("vu"); clearTimeout(pastT); pastT = setTimeout(() => pastille.classList.remove("vu"), ms); };
   const garderBrouillon = t => { try { t ? localStorage.setItem("nova-montre-mot", t) : localStorage.removeItem("nova-montre-mot"); } catch (x) {} };
-  const ajusterZone = () => { zone.style.height = "auto"; zone.style.height = Math.min(zone.scrollHeight + 2, innerHeight * 0.32) + "px"; partir.disabled = !zone.value.trim(); };
+  const ajusterZone = () => { zone.style.height = "auto"; zone.style.height = Math.min(zone.scrollHeight + 2, innerHeight * 0.32) + "px"; partir.disabled = !zone.value.trim() && !window.NovaDicteeTel; };   // pendant une dictée : Envoyer reste actif
   function ouvrirMot() {
     mot.querySelector("h4 b").textContent = (ouvert && ouvert.titre) || "Nova te montre";
     if (!zone.value) { try { zone.value = localStorage.getItem("nova-montre-mot") || ""; } catch (x) {} }
@@ -628,27 +629,51 @@
       try { if (sessionSeq === Infinity) sessionSeq = seq; } catch (x) {}   // comme envoyer() de l'appli : la réponse sera lue ici aussi
       const it = await Sortie.ajouter({ kind: "texte", texte, conv: "nova" });
       Sortie.vider();
-      return () => !Sortie._mem.has(it.mid) && !it.annule && !((it.essais || 0) >= 20);
+      const f = () => !Sortie._mem.has(it.mid) && !it.annule && !((it.essais || 0) >= 20); f.mid = it.mid; return f;
     }
     const mid = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
     ecrireFile(lireFile().concat({ mid, texte, t: Date.now() }));
     viderFile();
-    return () => !lireFile().some(x => x.mid === mid);
+    const f = () => !lireFile().some(x => x.mid === mid); f.mid = mid; return f;
   }
-  async function envoyerMot() {
-    const texte = zone.value.trim(); if (!texte) return;
-    const corps = composer(texte, ouvert && ouvert.titre);
-    zone.value = ""; garderBrouillon(""); ajusterZone(); fermerMot();
-    try { navigator.vibrate && navigator.vibrate(8); } catch (x) {}
-    annoncer("Envoi à Nova…", 9000);
-    let recu;
-    try { recu = await deposer(corps); } catch (x) { zone.value = texte; garderBrouillon(texte); return annoncer("Pas pu garder le message : réessaie.", 4000); }
-    const debut = Date.now(); let prevenu = false;
-    const t = setInterval(() => {
-      if (recu()) { clearInterval(t); return annoncer("✓ Reçu par Nova", 2400); }
-      if (!prevenu && Date.now() - debut > 6000) { prevenu = true; annoncer("Le PC ne répond pas encore : ton message est gardé, il partira tout seul.", 5000); }
-      if (Date.now() - debut > 15 * 60000) clearInterval(t);
-    }, 600);
+  // 2026-12-22 « ça coupe mon message » : RIEN ne part avant le bouton Envoyer (ni pause, ni « c'est tout », ni minuterie).
+  // Envoyer pendant la dictée = elle s'arrête, la fin est écrite, puis UN seul message part. Quitter la page pendant une
+  // dictée = elle part quand même (et si le téléphone tue la page, elle part au prochain chargement : drapeau « envoi voulu »).
+  const VEUT = "nova-montre-mot-envoyer", TIT = "nova-montre-mot-titre";
+  let titreMot = null, envoiDemande = false, partEnCours = false;
+  const veut = (oui) => { envoiDemande = !!oui; try { if (oui) { localStorage.setItem(VEUT, "1"); localStorage.setItem(TIT, titreMot || (ouvert && ouvert.titre) || ""); } else { localStorage.removeItem(VEUT); localStorage.removeItem(TIT); } } catch (x) {} };
+  async function partirMot() {   // le message entier, en un bloc
+    if (partEnCours) return; partEnCours = true;
+    try {
+      const texte = zone.value.trim();
+      if (!texte) { veut(false); if (perdus.length) await envoyerPerdus(); return; }
+      let titre = titreMot || (ouvert && ouvert.titre); try { titre = titre || localStorage.getItem(TIT) || ""; } catch (x) {}
+      const corps = composer(texte, titre);
+      zone.value = ""; ajusterZone(); fermerMot(); etatE("");
+      try { navigator.vibrate && navigator.vibrate(8); } catch (x) {}
+      annoncer("Envoi à Nova…", 9000);
+      let recu;
+      try { recu = await deposer(corps); } catch (x) { zone.value = texte; garderBrouillon(texte); ajusterZone(); return annoncer("Pas pu garder le message : réessaie.", 4000); }
+      garderBrouillon(""); veut(false); titreMot = null;   // effacés seulement quand le message est gardé dans la file
+      if (document.visibilityState === "hidden" && recu.mid) {   // page quittée : une copie part tout de suite, même si l'appli est mise en veille (le PC dédoublonne par mid)
+        try { const h = { "Content-Type": "application/json" }; if (NA.jeton) h["X-Nova-Jeton"] = NA.jeton; fetch("/api/message", { method: "POST", keepalive: true, credentials: "same-origin", headers: h, body: JSON.stringify({ texte: corps, conv: "nova", mid: recu.mid }) }).catch(() => {}); } catch (x) {}
+      }
+      if (perdus.length) envoyerPerdus();
+      const debut = Date.now(); let prevenu = false;
+      const t = setInterval(() => {
+        if (recu()) { clearInterval(t); return annoncer("✓ Reçu par Nova", 2400); }
+        if (!prevenu && Date.now() - debut > 6000) { prevenu = true; annoncer("Le PC ne répond pas encore : ton message est gardé, il partira tout seul.", 5000); }
+        if (Date.now() - debut > 15 * 60000) clearInterval(t);
+      }, 600);
+    } finally { partEnCours = false; }
+  }
+  function envoyerMot() {   // bouton Envoyer (ou Ctrl+Entrée)
+    if (dic || attente) {
+      veut(true); etatE("J'écris la fin de ta dictée… puis ça part tout seul.", "ecrit"); annoncer("Ça part dès que ta dictée est écrite.", 4000);
+      if (dic) dic.stop("envoyer");
+      return;
+    }
+    return partirMot();
   }
   P.querySelector(".ecrire").onclick = () => P.classList.contains("mot-on") ? fermerMot() : ouvrirMot();
   mot.querySelector(".laisser").onclick = fermerMot;
@@ -656,22 +681,26 @@
   zone.addEventListener("input", () => { ajusterZone(); garderBrouillon(zone.value); });
   zone.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); envoyerMot(); } else if (e.key === "Escape") fermerMot(); });
 
-  // 2026-12-04 🎤 dans le cadre « Écrire à Nova » : la MÊME dictée que l'écran principal (micro de l'appli emprunté, audio
-  // transcrit par le PC avec /api/transcrire, « …, c'est tout » / « envoie » à la fin = envoi tout de suite). Le texte s'affiche
-  // dans la zone, puis part tout seul (~1 s, annulé s'il touche le texte) ou au 2e toucher du 🎤. Pendant l'écoute : la voix de
-  // Nova s'arrête, l'écoute des mains libres est suspendue (pas de double capture) et le son de la page est baissé.
+  // 🎤 dans le cadre « Écrire à Nova » : dictée CONTINUE. Le micro de l'appli est emprunté ; à chaque pause, le morceau dit est
+  // transcrit par le PC (/api/transcrire) en arrière-plan, dans l'ordre, et AJOUTÉ à la zone — rien n'est envoyé. Elle ne s'arrête
+  // que sur 🎤 (texte gardé), Envoyer (tout part), « Plus tard » (gardé), ou en quittant la page (tout part).
+  // Pendant toute la dictée et ses transcriptions : window.NovaDicteeTel = true → la voix de Nova attend (suite() d'index.html),
+  // l'écoute mains libres ne repart pas, et un envoi précédent ne la coupe plus. Le son de la page montrée est baissé.
   const micB = mot.querySelector(".micro"), ligneE = mot.querySelector(".ecoute");
-  let dic = null, tAuto = 0;
+  let dic = null, attente = 0, chaine = Promise.resolve();
+  const perdus = [];   // morceaux d'audio que le PC n'a pas pu écrire (3 essais) : jamais jetés
+  const marquer = () => { window.NovaDicteeTel = !!(dic || attente); ajusterZone(); };
   const etatE = (t, cls) => { ligneE.textContent = t || ""; ligneE.classList.toggle("vu", !!t); micB.classList.remove("on", "ecrit"); if (cls) micB.classList.add(cls); };
   // les fonctions et l'état de l'écran principal (index.html, même page) : lus avec garde, jamais supposés
   const g = n => { try { const f = { stopLecture: typeof stopLecture === "function" && stopLecture, arreterEcoute: typeof arreterEcoute === "function" && arreterEcoute,
     maj: typeof maj === "function" && maj, suite: typeof suite === "function" && suite, micOuvert: typeof micOuvert === "function" && micOuvert,
-    ouvrirMicro: typeof ouvrirMicro === "function" && ouvrirMicro, api: typeof api === "function" && api, motFinal: typeof motFinal === "function" && motFinal,
+    ouvrirMicro: typeof ouvrirMicro === "function" && ouvrirMicro, api: typeof api === "function" && api,
     expliquerMicro: typeof expliquerMicro === "function" && expliquerMicro, deverrouillerSon: typeof deverrouillerSon === "function" && deverrouillerSon }[n]; return f || null; } catch (x) { return null; } };
   const gv = n => { try { return { lecture: typeof lecture !== "undefined" ? lecture : undefined, local: typeof local !== "undefined" ? local : undefined,
     enreg: typeof enreg !== "undefined" ? enreg : undefined, tReecoute: typeof tReecoute !== "undefined" ? tReecoute : undefined,
     mainsLibres: typeof mainsLibres !== "undefined" ? mainsLibres : undefined, micFlux: typeof micFlux !== "undefined" ? micFlux : undefined,
-    micCoupe: typeof micCoupe !== "undefined" ? micCoupe : undefined, R_ECOUTE: typeof R_ECOUTE !== "undefined" ? R_ECOUTE : undefined }[n]; } catch (x) { return undefined; } };
+    micCoupe: typeof micCoupe !== "undefined" ? micCoupe : undefined, R_ECOUTE: typeof R_ECOUTE !== "undefined" ? R_ECOUTE : undefined,
+    BRUIT_VOIX: typeof BRUIT_VOIX !== "undefined" ? BRUIT_VOIX : undefined }[n]; } catch (x) { return undefined; } };
   const sv = (n, v) => { try {
     if (n === "local" && typeof local !== "undefined") local = v; else if (n === "enreg" && typeof enreg !== "undefined") enreg = v;
     else if (n === "srTexte" && typeof srTexte !== "undefined") srTexte = v; else if (n === "reecouter" && typeof reecouter !== "undefined") reecouter = v;
@@ -689,29 +718,28 @@
       }
     } catch (x) {}
   }
-  // l'écoute de l'écran principal laisse la place (sinon la même parole partirait deux fois)
+  // l'écoute de l'écran principal laisse la place (sinon la même parole partirait deux fois) ; la voix de Nova se tait
   let prise = false;
   function prendreEcoute() {
-    prise = true;
+    prise = true; window.NovaDicteeTel = true;
     try { if (gv("lecture")) { const s = g("stopLecture"); s && s(); } } catch (x) {}
     try {
       if (gv("local") === "ecoute") { sv("srTexte", null); const e = gv("enreg"); if (e && e.annuler) e.annuler(true); sv("enreg", null); const a = g("arreterEcoute"); a && a(); }
       clearTimeout(gv("tReecoute")); sv("local", "ecoute"); const m = g("maj"); m && m();
     } catch (x) {}
   }
-  function rendreEcoute() {
-    if (!prise) return; prise = false;
+  function rendreEcoute() {   // SEULEMENT quand la dictée est finie ET écrite : la réponse de Nova peut alors être lue
+    if (!prise || dic || attente) return; prise = false; marquer();
     try {
       if (gv("local") === "ecoute" && !gv("enreg")) { sv("local", ""); const m = g("maj"); m && m(); }
-      if (gv("mainsLibres")) { sv("reecouter", true); const s = g("suite"); s && s(); }
+      sv("reecouter", !!gv("mainsLibres")); const s = g("suite"); s && s();
     } catch (x) {}
   }
   const MSGD = {
     https: "Le micro n'est permis que sur une page sécurisée : rouvre l'appli Nova depuis son icône.",
     refus: "Le micro est bloqué pour l'appli Nova (Chrome › Paramètres des sites › Micro).",
     occupe: "Le micro est déjà pris (un appel ?) : réessaie dans un instant.",
-    pc: "Le PC ne peut pas écrire ta dictée en ce moment : écris-la au clavier.",
-    reseau: "Pas de connexion avec le PC pour écrire ta dictée : réessaie.",
+    pc: "Le PC n'a pas pu écrire un bout de ta dictée : il est gardé et partira avec ton message.",
     rien: "Je n'ai rien entendu : touche 🎤 et parle.",
   };
   function copiePiste(f) { const t = f && f.getAudioTracks().find(p => p.readyState === "live"); if (!t) return null; const c = t.clone(); c.enabled = true; return new MediaStream([c]); }
@@ -728,97 +756,155 @@
     const r = await fetch("/api/transcrire", { method: "POST", cache: "no-store", credentials: "same-origin", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
     return r.json();
   }
-  function poserTexte(t, envoyer) {   // ajouté à ce qui est déjà écrit
-    const mf = g("motFinal"); let force = false;
-    if (mf) { const r = mf(t); t = r.texte; force = r.force; }
+  const dodo = ms => new Promise(r => setTimeout(r, ms));
+  async function ecrireBout(blob) {   // 3 essais ; null = le PC n'a pas pu
+    for (let i = 0; i < 3; i++) {
+      try { const r = await transcrire(blob); if (r && typeof r.texte === "string" && r.texte.trim()) return r.texte.trim(); if (r && !r.erreur) return ""; } catch (x) {}
+      await dodo(1500 * (i + 1));
+    }
+    return null;
+  }
+  const bruit = t => { const B = gv("BRUIT_VOIX"); const s = t.replace(/[.!?…,;:]+/g, "").trim(); return !s || (B && B.test(s)) || /sous.?titr|amara\.org/i.test(t); };
+  function ajouterTexte(t) {   // ajouté à ce qui est déjà écrit, JAMAIS envoyé ici
     zone.value = (zone.value.trim() ? zone.value.trim() + " " : "") + t.trim(); garderBrouillon(zone.value); ajusterZone();
-    if (!envoyer) return etatE("Ta dictée est dans le message.", "");
-    if (force) return envoyerMot().then(() => etatE(""));
-    etatE("Envoi dans un instant… (touche le texte pour corriger)", "");
-    clearTimeout(tAuto); tAuto = setTimeout(() => { tAuto = 0; if (zone.value.trim() && P.classList.contains("mot-on")) { etatE(""); envoyerMot(); } }, 1100);
+    try { zone.scrollTop = zone.scrollHeight; } catch (x) {}
   }
-  const annulerAuto = () => { if (tAuto) { clearTimeout(tAuto); tAuto = 0; etatE("Envoi annulé : corrige puis touche Envoyer.", ""); } };
-  zone.addEventListener("input", annulerAuto); zone.addEventListener("pointerdown", annulerAuto);
-  function dicterReco(etat) {   // secours : reconnaissance vocale du téléphone, texte en direct
+  function ajouterBout(blob) {   // un morceau dit : transcrit dans l'ordre, sans jamais bloquer la dictée qui continue
+    attente++; marquer();
+    if (!dic) etatE("J'écris ce que tu as dit…", "ecrit");
+    chaine = chaine.then(async () => {
+      const t = await ecrireBout(blob);
+      if (t === null) { perdus.push(blob); etatE(MSGD.pc, dic ? "on" : ""); }
+      else if (t && !bruit(t)) ajouterTexte(t);
+    }).catch(() => {}).finally(() => { attente--; marquer(); });
+  }
+  async function envoyerPerdus() {   // dernier recours : les bouts non écrits partent par la file de l'appli (transcrits là-bas)
+    const l = perdus.splice(0);
+    for (const blob of l) {
+      const t = await ecrireBout(blob);
+      if (t) { try { await deposer(composer("(suite de ma dictée) " + t, titreMot || (ouvert && ouvert.titre))); } catch (x) { perdus.push(blob); } continue; }
+      try { if (typeof Sortie !== "undefined" && Sortie && Sortie.ajouter) { await Sortie.ajouter({ kind: "voix", blobs: [{ blob, texte: null }], fini: true, manuel: true, conv: "nova" }); Sortie.vider(); } else perdus.push(blob); } catch (x) { perdus.push(blob); }
+    }
+  }
+  function finDictee(etat, mode) {   // micro rendu ; la voix de Nova revient seulement quand TOUT est écrit
+    if (dic === etat) dic = null; micB.style.setProperty("--niv", 0); baisserSon(false); marquer();
+    const c = chaine;
+    c.then(() => {
+      if (dic || attente) return;   // une nouvelle dictée a commencé entre-temps : elle s'en chargera
+      if (envoiDemande || mode === "envoyer") { partirMot(); }
+      else if (etat.abandon && !zone.value.trim()) etatE(MSGD.rien, "");
+      else if (mode === "garder" || mode === "plus-tard") etatE(zone.value.trim() ? "Ta dictée est dans le message : touche Envoyer quand tu veux." : "", "");
+      rendreEcoute();
+    });
+  }
+  function dicterReco(etat) {   // secours : reconnaissance vocale du téléphone, texte en direct, continue jusqu'à l'arrêt
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!R) { finDictee(etat); return etatE("Ce téléphone ne permet pas la dictée ici : utilise le micro du clavier.", ""); }
-    const avant = zone.value.trim(); let texte = "";
-    try {
-      const r = new R(); r.lang = "fr-FR"; r.interimResults = true; r.continuous = false;
-      r.onresult = e => { let s = ""; for (let i = 0; i < e.results.length; i++) s += e.results[i][0].transcript; texte = s.trim(); zone.value = (avant ? avant + " " : "") + texte; ajusterZone(); };
+    if (!R) { finDictee(etat, "garder"); return etatE("Ce téléphone ne permet pas la dictée ici : utilise le micro du clavier.", ""); }
+    let avant = zone.value.trim(), r = null;
+    const lancer = () => {
+      r = new R(); r.lang = "fr-FR"; r.interimResults = true; r.continuous = true;
+      let texte = "";
+      r.onresult = e => { let s = ""; for (let i = 0; i < e.results.length; i++) s += e.results[i][0].transcript; texte = s.trim(); zone.value = (avant ? avant + " " : "") + texte; ajusterZone(); garderBrouillon(zone.value); };
       r.onerror = e => { etat.faute = String((e && e.error) || ""); };
-      r.onend = () => { zone.value = avant; finDictee(etat); if (texte) poserTexte(texte, etat.envoyer !== false); else etatE(etat.faute === "not-allowed" ? MSGD.refus : MSGD.rien, ""); };
-      etat.stop = (envoyer = true) => { etat.envoyer = envoyer; try { r.stop(); } catch (x) {} };
-      r.start(); etatE("● J'écoute… touche 🎤 quand tu as fini", "on");
-    } catch (x) { finDictee(etat); etatE(MSGD.refus, ""); }
+      r.onend = () => {
+        avant = zone.value.trim();
+        if (!etat.arrete && etat.faute !== "not-allowed") { try { lancer(); return; } catch (x) {} }   // une pause ne l'arrête pas
+        if (etat.faute === "not-allowed") etatE(MSGD.refus, "");
+        finDictee(etat, etat.mode);
+      };
+      r.start();
+    };
+    etat.stop = (mode = "garder") => { etat.arrete = true; etat.mode = mode; try { r && r.stop(); } catch (x) {} };
+    try { lancer(); etatE("● J'écoute… parle autant que tu veux, puis touche Envoyer", "on"); } catch (x) { finDictee(etat, "garder"); etatE(MSGD.refus, ""); }
   }
-  function finDictee(etat) { if (dic === etat) dic = null; micB.style.setProperty("--niv", 0); baisserSon(false); rendreEcoute(); }
   function dicter() {
-    if (dic) { dic.stop(true); return; }
-    clearTimeout(tAuto); tAuto = 0;
+    if (dic) { dic.stop("garder"); return; }   // 2e toucher du 🎤 = arrêt, le texte reste dans la zone
     if (gv("micCoupe")) { etatE("Micro coupé : rallume-le d'abord (petit micro barré).", ""); return annoncer("Micro coupé : rallume-le d'abord", 3000); }
     if (window.isSecureContext === false) return etatE(MSGD.https, "");
     if (!P.classList.contains("mot-on")) ouvrirMot();
     try { const d = g("deverrouillerSon"); d && d(); } catch (x) {}
     try { navigator.vibrate && navigator.vibrate(12); } catch (x) {}
-    const etat = { arrete: false, envoyer: true }; dic = etat; etat.stop = (envoyer = true) => { etat.arrete = true; etat.envoyer = envoyer; };
-    prendreEcoute(); baisserSon(true);
+    if (!attente && !zone.value.trim()) titreMot = (ouvert && ouvert.titre) || null; else titreMot = titreMot || (ouvert && ouvert.titre) || null;
+    const etat = { arrete: false, mode: null }; dic = etat; etat.stop = (mode = "garder") => { etat.arrete = true; etat.mode = mode; };
+    prendreEcoute(); baisserSon(true); marquer();
     if (!window.MediaRecorder) return dicterReco(etat);
     const p = emprunter();   // synchrone dans le geste
     etatE("● J'ouvre le micro…", "on");
     p.then(flux => {
       if (!flux) throw Object.assign(new Error("pas de micro"), { name: "NotAllowedError" });
-      if (etat.arrete) { flux.getTracks().forEach(t => t.stop()); finDictee(etat); return etatE(""); }
+      if (etat.arrete) { flux.getTracks().forEach(t => t.stop()); finDictee(etat, etat.mode); return etatE(""); }
       const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (x) { return false; } }) || "";
-      let rec; try { rec = new MediaRecorder(flux, type ? { mimeType: type } : undefined); } catch (x) { flux.getTracks().forEach(t => t.stop()); return dicterReco(etat); }
-      const bouts = []; rec.ondataavailable = e => { if (e.data && e.data.size) bouts.push(e.data); };
-      etat.stop = (envoyer = true) => { etat.arrete = true; etat.envoyer = envoyer; if (rec.state === "recording") rec.stop(); };
-      // fin de la parole : le même réglage que l'écran principal (finMs), sinon ~2 s ; rien dit en 20 s = abandon ; 2 min au plus
-      let ctx = null, minuteur = 0, parle = false; const debut = Date.now(); let calme = debut;
+      // un enregistreur par morceau, sur le MÊME micro : coupé seulement dans un silence, jamais au milieu d'un mot
+      let seg = null, ctx = null, minuteur = 0, fini = false;
+      const fermerFlux = () => { if (fini) return; fini = true; clearInterval(minuteur); flux.getTracks().forEach(t => t.stop()); try { ctx && ctx.close(); } catch (x) {} finDictee(etat, etat.mode); };
+      const nouveau = () => {
+        const s = { bouts: [], parle: false, debut: Date.now(), dernier: false };
+        s.rec = new MediaRecorder(flux, type ? { mimeType: type } : undefined);
+        s.rec.ondataavailable = e => { if (e.data && e.data.size) s.bouts.push(e.data); };
+        s.rec.onstop = () => {
+          const blob = new Blob(s.bouts, { type: (s.rec.mimeType || type || "audio/webm").split(";")[0] });
+          if (s.parle && blob.size) ajouterBout(blob);   // un morceau de silence n'est jamais envoyé au PC (Whisper invente sur du vide)
+          if (s.dernier) fermerFlux();
+        };
+        s.rec.start(250); seg = s;
+      };
+      const couper = (dernier) => {   // fin d'un morceau ; le suivant démarre aussitôt (dictée continue)
+        const s = seg; if (!s) return;
+        s.dernier = dernier;
+        if (!dernier) { try { nouveau(); } catch (x) { s.dernier = true; etat.arrete = true; etat.mode = etat.mode || "garder"; } }
+        try { if (s.rec.state !== "inactive") s.rec.stop(); else if (s.dernier) fermerFlux(); } catch (x) { if (s.dernier) fermerFlux(); }
+      };
+      etat.stop = (mode = "garder") => { if (etat.arrete) { if (mode === "envoyer") etat.mode = mode; return; } etat.arrete = true; etat.mode = mode; clearInterval(minuteur); couper(true); };
+      try { nouveau(); } catch (x) { flux.getTracks().forEach(t => t.stop()); return dicterReco(etat); }
+      // morceau : coupé après une pause (le réglage finMs de l'écran principal) ou vers 45 s ; rien dit en 20 s = abandon ;
+      // 90 s de silence après avoir parlé = arrêt (texte gardé, rien envoyé) ; 15 min au plus
+      const debut = Date.now(); let calme = debut, aParle = false;
       const R = gv("R_ECOUTE") || {}, finMs = Math.min(4000, Math.max(1200, +R.finMs || 2000));
       try {
         const AC = window.AudioContext || window.webkitAudioContext; ctx = new AC(); const an = ctx.createAnalyser(); an.fftSize = 1024;
         ctx.createMediaStreamSource(flux).connect(an); const buf = new Uint8Array(an.fftSize); let fond = 0.01;
         minuteur = setInterval(() => {
+          if (etat.arrete) return;
           an.getByteTimeDomainData(buf); let q = 0; for (const v of buf) q += (v - 128) * (v - 128);
-          const niv = Math.sqrt(q / buf.length) / 128, now = Date.now();
+          const niv = Math.sqrt(q / buf.length) / 128, now = Date.now(), fort = niv > Math.max(0.03, fond * 3);
           micB.style.setProperty("--niv", Math.min(1, niv * 8).toFixed(2));
-          if (niv > Math.max(0.03, fond * 3)) { parle = true; calme = now; } else fond = fond * 0.95 + niv * 0.05;
-          if (parle && now - calme > finMs) etat.stop(true);
-          else if (!parle && now - debut > 20000) { etat.abandon = true; etat.stop(false); }
-          else if (now - debut > 120000) etat.stop(true);
+          if (fort) { aParle = true; calme = now; if (seg) seg.parle = true; } else fond = fond * 0.95 + niv * 0.05;
+          const dureeSeg = seg ? now - seg.debut : 0;
+          if (seg && seg.parle && (now - calme > finMs || (dureeSeg > 45000 && !fort) || dureeSeg > 90000)) couper(false);
+          else if (!aParle && now - debut > 20000) { etat.abandon = true; etat.stop("garder"); }
+          else if (aParle && now - calme > 90000) { etat.stop("garder"); etatE("Dictée arrêtée (1 min 30 sans parole) : ton texte est gardé, touche Envoyer.", ""); }
+          else if (now - debut > 15 * 60000) etat.stop("garder");
         }, 100);
-      } catch (x) { ctx = null; minuteur = setInterval(() => { if (Date.now() - debut > 60000) etat.stop(true); }, 200); }
-      rec.onstop = async () => {
-        clearInterval(minuteur); flux.getTracks().forEach(t => t.stop()); try { ctx && ctx.close(); } catch (x) {}
-        micB.style.setProperty("--niv", 0);
-        const blob = new Blob(bouts, { type: (rec.mimeType || type || "audio/webm").split(";")[0] });
-        if (!blob.size || etat.abandon) { finDictee(etat); return etatE(MSGD.rien, ""); }
-        etatE("J'écris ce que tu as dit…", "ecrit");
-        finDictee(etat);   // le son et l'écoute principale reviennent pendant la transcription
-        let r = null;
-        try { r = await transcrire(blob); } catch (x) { return etatE(MSGD.reseau, ""); }
-        if (r && r.erreur && !r.texte) return etatE(MSGD.pc, "");
-        const texte = String((r && r.texte) || "").trim();
-        if (!texte) return etatE(MSGD.rien, "");
-        poserTexte(texte, etat.envoyer !== false && P.classList.contains("mot-on"));
-      };
-      try { rec.start(250); } catch (x) { clearInterval(minuteur); flux.getTracks().forEach(t => t.stop()); return dicterReco(etat); }
-      etatE("● J'écoute… touche 🎤 pour envoyer", "on");
+      } catch (x) { ctx = null; minuteur = setInterval(() => { if (seg) seg.parle = true; if (seg && Date.now() - seg.debut > 30000) couper(false); }, 200); }
+      etatE("● J'écoute… parle autant que tu veux (même avec des pauses), puis touche Envoyer", "on");
     }).catch(x => {
-      finDictee(etat); const n = (x && x.name) || "";
-      if (n === "NotAllowedError" || n === "SecurityError") { etatE(MSGD.refus, ""); try { const e = g("expliquerMicro"); e && e(); } catch (y) {} }
-      else if (n === "NotReadableError" || n === "AbortError") etatE(MSGD.occupe, "");
-      else if (n === "NotFoundError") etatE("Aucun micro trouvé sur ce téléphone.", "");
-      else { dic = etat; prendreEcoute(); baisserSon(true); dicterReco(etat); }
+      const n = (x && x.name) || "";
+      if (n === "NotAllowedError" || n === "SecurityError") { finDictee(etat, "garder"); etatE(MSGD.refus, ""); try { const e = g("expliquerMicro"); e && e(); } catch (y) {} }
+      else if (n === "NotReadableError" || n === "AbortError") { finDictee(etat, "garder"); etatE(MSGD.occupe, ""); }
+      else if (n === "NotFoundError") { finDictee(etat, "garder"); etatE("Aucun micro trouvé sur ce téléphone.", ""); }
+      else dicterReco(etat);
     });
   }
   micB.onclick = e => { e.preventDefault(); dicter(); };
-  // « Plus tard » ou fermeture : la dictée en cours est gardée dans le brouillon, sans envoi
-  const garderDictee = () => { clearTimeout(tAuto); tAuto = 0; if (dic) dic.stop(false); };
-  mot.querySelector(".laisser").addEventListener("click", garderDictee);
-  P.querySelector(".ecrire").addEventListener("click", () => { if (!P.classList.contains("mot-on")) garderDictee(); else micB.classList.toggle("coupe", !!gv("micCoupe")); });
-  P.querySelector(".fermer").addEventListener("click", garderDictee, true);
+  // « Plus tard » : la dictée s'arrête, tout ce qui est dit est écrit dans le brouillon, rien n'est envoyé
+  mot.querySelector(".laisser").addEventListener("click", () => { if (dic) dic.stop("plus-tard"); });
+  P.querySelector(".ecrire").addEventListener("click", () => { if (P.classList.contains("mot-on")) micB.classList.toggle("coupe", !!gv("micCoupe")); });
+  // quitter (✕, geste retour, page cachée, appli fermée) pendant une dictée = elle part quand même, en entier
+  function quitterDictee() {
+    if (!dic && !attente) return;
+    veut(true);   // si le téléphone tue la page avant la fin : envoyé au prochain chargement
+    if (dic) dic.stop("envoyer");
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") quitterDictee(); });
+  addEventListener("pagehide", quitterDictee);
+  // au chargement : un envoi voulu qui n'a pas pu partir (page tuée pendant l'écriture) part maintenant
+  (function reprendreEnvoi() {
+    let v = null, b = ""; try { v = localStorage.getItem(VEUT); b = localStorage.getItem("nova-montre-mot") || ""; } catch (x) {}
+    if (!v) return;
+    if (!b.trim()) return veut(false);
+    try { titreMot = localStorage.getItem(TIT) || null; } catch (x) {}
+    setTimeout(() => { if (dic || attente || zone.value.trim() && zone.value.trim() !== b.trim()) return; zone.value = b; envoiDemande = true; partirMot(); }, 2500);
+  })();
   setInterval(() => { if (lireFile().length && document.visibilityState === "visible") viderFile(); }, 8000);
   addEventListener("online", () => setTimeout(viderFile, 1200));
   if (lireFile().length) setTimeout(viderFile, 4000);
