@@ -237,7 +237,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 </section>
 
 <section id="exo" hidden>
-  <div class="barre"><button class="rond" id="b-prec" aria-label="Partie précédente" title="Partie précédente (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button id="b-sel" aria-label="Choisir la partie" title="Choisir la partie (P)"><b id="e-titre"></b><i>▾</i></button><button class="rond" id="b-suiv" aria-label="Partie suivante" title="Partie suivante (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><button id="b-boucle" title="Boucle : touche une mesure puis une autre, ou glisse sur la partition">⟲ Boucle</button><button class="rond" id="b-efface" hidden aria-label="Retirer la boucle" title="Retirer la boucle (Échap)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><small id="e-compte"></small></div>
+  <div class="barre"><button class="rond" id="b-prec" aria-label="Partie précédente" title="Partie précédente (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button id="b-sel" aria-label="Choisir la partie" title="Choisir la partie (P)"><b id="e-titre"></b><i>▾</i></button><button class="rond" id="b-suiv" aria-label="Partie suivante" title="Partie suivante (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><button id="b-boucle" title="Boucle : appuie, puis touche la 1re et la dernière mesure">⟲ Boucle</button><button class="rond" id="b-efface" hidden aria-label="Retirer la boucle" title="Retirer la boucle (Échap)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><small id="e-compte"></small></div>
   <div id="e-consigne"></div>
   <div id="prog"><i></i></div>
   <div id="feuille"><div id="rendu"><div class="attente">Chargement de la partition…</div></div><div id="curseur" hidden></div></div>
@@ -898,18 +898,24 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function modeDe(etape) { return ETAPES[etape].rythme ? "rythme" : ETAPES[etape].chant ? M.opt.chant : "midi"; }
   // ---------- 14/12 BOUCLE : une ou plusieurs mesures en boucle, et une sous-boucle dedans (retour d'un geste à la boucle parente) ----------
   // BL = { p, a, b, s: [a, b] | null } ; ATT = mesure touchée en attente de la 2e { m } ; rien n'est gardé (l'acquis et le suivi ne bougent pas)
-  let BL = null, ATT = null;
+  let BL = null, ATT = null, ARM = false;   // 22/12 ARM = bouton Boucle armé : seuls les touchers qui suivent choisissent la boucle
   const entiere = () => M.opt.entiere !== false, evidOn = () => M.opt.evid !== false;
   const zoneDe = (p) => (BL ? (BL.s || [BL.a, BL.b]) : PARTIES[p]);
-  async function lancer(p, etape) {
+  // 22/12 : la mesure où il en est (pour ne jamais repartir du début en annulant une boucle)
+  const mesureDe = (it) => (it ? Math.floor(it.t / CPM) + DEB : null);
+  const mesureCour = () => (E && !E.fini ? mesureDe(E.items[Math.min(E.cur, E.items.length - 1)]) : null);
+  function indexMesure(items, m) { const i = items.findIndex((x) => x.t >= (m - DEB) * CPM); return i < 0 ? 0 : i; }
+  async function lancer(p, etape, o) {
     if (E && !E.fini) clore(false);
     arreterEcoute(); arreterRythme();
     p = +p; if (!PARTIES[p] || !etapesDe(p).includes(etape)) [p, etape] = coachProchain();
     if (BL && BL.p !== p) BL = null;
-    if (!E || E.p !== p) ATT = null;
+    if (!E || E.p !== p) { ATT = null; ARM = false; }
     const z = zoneDe(p), items = itemsDe(p, etape, z), [a, b] = z, starts = [];
     for (let m = a; m <= b; m += 2) { const i = items.findIndex((x) => x.t >= (m - DEB) * CPM); if (i >= 0 && !starts.includes(i)) starts.push(i); }
-    E = { p, etape, items, cur: 0, pris: new Map(), faits: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false,
+    let cur0 = 0;
+    if (o && o.depuis != null && o.depuis >= a && o.depuis <= b && !ETAPES[etape].rythme) cur0 = indexMesure(items, o.depuis);
+    E = { p, etape, items, cur: cur0, pris: new Map(), faits: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false,
       zone: [a, b], enBoucle: !!BL, tours: 0, fautesTot: 0, notesTot: 0, voixOk: new Set(), rappels: 0 };
     montrer("exo");
     const D = ETAPES[etape];
@@ -937,6 +943,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const ici = E;
     await dessiner(p);
     if (E !== ici) return;
+    if (cur0) { peindre(); infoMidi(); return; }
     voirZone();
     if (D.rythme) return preparerRythme();
     peindre();
@@ -1058,7 +1065,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   function choisirPlage(a, b) {         // une plage de mesures : dans la boucle = sous-boucle, sinon nouvelle boucle
     if (!E) return;
     if (a > b) [a, b] = [b, a];
-    a = borne(a, DEB, FIN); b = borne(b, DEB, FIN); ATT = null;
+    a = borne(a, DEB, FIN); b = borne(b, DEB, FIN); ATT = null; ARM = false;
     if (BL && a >= BL.a && b <= BL.b) BL.s = a === BL.a && b === BL.b ? null : [a, b];
     else BL = { p: E.p, a, b, s: null };
     return lancer(E.p, E.etape);
@@ -1069,26 +1076,42 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const a = ATT.m; ATT = null;
     return choisirPlage(a, m);
   }
-  function effacerUn() {                // ✕ / Échap : l'attente, puis la sous-boucle (retour à la boucle), puis la boucle
+  function effacerUn() {                // ✕ / Échap : le choix en cours, puis la sous-boucle (retour à la boucle), puis la boucle — 22/12 : on reste à la mesure où il en est
     if (!E) return;
-    if (ATT) { ATT = null; marquer(); boutonsBoucle(); rapport(); return; }
-    if (BL && BL.s) { BL.s = null; return lancer(E.p, E.etape); }
-    if (BL) { BL = null; return lancer(E.p, E.etape); }
+    if (ATT || ARM) { ATT = null; ARM = false; marquer(); boutonsBoucle(); message(""); rapport(); return; }
+    const m = mesureCour();
+    if (BL && BL.s) { BL.s = null; return lancer(E.p, E.etape, { depuis: m }); }
+    if (BL) { BL = null; return lancer(E.p, E.etape, { depuis: m }); }
   }
-  function boutonBoucle() {             // le gros bouton : arrête tout / boucle la mesure en attente / boucle la partie
+  function boutonBoucle() {             // 22/12 le bouton : arrête la boucle (sans revenir au début) / arme le choix / reboucle la mesure en attente / désarme
     if (!E) return;
-    if (BL) { BL = null; ATT = null; return lancer(E.p, E.etape); }
+    if (BL) { BL = null; ATT = null; ARM = false; return lancer(E.p, E.etape, { depuis: mesureCour() }); }
     if (ATT) return choisirPlage(ATT.m, ATT.m);
-    const [a, b] = PARTIES[E.p]; BL = { p: E.p, a, b, s: null };
-    return lancer(E.p, E.etape);
+    if (ARM) { ARM = false; boutonsBoucle(); message(""); rapport(); return; }
+    ARM = true; boutonsBoucle(); message("Boucle : touche la 1re mesure, puis la dernière (ou glisse dessus)."); rapport();
+  }
+  function placer(m) {                  // 22/12 un simple toucher sur la partition : on reprend à cette mesure, sans boucle
+    if (!E || m == null) return;
+    if (E.R) return;                    // étape rythme : le passage repart toujours du début de la zone
+    const [a, b] = E.zone;
+    if (m >= a && m <= b && !E.fini) {
+      E.cur = indexMesure(E.items, m); E.pris = new Map(); E.faits = new Set(); E.fautif = false; E.hOk = false; E.nOk = false; E.voixOk = new Set();
+      clearTimeout(fauxMinuterie); message("On reprend mesure " + m + "."); peindre(); duoFin(); return;
+    }
+    if (m >= a && m <= b) return lancer(E.p, E.etape, { depuis: m });
+    if (BL) { message("Mesure " + m + " hors de la boucle : retire-la (✕) pour y aller."); return; }
+    let p = E.p;
+    if (!(PARTIES[p] && m >= PARTIES[p][0] && m <= PARTIES[p][1])) { const q = ORDRE.find((x) => x && PARTIES[x] && m >= PARTIES[x][0] && m <= PARTIES[x][1]); if (q == null) return; p = q; }
+    const et = etapesDe(p).includes(E.etape) ? E.etape : etapeCible(p);
+    return lancer(p, et, { depuis: m }).then(() => message("On reprend mesure " + m + "."));
   }
   function boutonsBoucle() {
     const b = $("#b-boucle"), z = BL && (BL.s || [BL.a, BL.b]);
-    b.classList.toggle("on", !!BL); b.classList.toggle("attente", !BL && !!ATT);
-    b.textContent = "⟲ " + (z ? "m. " + (z[0] === z[1] ? z[0] : z[0] + "-" + z[1]) : ATT ? "m. " + ATT.m : "Boucle");
-    b.title = BL ? "Arrêter la boucle" : "Boucle : touche une mesure puis une autre, ou glisse sur la partition";
-    $("#b-efface").hidden = !BL && !ATT;
-    $("#b-efface").title = ATT ? "Annuler la mesure touchée (Échap)" : BL && BL.s ? "Revenir à la boucle m. " + BL.a + "-" + BL.b + " (Échap)" : "Retirer la boucle (Échap)";
+    b.classList.toggle("on", !!BL); b.classList.toggle("attente", !BL && (!!ATT || ARM));
+    b.textContent = "⟲ " + (z ? "m. " + (z[0] === z[1] ? z[0] : z[0] + "-" + z[1]) : ATT ? "m. " + ATT.m : ARM ? "Choisis…" : "Boucle");
+    b.title = BL ? "Arrêter la boucle (on reste où tu en es)" : ARM ? "Touche la 1re mesure puis la dernière ; rappuie pour annuler" : "Boucle : appuie, puis touche la 1re et la dernière mesure";
+    $("#b-efface").hidden = !BL && !ATT && !ARM;
+    $("#b-efface").title = ATT || ARM ? "Annuler le choix de la boucle (Échap)" : BL && BL.s ? "Revenir à la boucle m. " + BL.a + "-" + BL.b + " (Échap)" : "Retirer la boucle (Échap)";
   }
   // les mesures dessinées : leur cadre = les portées seules (les liaisons dépassent sur la voisine)
   function cadreMes(g) {
@@ -1184,7 +1207,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (!E || !BL) return;
     if (BL.s) { a = Math.max(a, BL.a); b = Math.min(b, BL.b); BL.s = a === BL.a && b === BL.b ? null : [a, b]; }
     else { BL.a = a; BL.b = b; }
-    return lancer(E.p, E.etape);
+    return lancer(E.p, E.etape, { depuis: mesureCour() });
   }
   function voirZone() {                 // défilement doux vers la zone travaillée
     if (!E || !rendu.mes.length) return;
@@ -1212,8 +1235,8 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (!GE || GE.id !== e.pointerId) return;
     const dx = e.clientX - GE.x0, dy = e.clientY - GE.y0;
     if (!GE.glisse) {
-      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { GE.glisse = true; try { $("#feuille").setPointerCapture(e.pointerId); } catch (x) { /* pas grave */ } }
-      else if (Math.abs(dy) > 12) { GE = null; return; }        // il fait défiler
+      if ((ARM || ATT || BL) && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { GE.glisse = true; try { $("#feuille").setPointerCapture(e.pointerId); } catch (x) { /* pas grave */ } }
+      else if (Math.abs(dy) > 12 || Math.abs(dx) > 12) { GE = null; return; }        // il fait défiler (22/12 : un glissé sans « Boucle » armé ne boucle rien)
       else return;
     }
     const m = mesureA(e.clientX, e.clientY); if (m == null || GE.m0 == null) return;
@@ -1223,7 +1246,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (!GE || GE.id !== e.pointerId) return;
     const g = GE; GE = null;
     if (g.glisse) { if (g.n) choisirPlage(g.n[0], g.n[1]); else { MZ = ""; marquer(); } return; }
-    if (Math.abs(e.clientX - g.x0) < 10 && Math.abs(e.clientY - g.y0) < 10) tapMesure(g.m0);
+    if (Math.abs(e.clientX - g.x0) < 10 && Math.abs(e.clientY - g.y0) < 10) { if (ARM || ATT) tapMesure(g.m0); else placer(g.m0); }
   });
   $("#feuille").addEventListener("pointercancel", () => { if (GE && GE.glisse) { MZ = ""; marquer(); } GE = null; });
   $("#b-boucle").addEventListener("click", (e) => { e.currentTarget.blur(); boutonBoucle(); });
@@ -1231,7 +1254,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   $("#b-entiere").addEventListener("click", (e) => { e.currentTarget.blur(); basculerEntiere(); });
   function etatBoucle() {
     const r = $("#rendu");
-    return { bl: BL && { a: BL.a, b: BL.b, s: BL.s }, att: ATT && ATT.m, zone: E && E.zone, enBoucle: E && E.enBoucle, tours: E && E.tours, fautesTot: E && E.fautesTot,
+    return { bl: BL && { a: BL.a, b: BL.b, s: BL.s }, att: ATT && ATT.m, arm: ARM, mesure: mesureCour(), cur: E && E.cur, zone: E && E.zone, enBoucle: E && E.enBoucle, tours: E && E.tours, fautesTot: E && E.fautesTot,
       gris: [...r.querySelectorAll("g.measure.pt-gris")].length, mi: [...r.querySelectorAll("g.measure.pt-mi")].length,
       rects: [...r.querySelectorAll("rect.pt-zone")].map((x) => x.getAttribute("class")), autres: r.querySelectorAll("g.note.pt-autre").length,
       poignees: PGN.filter((d) => !d.hidden).length, boutonOn: $("#b-boucle").classList.contains("on"), bouton: $("#b-boucle").textContent,
@@ -2485,7 +2508,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     titreEnTete(q === "exo");
     $("#b-doigts").hidden = q !== "exo" || !DOIGTS || !DOIGTS.morceaux || !DOIGTS.morceaux[MO.id]; marquerDoigts();
     $("#b-entiere").hidden = q !== "exo"; marquerEntiere();
-    if (q !== "exo") { BL = null; ATT = null; MZ = ""; poignees(null); }
+    if (q !== "exo") { BL = null; ATT = null; ARM = false; MZ = ""; poignees(null); }
     if (q === "menu") { eteindreMicro(); eteindreVoix(); menu(); }
   }
   function menu() {
@@ -2655,9 +2678,9 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       textes: [...document.querySelectorAll("#rendu g.fing")].map((g) => g.textContent.trim()) }),
     basculerDoigts, boutonDoigts: () => $("#b-doigts").click(),
     rythme: etatRythme, tap: (q) => frappeRythme(-1, q), rythmeTic: (t) => ticRythme(t), demarrer, juger, tempoSuivant, rythmeSimuler,
-    boucle: (a, b) => { if (!E) return; BL = { p: E.p, a, b, s: null }; ATT = null; return lancer(E.p, E.etape); },
+    boucle: (a, b) => { if (!E) return; BL = { p: E.p, a, b, s: null }; ATT = null; ARM = false; return lancer(E.p, E.etape); },
     sousBoucle: (a, b) => { if (!E || !BL) return; BL.s = [a, b]; return lancer(E.p, E.etape); },
-    effacerBoucle: effacerUn, tapMesure, glisser: choisirPlage, poignee: ajusterZone, entiere: basculerEntiere, evid: (v) => { M.opt.evid = !!v; garder(); MZ = ""; peindre(); },
+    effacerBoucle: effacerUn, tapMesure, placer, mesureCour, armer: () => { ARM = true; boutonsBoucle(); }, glisser: choisirPlage, poignee: ajusterZone, entiere: basculerEntiere, evid: (v) => { M.opt.evid = !!v; garder(); MZ = ""; peindre(); },
     boutonBoucle: () => $("#b-boucle").click(), boutonEfface: () => $("#b-efface").click(), boutonEntiere: () => $("#b-entiere").click(),
     etatBoucle, centreMesure, mesureA, voirZone, scroll: () => $("#feuille").scrollTop,
     rythmeParfait: () => rythmeSimuler([]), tempo: changerTempo, metro: basculerMetro, padClic: () => $("#r-pad").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
