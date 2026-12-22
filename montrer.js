@@ -751,15 +751,23 @@
     return MD.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
       .catch(x => { if (x && (x.name === "OverconstrainedError" || x.name === "TypeError")) return MD.getUserMedia({ audio: true }); throw x; });
   }
-  async function transcrire(blob) {
-    const a = g("api"); if (a) return a("/api/transcrire", blob, { delai: 90000 });
-    const r = await fetch("/api/transcrire", { method: "POST", cache: "no-store", credentials: "same-origin", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
+  async function transcrire(blob, cle) {   // cle = suivi (GET ?cle=) d'une transcription déjà lancée
+    const a = g("api"); if (a) return cle ? a("/api/transcrire?cle=" + cle, undefined, { delai: 35000 }) : a("/api/transcrire", blob, { delai: 90000 });
+    const r = cle ? await fetch("/api/transcrire?cle=" + cle, { cache: "no-store", credentials: "same-origin" })
+      : await fetch("/api/transcrire", { method: "POST", cache: "no-store", credentials: "same-origin", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
     return r.json();
   }
   const dodo = ms => new Promise(r => setTimeout(r, ms));
+  // 2026-12-22 livraison page : une transcription de plus de 20 s répond {enCours, cle} (202). Avant, ce bout valait "" et
+  // le texte était jeté en silence (dictée du 22/12 12:13 perdue). Maintenant on suit la clé jusqu'au texte (4 min max).
   async function ecrireBout(blob) {   // 3 essais ; null = le PC n'a pas pu
     for (let i = 0; i < 3; i++) {
-      try { const r = await transcrire(blob); if (r && typeof r.texte === "string" && r.texte.trim()) return r.texte.trim(); if (r && !r.erreur) return ""; } catch (x) {}
+      try {
+        let r = await transcrire(blob); const fin = Date.now() + 240000;
+        while (r && r.enCours && r.cle && Date.now() < fin) { await dodo(1500); r = await transcrire(blob, r.cle); if (r && r.inconnu) r = await transcrire(blob); }
+        if (r && typeof r.texte === "string" && r.texte.trim()) return r.texte.trim();
+        if (r && !r.erreur && !r.enCours && !r.inconnu) return "";
+      } catch (x) {}
       await dodo(1500 * (i + 1));
     }
     return null;
