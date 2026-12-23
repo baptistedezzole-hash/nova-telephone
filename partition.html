@@ -47,8 +47,24 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
 #coach b{display:block;font-size:clamp(19px,2.8vh,25px);font-weight:800}
 #coach small{display:block;color:#e6defff0;font-size:13px}
 #coach:active{transform:scale(.985)}
-#liste{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:clamp(8px,1.3vh,12px)}
+#menu{overflow:auto;scrollbar-width:thin;scrollbar-color:#43378a transparent}
+#menu > *{flex:none}
+#liste{display:flex;flex-direction:column;gap:clamp(8px,1.3vh,12px)}
 .partie{background:var(--fond2);border:1px solid var(--ligne);border-radius:18px;padding:clamp(10px,1.6vh,14px) clamp(12px,1.8vh,16px);display:flex;flex-direction:column;gap:8px}
+#carte{background:var(--fond2);border:1px solid var(--ligne);border-radius:18px;padding:clamp(10px,1.6vh,14px) clamp(12px,1.8vh,16px);display:flex;flex-direction:column;gap:8px}
+#carte .tete{display:flex;align-items:baseline;gap:10px}
+#carte .tete b{font-size:clamp(16px,2.2vh,19px)}
+#carte .tete small{color:var(--doux);font-size:13px}
+#carte .cms{display:flex;flex-wrap:wrap;gap:5px 12px}
+#carte .cmp{display:flex;flex-wrap:wrap;gap:5px}
+@media (max-width:520px), (max-height:600px){ #menu #morceaux{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none} #morceaux::-webkit-scrollbar{display:none} .mo{flex:none;white-space:nowrap} }
+@media (max-width:520px){ #carte .cms{gap:5px} #carte .cmp{display:contents} #menu .titre{font-size:24px;line-height:1.1} .cml i:not(:first-child){margin-left:4px} }
+.cm{width:34px;height:32px;padding:0;border-radius:8px;border:2px solid transparent;font:700 13px/1 inherit;font-family:inherit;color:#fff;background:transparent;position:relative;cursor:pointer}
+.cm.ok,.cml .ok{background:var(--juste)}.cm.moyen,.cml .moyen{background:var(--orange);color:#1a0f00}.cm.dur,.cml .dur{background:var(--faux)}
+.cm.peu,.cml .peu{border-color:#8d84b8}.cm.vide,.cml .vide{border-color:var(--ligne)}.cm.vide{color:#8d84b8}
+.cm.raté::after{content:"";position:absolute;right:-4px;top:-4px;width:9px;height:9px;border-radius:50%;background:var(--faux)}
+.cml{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--doux)}
+.cml i{width:13px;height:13px;border-radius:4px;border:2px solid transparent;box-sizing:border-box;flex:none}.cml i:not(:first-child){margin-left:8px}
 .partie .tete{display:flex;align-items:baseline;gap:10px}
 .partie .tete b{font-size:clamp(16px,2.2vh,19px)}
 .partie .tete small{color:var(--doux);font-size:13px}
@@ -220,6 +236,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   <div id="morceaux"></div>
   <div class="entete"><div><div class="titre" id="m-titre"></div><div class="sous" id="m-sous"></div></div><button id="b-morceau">▶ Écouter le morceau</button></div>
   <button id="coach"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l12 8-12 8z"/></svg></span><span><b id="coach-titre">Continuer</b><small id="coach-sous"></small></span></button>
+  <div id="carte" hidden></div>
   <div id="liste"></div>
   <div id="options">
     <div class="ligne"><span>Ordre des mains</span><button class="choix" data-o="ordre" data-v="g">Main gauche d'abord</button><button class="choix" data-o="ordre" data-v="d">Main droite d'abord</button></div>
@@ -275,7 +292,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const CLE_OK = /^[0-9a-f]{8}\.[A-Za-z0-9_-]{20,200}$/;
   const CONF_LV = "nova-lecture-vue-conf";
   const SY = { etat: "jamais", dernier: 0, envoyes: 0, erreur: "", refus: false };
-  let CONF_MEM = null, suiviActif = false, fileMem = [], fileDisqueOk = stockOk, syEnCours = null;
+  let CONF_MEM = null, suiviActif = false, ferme = false, fileMem = [], fileDisqueOk = stockOk, syEnCours = null;
   function lireJSON(k) { try { const c = JSON.parse(localStorage.getItem(k) || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } }
   (function confDeLAncre() {      // #a=<clé d'appareil>&b=<tunnel>&l=<Wi-Fi>&m=pc|surface (mise par lecture_vue.py, jamais envoyée sur le réseau)
     const h = String(location.hash || "").replace(/^#/, "");
@@ -312,21 +329,27 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   }
   function noter(evt) {
     if (!suiviActif) return;
-    evt.id = nouvelId(); evt.t = Date.now(); evt.app = APP;
-    fileMaj([evt]); garder();
+    evt.id = evt.id || nouvelId(); evt.t = evt.t || Date.now(); evt.app = APP;
+    fileMaj([evt], new Set([evt.id])); garder();
   }
   async function envoyerA(base, appareil, lot) {
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     const minuteur = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
     try {
-      const meme = !base;
+      const meme = !base, corps = JSON.stringify({ app: APP, evts: lot });
       const r = await fetch((base || "") + "/api/montrer/piano", { method: "POST", cache: "no-store",
         mode: meme ? "same-origin" : "cors", credentials: meme ? "same-origin" : "omit",
         headers: Object.assign({ "Content-Type": "application/json" }, appareil ? { "X-Nova-Appareil": appareil } : {}),
-        body: JSON.stringify({ app: APP, evts: lot }), signal: ctl ? ctl.signal : undefined });
+        body: corps, keepalive: ferme && corps.length < 50000, signal: ctl ? ctl.signal : undefined });
       if (!r.ok) return { ok: false, statut: r.status };
       return { ok: true, d: await r.json() };
     } finally { clearTimeout(minuteur); }
+  }
+  // 23/12 : un lot reste sous la limite du serveur (512 Ko), même avec le détail par mesure
+  function lotSuivant() {
+    const l = []; let taille = 0;
+    for (const e of fileLire()) { if (!e || typeof e.id !== "string") continue; taille += JSON.stringify(e).length; if (l.length && (l.length >= SUIVI_LOT || taille > 150000)) break; l.push(e); }
+    return l;
   }
   function synchroPiano() {
     if (syEnCours) return syEnCours;
@@ -342,23 +365,24 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       for (const b of bases) {
         try {
           for (let tour = 0; tour < 20; tour++) {
-            const lot = fileLire().filter((e) => e && typeof e.id === "string").slice(0, SUIVI_LOT);
-            if (!lot.length) { SY.etat = "ok"; return true; }
+            const lot = lotSuivant();
+            if (!lot.length && (tour || SY.lu)) { SY.etat = "ok"; return true; }
             const r = await envoyerA(b, appareil, lot);
             if (!r.ok) {
               SY.erreur = "statut " + r.statut;
               if (r.statut === 401 || r.statut === 403) { SY.refus = true; SY.etat = "refusé"; return false; }
               throw new Error("statut");
             }
-            fileMaj(null, new Set(lot.map((e) => e.id)));
+            SY.lu = true;
             SY.envoyes += lot.length; SY.etat = "ok"; SY.dernier = Date.now(); SY.erreur = ""; SY.refus = false;
-            try { if (r.d && r.d.ex) localStorage.setItem(SUIVI_COMMUN, JSON.stringify(Object.assign({}, lireJSON(SUIVI_COMMUN) || {}, { ex: r.d.ex, rec: r.d.rec || {}, faits: r.d.faits || {}, niv: r.d.niv || {}, maj: +r.d.maj || 0, t: Date.now() }))); } catch (e) { /* gardé ailleurs */ }
-            if (lot.length < SUIVI_LOT) return true;
+            try { if (r.d && r.d.ex) localStorage.setItem(SUIVI_COMMUN, JSON.stringify(Object.assign({}, lireJSON(SUIVI_COMMUN) || {}, { ex: r.d.ex, rec: r.d.rec || {}, faits: r.d.faits || {}, niv: r.d.niv || {}, pt: r.d.pt || {}, maj: +r.d.maj || 0, t: Date.now() }))); } catch (e) { /* gardé ailleurs */ }
+            fileMaj(null, new Set(lot.map((e) => e.id))); carteMaj();   // retirés de la file seulement une fois la vue commune rangée
+            if (!lotSuivant().length) return true;
           }
           return true;
         } catch (e) { if (!SY.erreur) SY.erreur = (e && e.name) || "réseau"; }
       }
-      SY.etat = "en attente"; return false;
+      SY.etat = fileLire().length ? "en attente" : "hors ligne"; return false;
     })().catch(() => false).finally(() => { syEnCours = null; });
     return syEnCours;
   }
@@ -916,7 +940,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     let cur0 = 0;
     if (o && o.depuis != null && o.depuis >= a && o.depuis <= b && !ETAPES[etape].rythme) cur0 = indexMesure(items, o.depuis);
     E = { p, etape, items, cur: cur0, pris: new Map(), faits: new Set(), fautes: 0, fautif: false, debut: Date.now(), fini: false, starts, mode: modeDe(etape), hOk: false, nOk: false, comptee: false,
-      zone: [a, b], enBoucle: !!BL, tours: 0, fautesTot: 0, notesTot: 0, voixOk: new Set(), rappels: 0 };
+      zone: [a, b], enBoucle: !!BL, tours: 0, fautesTot: 0, notesTot: 0, voixOk: new Set(), rappels: 0, mes: {}, joues: 0, atteint: null, vu: 0, id: null };
     montrer("exo");
     const D = ETAPES[etape];
     $("#e-titre").textContent = (p ? "Partie " + p : "Enchaînement") + (BL ? " · boucle m. " + (a === b ? a : a + "-" + b) : " · m. " + a + "-" + b) + " — " + D.court;
@@ -990,7 +1014,82 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     const y = r.top - rf.top + f.scrollTop;
     if (r.top < rf.top + rf.height * 0.12 || r.bottom > rf.bottom - rf.height * 0.25) f.scrollTo({ top: Math.max(0, y - rf.height * 0.3), behavior: TEST ? "auto" : "smooth" });
   }
+  // ---------- 23/12 SUIVI PARTIEL : chaque position jugée compte dans sa mesure, même si le passage n'est jamais fini ----------
+  // e.mes[m] = { i: dernière position jugée, p: [[positions jugées, fautes], …] } : une paire par passage sur la mesure.
+  // Une position jamais atteinte (ou sautée en touchant une autre mesure) n'est comptée nulle part.
+  const PASSAGES_MAX = 20, ENCOURS = "nova-partition-encours-1", SESS = aleaTexte(10);
+  const jugeable = (e, it) => !!it && !(ETAPES[e.etape].duo && !it.notes.length);   // MG + chant : une position seulement chantée n'est pas jugée
+  function compter(e, i, fautif) {
+    const it = e.items[i]; if (!jugeable(e, it)) return;
+    const m = mesureDe(it), x = e.mes[m] || (e.mes[m] = { i: -1, p: [] });
+    if (!x.p.length || i <= x.i) { x.p.push([0, 0]); if (x.p.length > PASSAGES_MAX) x.p.shift(); }
+    const q = x.p[x.p.length - 1]; q[0]++; if (fautif) q[1]++;
+    x.i = i; e.atteint = m;
+  }
+  function verserRythme(e, R, termine) {      // un passage de rythme : seulement les positions jugées ; les « manque » de la fin = il a arrêté
+    if (!R || R.verse) return; R.verse = true;
+    const l = R.att.filter((x) => x.j !== null);
+    let k = l.length; while (k && l[k - 1].j === "manque") k--;
+    if (!k) return;
+    if (termine && NIV && l.length - k < NIV.abandon_rythme) k = l.length;
+    for (let i = 0; i < k; i++) compter(e, l[i].i, !DANS.has(l[i].j));
+  }
+  let EMPR = { src: null, h: {} };
+  function empreinte(m) {                     // les notes de la mesure (jamais les doigtés) : partition corrigée = seule cette mesure repart de zéro
+    if (EMPR.src !== EVTS) {
+      const par = {}; EMPR = { src: EVTS, h: {} };
+      for (const ev of EVTS) (par[mesureDe(ev)] = par[mesureDe(ev)] || []).push([ev.main, Math.round((ev.t - (mesureDe(ev) - DEB) * CPM) * 1000), ev.midi, ev.fin ? 1 : 0].join(":"));
+      for (const k in par) { let h = 2166136261; for (const c of par[k].sort().join("|")) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; EMPR.h[k] = h.toString(36); }
+    }
+    return EMPR.h[m] || "0";
+  }
+  function evtPt(complete) {                  // l'événement de suivi, tel qu'il serait si le passage s'arrêtait maintenant
+    const e = Object.assign({}, E, { mes: JSON.parse(JSON.stringify(E.mes)) });
+    if (E.R) verserRythme(e, Object.assign({}, E.R), !!complete);
+    else if (E.fautif && !E.fini) compter(e, E.cur, true);
+    const vus = Object.keys(e.mes);
+    if (!complete && !E.tours && !vus.length && (E.R || !E.joues)) return null;
+    const tot = {}, mes = {};
+    for (const it of E.items) if (jugeable(E, it)) tot[mesureDe(it)] = (tot[mesureDe(it)] | 0) + 1;
+    for (const m of vus) mes[m] = { e: empreinte(m), t: tot[m], p: e.mes[m].p };
+    const t = E.vu || Date.now();
+    return { type: "pt", id: E.id || (E.id = nouvelId()), t, morceau: MO.id, partie: E.p, etape: E.etape, mode: E.mode,
+      notes: Math.min((E.notesTot | 0) + (E.R ? Math.min(E.cur, E.items.length) : E.joues), 5000), fautes: Math.min((E.fautesTot | 0) + E.fautes, 5000), ms: Math.max(0, t - E.debut), complete: !!complete,
+      mes, ...(e.atteint != null ? { fin: e.atteint } : {}),
+      ...(E.R ? { tempo: E.R.T, pct: E.R.pct == null ? 0 : E.R.pct } : {}), ...(E.enBoucle ? { boucle: E.zone.slice(), tours: E.tours } : {}) };
+  }
+  // Brouillon : le passage en cours, réécrit à chaque position ; une page fermée, rechargée ou plantée ne perd rien.
+  function encoursMaj(f) {
+    if (!stockOk || !suiviActif) return;
+    try { const d = lireJSON(ENCOURS) || {}; f(d); if (Object.keys(d).length) localStorage.setItem(ENCOURS, JSON.stringify(d)); else localStorage.removeItem(ENCOURS); } catch (e) { /* stockage plein : le passage sera noté à la fin */ }
+  }
+  function brouillon() {
+    if (!E || E.comptee || !suiviActif || !stockOk) return;
+    E.vu = Date.now();
+    const evt = evtPt(false); if (!evt) return;
+    evt.app = APP; encoursMaj((d) => { d[SESS] = evt; });
+  }
+  async function reprendreEncours() {         // les passages laissés par une page qui n'est plus là vont dans la file d'envoi (même identifiant : jamais deux fois)
+    const d = lireJSON(ENCOURS); if (!d) return;
+    let tenus = null;
+    if (navigator.locks && navigator.locks.query) try { tenus = new Set((await navigator.locks.query()).held.map((x) => x.name)); } catch (e) { tenus = null; }
+    for (const k of Object.keys(d)) {
+      const v = d[k]; if (k === SESS) continue;
+      if (tenus ? tenus.has("pt-" + k) : v && Date.now() - v.t < 600000) continue;
+      const frais = (lireJSON(ENCOURS) || {})[k]; if (!frais) continue;
+      if (frais.type === "pt" && typeof frais.id === "string") fileMaj([frais], new Set([frais.id]));
+      encoursMaj((x) => { delete x[k]; });
+    }
+    if (fileLire().length) synchroBientot();
+    carteMaj();
+  }
   function avancer() {
+    compter(E, E.cur, E.fautif); E.joues++;
+    for (let i = E.cur + 1; E.faits.has(i); i++) { compter(E, i, false); E.joues++; }
+    avancerPosition();
+    brouillon();
+  }
+  function avancerPosition() {
     E.cur++; E.pris = new Map(); E.fautif = false; E.hOk = false; E.nOk = false;
     while (E.faits.has(E.cur)) E.cur++;           // notes d'un accord déjà jouées au clavier (étapes chantées)
     if ($("#msg").className === "err") message("");
@@ -1012,16 +1111,15 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     for (const id of idsDe(it.ev)) { const g = document.getElementById(id); if (g) g.classList.add("pt-faux"); }
     fauxMinuterie = setTimeout(() => { if (E && E.items[E.cur] === it) peindre(); }, 700);
     $("#e-compte").textContent = E.cur + " / " + E.items.length + " · " + E.fautes + " faute" + (E.fautes > 1 ? "s" : "");
-    rapport();
+    brouillon(); rapport();
   }
   const seuilFautes = (n) => Math.max(1, Math.round(n * 0.05));
   function clore(complete) {           // une étape finie ou quittée en route : dans le suivi (une fois)
     if (!E || E.comptee) return;
-    if (!complete && E.cur === 0 && !E.tours) return;
+    const evt = evtPt(complete); if (!evt) return;
     E.comptee = true;
-    // 14/12 en boucle : jamais « complete » (l'acquis ne bouge pas), mais le travail compte : notes et fautes de tous les tours
-    noter({ type: "pt", morceau: MO.id, partie: E.p, etape: E.etape, mode: E.mode, notes: Math.min((E.notesTot | 0) + Math.min(E.cur, E.items.length), 5000), fautes: Math.min((E.fautesTot | 0) + E.fautes, 5000), ms: Date.now() - E.debut, complete: !!complete,
-      ...(E.R ? { tempo: E.R.T, pct: E.R.pct == null ? 0 : E.R.pct } : {}), ...(E.enBoucle ? { boucle: E.zone.slice(), tours: E.tours } : {}) });
+    // 14/12 en boucle : jamais « complete » (l'acquis ne bouge pas), mais le travail compte ; 23/12 : avec le détail par mesure
+    noter(evt); encoursMaj((d) => { delete d[SESS]; });
     synchroBientot();
   }
   function finir() {
@@ -1056,7 +1154,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   // ---------- 14/12 BOUCLE : choisir au doigt / à la souris, griser le reste, tours sans fin ----------
   function tourBoucle() {               // la zone est finie : on la reprend tout de suite (ni « réussie », ni acquis)
     const f = E.fautes;
-    E.tours++; E.fautesTot += f; E.notesTot += E.items.length;
+    E.tours++; E.fautesTot += f; E.notesTot += E.joues; E.joues = 0;
     const vx = voixBilan();
     E.cur = 0; E.pris = new Map(); E.faits = new Set(); E.fautif = false; E.rep = null; E.fautes = 0; E.hOk = false; E.nOk = false; E.voixOk = new Set();
     message("Tour " + E.tours + " · " + f + " faute" + (f > 1 ? "s" : "") + vx);
@@ -1095,6 +1193,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (E.R) return;                    // étape rythme : le passage repart toujours du début de la zone
     const [a, b] = E.zone;
     if (m >= a && m <= b && !E.fini) {
+      if (E.fautif) compter(E, E.cur, true);
       E.cur = indexMesure(E.items, m); E.pris = new Map(); E.faits = new Set(); E.fautif = false; E.hOk = false; E.nOk = false; E.voixOk = new Set();
       clearTimeout(fauxMinuterie); message("On reprend mesure " + m + "."); peindre(); duoFin(); return;
     }
@@ -1281,6 +1380,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
   const DANS = new Set(["juste", "avance", "retard"]);
   function tempoDe(p, e) { const v = M.v[cleV(p, e)]; return v && v.tempo >= TEMPO_MIN && v.tempo <= TEMPO_MAX ? v.tempo : TEMPO_DEB; }
   function preparerRythme() {
+    if (E.R && !E.comptee) verserRythme(E, E.R, false);
     const D = ETAPES[E.etape], T = E.enBoucle && E.tempoB ? E.tempoB : tempoDe(E.p, E.etape), croMs = 60000 / (T * UQ), noireMs = 60000 / T, [a, b] = E.zone;
     const tol = [12, 20, 30].includes(+M.opt.tol) ? +M.opt.tol : 20;
     RY = { tap: D.rythme === "tap", T, croMs, noireMs, lim: noireMs * tol / 100, tol, phase: "pret", t0: 0, now: -1e12, dernier: -1e12, trop: 0, idx: -1,
@@ -1343,7 +1443,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     for (const x of R.att) if (x.j === null && t > x.t + R.lim) { x.j = "manque"; change = true; }
     let idx = 0; while (idx < R.att.length && R.att[idx].t + R.lim < t) idx++;
     if (idx !== R.idx) { R.idx = idx; E.cur = idx; change = true; const x = R.att[Math.min(idx, R.att.length - 1)]; if (x) suivre(idsDe(x.ev)[0]); }
-    if (change) peindre();
+    if (change) { peindre(); brouillon(); }
     placerCurseur(t);
     const der = R.att[R.att.length - 1];
     if (!der || t > der.t + 2 * R.lim) finirRythme();
@@ -1373,7 +1473,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       return;
     }
     best.x.j = juger(best.d, R.lim); best.x.d = Math.round(best.d);
-    peindre();
+    peindre(); brouillon();
   }
   function finirRythme() {
     const R = RY; if (!R || R.phase === "fin") return;
@@ -1386,6 +1486,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     R.tendance = ec.length < 2 ? "" : moy < -0.08 * R.noireMs ? "tu pars en avance" : moy > 0.08 * R.noireMs ? "tu ralentis" : "bien posé";
     R.T2 = tempoSuivant(R.T, pct);
     if (E.enBoucle && BL) {             // 14/12 en boucle : ni acquis ni « fin » ; un tour de plus, au tempo ajusté, et ça repart
+      verserRythme(E, R, true);
       E.tours++; E.fautesTot += n - dans; E.notesTot += n; E.tempoB = R.T2; E.cur = n;
       const msg = $("#msg"); msg.className = "res";
       msg.textContent = "Tour " + E.tours + " · " + pct + " % dans les temps · ♩ " + R.T + (R.T2 !== R.T ? " → " + R.T2 : "");
@@ -1394,6 +1495,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
       R.relance = setTimeout(() => { if (E === ici && RY === R && BL && !$("#exo").hidden) { if (R.gMetro) try { R.gMetro.disconnect(); } catch (e) { /* déjà */ } E.cur = 0; preparerRythme(); demarrer(); } }, TEST ? 30 : 1500);
       return;
     }
+    verserRythme(E, R, true);
     E.fini = true; E.cur = n; E.fautes = n - dans;
     { const [cp, ce] = coachProchain(); E.front = cp === E.p && ce === E.etape; }
     const ok = pct >= 85, k = cleV(E.p, E.etape), v = M.v[k] || { ok: false, n: 0, best: null };
@@ -2511,14 +2613,79 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     if (q !== "exo") { BL = null; ATT = null; ARM = false; MZ = ""; poignees(null); }
     if (q === "menu") { eteindreMicro(); eteindreVoix(); menu(); }
   }
+  // ---------- 23/12 LA CARTE DES MESURES : où il maîtrise, où il galère (règles : niveaux-partition.json, les mêmes que piano_suivi.py) ----------
+  let NIV = null;
+  const NIV_NOMS = { ok: "maîtrisée", moyen: "en progrès", dur: "difficile", peu: "pas assez jouée", vide: "pas encore jouée" };
+  function niveauDe(l, reg) {                 // l = passages [t, étape, empreinte, jugées, fautes, total], le plus récent d'abord
+    l = l.slice(0, reg.passages_gardes);
+    if (!l.length) return { k: "vide", f: 0 };
+    let som = 0, pds = 0, assez = 0, deux = 0, f = 0;
+    l.forEach((x, rang) => {
+      const [, et, , n, fa, tot] = x, po = reg.poids[et] || 0;
+      const score = Math.max(0, 1 - reg.severite * fa / Math.max(n, tot / 2)), c = Math.max(Math.min(1, n / tot), fa ? reg.couverture_faute : 0), w = po * c * Math.pow(reg.recent, rang);
+      som += w * score; pds += w; assez += po * c; f += fa; if (reg.deux_mains.includes(et)) deux++;
+    });
+    const s = pds ? som / pds : 0;
+    if (assez < reg.assez - 1e-9) return { k: "peu", s, f };
+    if (s < reg.difficile - 1e-9) return { k: "dur", s, f };
+    if (s < reg.maitrise - 1e-9) return { k: "moyen", s, f };
+    return { k: deux >= reg.deux_mains_min ? "ok" : "peu", s, f };
+  }
+  function passagesDe(mo) {                   // vue commune (tous les appareils) + ce qui attend encore ici, sans double
+    const c = lireJSON(SUIVI_COMMUN), par = {};
+    const pt = c && c.pt && c.pt[mo]; let ordre = 0;
+    const met = (m, x) => { (par[m] = par[m] || []).push([x, ordre++]); };
+    if (pt) for (const m in pt) if (Array.isArray(pt[m])) for (const x of pt[m]) met(m, x);
+    for (const e of fileLire()) {
+      if (!e || e.type !== "pt" || e.morceau !== mo || !e.mes) continue;
+      for (const m in e.mes) {
+        if (pt && Array.isArray(pt[m]) && pt[m].some((x) => x[0] === e.t && x[1] === e.etape)) continue;
+        for (const q of e.mes[m].p) met(m, [e.t, e.etape, e.mes[m].e, q[0], q[1], e.mes[m].t]);
+      }
+    }
+    for (const m in par) par[m] = par[m].sort((a, b) => b[0][0] - a[0][0] || b[1] - a[1]).map((x) => x[0]).filter((x) => x[2] === empreinte(m));
+    return par;
+  }
+  function niveaux() {
+    const par = passagesDe(MO.id), out = {};
+    for (let m = PARTIES[0][0]; m <= PARTIES[0][1]; m++) out[m] = niveauDe(par[m] || [], NIV);
+    return out;
+  }
+  function partieDe(m) { const p = ORDRE.find((x) => x && PARTIES[x] && m >= PARTIES[x][0] && m <= PARTIES[x][1]); return p == null ? 0 : p; }   // 0 = seulement dans l'enchaînement
+  function carteHTML() {
+    if (!NIV || !PARTIES[0]) return "";
+    const nv = niveaux(), dur = Object.values(nv).filter((x) => x.k === "dur").length;
+    let h = '<div class="tete"><b>Tes mesures</b><small>' + (dur ? "touche une rouge pour la travailler" : "touche une mesure pour la travailler") + '</small></div><div class="cms">';
+    let grp = null;                           // un petit écart entre les parties ; une mesure hors de toute partie est montrée aussi
+    for (let m = PARTIES[0][0]; m <= PARTIES[0][1]; m++) {
+      const x = nv[m], g = partieDe(m);
+      if (g !== grp) { h += (grp === null ? "" : "</span>") + '<span class="cmp">'; grp = g; }
+      h += '<button class="cm ' + x.k + (x.k === "peu" && x.f ? " raté" : "") + '" data-m="' + m + '" aria-label="Mesure ' + m + ", " + NIV_NOMS[x.k] + '">' + m + "</button>";
+    }
+    return h + '</span></div><div class="cml"><i class="ok"></i>maîtrisé<i class="moyen"></i>en progrès<i class="dur"></i>difficile<i class="peu"></i>pas assez joué<i class="vide"></i>pas encore</div>';
+  }
+  function carteMaj() { if ($("#menu").hidden) return; const c = $("#carte"), h = carteHTML(); c.innerHTML = h; c.hidden = !h; }
+  function travailler(m) {                    // la mesure touchée en boucle à deux mains ; difficile : avec ses voisines difficiles
+    const nv = niveaux(), p = partieDe(m);
+    let a = m, b = m; const dur = (x) => nv[x] && nv[x].k === "dur";
+    if (dur(m)) {
+      while (b - a + 1 < NIV.boucle_max && b < PARTIES[p][1] && dur(b + 1)) b++;
+      while (b - a + 1 < NIV.boucle_max && a > PARTIES[p][0] && dur(a - 1)) a--;
+    }
+    BL = { p, a, b, s: null }; ATT = null; ARM = false;
+    return lancer(p, etapesDe(p).includes("deux") ? "deux" : etapeCible(p));
+  }
+  $("#carte").addEventListener("click", (e) => { const cm = e.target.closest(".cm"); if (cm) travailler(+cm.dataset.m); });
+  fetch("niveaux-partition.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.poids) { NIV = j; if (MO && !$("#menu").hidden) menu(); } }).catch(() => {});
   function menu() {
     const [cp, ce] = coachProchain();
     $("#morceaux").innerHTML = LISTE_MO.map((id) => '<button class="mo' + (id === MO.id ? " on" : "") + '" data-mo="' + id + '">' + MORCEAUX[id].titre + "</button>").join("");
+    { const l = $("#morceaux"), on = l.querySelector(".mo.on"); if (on) l.scrollLeft = on.offsetLeft - l.offsetLeft - 20; }   // téléphone : une seule ligne qui défile, le morceau choisi visible
     $("#m-titre").textContent = MO.titre;
     $("#m-sous").textContent = MO.sous + " — m. " + PARTIES[0][0] + "-" + PARTIES[0][1];
     $("#coach-titre").textContent = "Continuer : " + (cp ? "Partie " + cp : "Enchaînement");
     $("#coach-sous").textContent = ETAPES[ce].titre;
-    $("#liste").innerHTML = listeParties(cp, ce, null);
+    carteMaj(); $("#liste").innerHTML = listeParties(cp, ce, null);
     boutonsEcoute();
     document.querySelectorAll(".choix").forEach((b) => {
       const o = b.dataset.o, v = b.dataset.v;
@@ -2631,13 +2798,16 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     $("#b-fermer").hidden = false;
     $("#b-fermer").addEventListener("click", () => { try { window.parent.postMessage({ nova: "fermer-appli", cle: "partition" }, "*"); } catch (e) { /* pas de parent */ } });
   }
-  addEventListener("pagehide", () => { garder(); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { garder(); synchroPiano(); } });
+  addEventListener("pagehide", () => { ferme = true; if (E && !E.fini) clore(false); garder(); if (fileLire().length) synchroPiano(); });   // 23/12 : le passage en cours part avec la page
+  addEventListener("pageshow", (e) => { ferme = false; if (e.persisted && E && !E.fini && !$("#exo").hidden) lancer(E.p, E.etape, { depuis: mesureCour() }); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { garder(); synchroPiano(); } else { SY.lu = false; synchroBientot(); } });
   const hl = () => { $("#hl").hidden = navigator.onLine !== false; };
   addEventListener("online", hl); addEventListener("offline", hl); hl();
   if ("serviceWorker" in navigator && (/\.github\.io$/.test(location.hostname) || params.has("sw"))) navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
 
   suiviActif = true;
+  if (navigator.locks) try { navigator.locks.request("pt-" + SESS, () => new Promise(() => {})).catch(() => {}); } catch (e) { /* repli : les 10 min */ }
+  setTimeout(reprendreEncours, TEST ? 50 : 400); setTimeout(reprendreEncours, 5000);
   addEventListener("online", () => synchroBientot(300));
   setInterval(() => { if (fileLire().length) synchroPiano(); }, 60000);
   synchroBientot(TEST ? 200 : 1200);
@@ -2669,6 +2839,7 @@ section{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,12px);flex:1;min-
     etat: () => ({ mo: MO.id, p: E && E.p, etape: E && E.etape, mode: E && E.mode, cur: E && E.cur, n: E && E.items.length, fautes: E && E.fautes, fini: E && E.fini, reussie: E && E.reussie,
       starts: E && E.starts, msg: $("#msg").textContent, msgErr: $("#msg").className === "err", manque: rendu.manque, v: M.v, opt: M.opt, file: fileLire().filter((e) => e.type === "pt").length }),
     evts: () => EVTS.map((e) => ({ p: e.p, m: e.m, t: e.t, midi: e.midi, nom: e.nom, main: e.main, fin: e.fin, ids: e.ids.length })),
+    niveaux, niveauDe: (l) => niveauDe(l, NIV), passages: () => passagesDe(MO.id), empreinte, travailler, encours: () => lireJSON(ENCOURS), sess: SESS, clore, relire: () => { SY.lu = false; return synchroPiano(); }, finirRythme: () => finirRythme(),
     file: () => fileLire(), opt: (o) => { const av = entiere(); Object.assign(M.opt, o); garder(); if ($("#exo").hidden) return menu(); marquerEntiere(); MZ = ""; if (entiere() !== av) return dessiner(E.p).then(peindre); peindre(); }, menu: () => { E = null; montrer("menu"); },
     sy: () => Object.assign({}, SY),
     action: () => ({ act: $("#exo").dataset.act || null, badge: $("#e-act") ? $("#e-act").textContent : null, ombre: getComputedStyle($("#feuille")).boxShadow,

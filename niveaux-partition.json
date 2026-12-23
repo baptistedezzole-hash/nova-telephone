@@ -1,0 +1,20 @@
+{
+  "_": "Règles du niveau par mesure (Apprentissage partition et bilan de Nova). Un seul endroit : ce fichier.",
+  "passages_gardes": 8,
+  "recent": 0.7,
+  "assez": 2,
+  "maitrise": 0.9,
+  "difficile": 0.6,
+  "severite": 2,
+  "couverture_faute": 0.5,
+  "deux_mains_min": 1,
+  "deux_mains": ["deux", "tout", "mesure-deux"],
+  "abandon_rythme": 4,
+  "boucle_max": 4,
+  "poids": {
+    "tout": 1, "deux": 1, "mg-joue-chant": 0.5, "md-joue": 0.5, "mg-joue": 0.5,
+    "mesure-md": 0.5, "mesure-mg": 0.5, "mesure-deux": 0.5,
+    "rythme-md": 0.25, "rythme-mg": 0.25, "rythme-deux": 0.25,
+    "md-chant": 0.25, "mg-chant": 0.25
+  }
+}
