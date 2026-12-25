@@ -66,10 +66,23 @@ sh("cmd uimode night yes"); time.sleep(4); photo("05b-sombre"); sh("cmd uimode n
 taille = list(map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups())); L, H = taille
 c = centre(); dire("doigt", doigt(), "ecran", L, H)
 ok("boule rangée au bord", c and (c[0] < L * .2 or c[0] > L * .8), c)
-# les touchers autour passent : on fait défiler les réglages juste à côté
-sh("uiautomator dump /sdcard/a.xml"); a = sh("cat /sdcard/a.xml")
-sh("input swipe %d %d %d %d 300" % (L // 2, int(H * .7), L // 2, int(H * .3))); time.sleep(2); photo("05c-tiroir")
-sh("uiautomator dump /sdcard/b.xml"); ok("l'appli dessous défile normalement", a != sh("cat /sdcard/b.xml"))
+# les touchers autour passent : une touche du clavier du téléphone, sous le dessin de la boule mais hors de sa zone de toucher
+sh("am start -a android.intent.action.DIAL"); time.sleep(5)
+def touche(t):
+    sh("uiautomator dump /sdcard/u.xml"); x = sh("cat /sdcard/u.xml")
+    for n in re.findall(r"<node[^>]*>", x):
+        if re.search(r'(text|content-desc)="%s[,"]' % t, n) and 'clickable="true"' in n or re.search(r'text="%s"' % t, n):
+            return tuple(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()))
+def ecrit():
+    sh("uiautomator dump /sdcard/u.xml"); m = re.search(r'text="([^"]*)" resource-id="[^"]*digits"', sh("cat /sdcard/u.xml")); return m[1] if m else None
+t6 = touche(6); dire("touche 6 :", t6, "boule :", c)
+if t6:
+    y = (t6[1] + t6[3]) // 2; k = centre()
+    sh("input motionevent DOWN %d %d" % k)
+    for q in range(1, 7): sh("input motionevent MOVE %d %d" % (k[0] - (30 if q < 6 else 0), k[1] + (y - k[1]) * q // 6))
+    sh("input motionevent UP %d %d" % (k[0], y)); time.sleep(2); k = centre(); av = ecrit()
+    px = k[0] - int(50 * 2.625); sh("input tap %d %d" % (px, k[1])); time.sleep(1.5); photo("05c-a-cote"); ap = ecrit()
+    ok("toucher juste à côté de la boule : reçu par l'appli dessous", ap != av and ap, (av, ap, px, k))
 # déplacement
 sh("input keyevent HOME"); time.sleep(3); sh("am start -a android.intent.action.DIAL"); time.sleep(4)
 c = centre() or PLI
@@ -81,9 +94,9 @@ n = centre() or PLI; photo("07-rangee"); ok("glissée : se range au bord gauche,
 sh("input tap %d %d" % n); time.sleep(1.2); photo("08-appui"); time.sleep(3); photo("08b-appui"); ok("appui : la boule reste, rien ne s'ouvre", centre() and "bulle" not in devant(), devant())
 sh("input tap %d %d" % n); time.sleep(1.5); photo("09-second-appui")
 # appui long
-sh("input swipe %d %d %d %d 900" % (n + n)); time.sleep(5); photo("10-grand"); g = [w["f"] for w in fen() if w["ty"] == "APPLICATION_OVERLAY" and w["f"]]
+sh("input motionevent DOWN %d %d" % n); time.sleep(1.5); photo("10a-long"); sh("input motionevent UP %d %d" % n); time.sleep(4); photo("10-grand"); g = [w["f"] for w in fen() if w["ty"] == "APPLICATION_OVERLAY" and w["f"]]
 ok("appui long : Nova en grand", any(f[2] - f[0] > L * .8 and f[3] - f[1] > H * .4 for f in g), g)
-sh("input keyevent BACK"); time.sleep(2); photo("11-repliee"); ok("retour : elle redevient boule", bool(centre()), centre())
+sh("input keyevent BACK"); time.sleep(2); photo("11-repliee");  ok("retour : elle redevient boule", bool(centre()), centre())
 # rotation
 sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); time.sleep(5); photo("12-paysage")
 p = centre(); ok("rotation : toujours dans l'écran, au bord", p and 0 < p[1] < L and (p[0] < H * .2 or p[0] > H * .7), p)
@@ -94,8 +107,11 @@ sh("svc wifi enable"); sh("svc data enable"); time.sleep(12); photo("14-reseau-r
 # batterie
 def cpu():
     pid = sh("pidof fr.nova.bulle").split(); s = sh("cat /proc/%s/stat" % pid[0]).rsplit(")", 1)[1].split(); return int(s[11]) + int(s[12])
-time.sleep(8); a = cpu(); time.sleep(20); b = cpu(); dire("processeur au repos : %.1f %% d'un coeur" % ((b - a) / 20))
-sh("input keyevent SLEEP"); time.sleep(4); a = cpu(); time.sleep(20); b = cpu(); dire("processeur écran éteint : %.1f %% d'un coeur" % ((b - a) / 20))
+def fils(n): dire(n, "\n" + "\n".join(sh("top -H -b -n 2 -d 5 -p %s -o TID,%%CPU,CMD -s 2 | tail -n 14" % sh("pidof fr.nova.bulle").split()[0]).splitlines()[-14:]))
+def rendu():
+    p = sh("ps -A -o PID,%CPU,NAME | grep -i -E 'webview|nova|surfaceflinger'"); dire("processus :\n" + p)
+time.sleep(8); fils("fils au repos"); rendu(); a = cpu(); time.sleep(20); b = cpu(); dire("processeur au repos : %.1f %% d'un coeur" % ((b - a) / 20))
+sh("input keyevent SLEEP"); time.sleep(4); fils("fils écran éteint"); a = cpu(); time.sleep(20); b = cpu(); dire("processeur écran éteint : %.1f %% d'un coeur" % ((b - a) / 20))
 sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); time.sleep(3); photo("15-rallume"); ok("écran rallumé : la boule est là", bool(centre()))
 # fermeture
 c = centre() or PLI; xc, yc = L // 2, None
@@ -106,4 +122,4 @@ time.sleep(.6); photo("16-croix"); sh("input motionevent UP %d %d" % (xc, yc)); 
 ok("lâchée sur la croix : tout s'arrête", not service() and not centre(), fen())
 sh(LIEN); time.sleep(8); ok("relancée depuis Nova : sans question", bool(centre()) and "bulle" not in devant(), devant()); photo("18-relancee")
 log = sh("logcat -d -b crash"); ok("aucun plantage", "fr.nova.bulle" not in log, log[-1500:])
-l = sh("logcat -d"); ok("la connexion n'est jamais dans le journal de l'appli", not [x for x in l.splitlines() if "essai-essai" in x and "am start" not in x and "ActivityTaskManager" not in x and "adbd" not in x], [x[:300] for x in l.splitlines() if "essai-essai" in x][:5])
+l = sh("logcat -d"); dire("journal appli :", [x[6:200] for x in l.splitlines() if "BulleNova" in x][-20:]); ok("la connexion n'est jamais dans le journal de l'appli", not [x for x in l.splitlines() if "essai-essai" in x and "am start" not in x and "ActivityTaskManager" not in x and "adbd" not in x], [x[:300] for x in l.splitlines() if "essai-essai" in x][:5])
