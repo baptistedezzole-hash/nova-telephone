@@ -1,0 +1,92 @@
+import subprocess, re, time, os
+os.makedirs("vues", exist_ok=True)
+J = open("vues/journal.txt", "w")
+def dire(*a): print(*a, flush=True); print(*a, file=J, flush=True)
+def sh(c, t=60):
+    try: return subprocess.run(["adb", "shell", c], capture_output=True, text=True, timeout=t).stdout
+    except Exception as e: return "ERR %s" % e
+def photo(n):
+    with open("vues/%s.png" % n, "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+def fen():
+    d = sh("dumpsys window windows"); r = []
+    for b in d.split("Window #")[1:]:
+        if "package=fr.nova.bulle" in b or "fr.nova.bulle" in b.split("\n")[0]:
+            m = re.search(r"[ ]frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", b)
+            ty = re.search(r"ty=(\w+)", b); vis = "isVisible=true" in b
+            fl = re.search(r"fl=([A-Z_ 0-9a-f]+)", b)
+            r.append(dict(ty=ty and ty[1], f=tuple(map(int, m.groups())) if m else None, vis=vis, touch="NOT_TOUCHABLE" not in b))
+    return r
+def doigt():
+    c = [w for w in fen() if w["ty"] == "APPLICATION_OVERLAY" and w["touch"] and w["f"] and 0 < w["f"][2] - w["f"][0] < 400]
+    return c[0]["f"] if c else None
+def centre():
+    f = doigt(); return ((f[0] + f[2]) // 2, (f[1] + f[3]) // 2) if f else None
+def service(): return "BulleService" in sh("dumpsys activity services fr.nova.bulle") and "(nothing)" not in sh("dumpsys activity services fr.nova.bulle")
+def devant():
+    m = re.search(r"mCurrentFocus=(.*)", sh("dumpsys window")); return m[1] if m else ""
+def ok(n, v, d=""): dire("ok  " if v else "RATE", n, d)
+def appuyer(txt):
+    for _ in range(8):
+        sh("uiautomator dump /sdcard/u.xml"); x = sh("cat /sdcard/u.xml")
+        m = re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % txt, x, re.I)
+        if m:
+            a = list(map(int, m.groups())); sh("input tap %d %d" % ((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)); return True
+        time.sleep(1.5)
+    return False
+
+r = subprocess.run(["adb", "install", "ancien.apk"], capture_output=True, text=True); dire("ancienne :", r.stdout.strip()[-60:])
+r = subprocess.run(["adb", "install", "-r", "nova-bulle.apk"], capture_output=True, text=True)
+ok("la nouvelle version s'installe par-dessus l'ancienne", "Success" in r.stdout, r.stdout + r.stderr)
+sh("logcat -c")
+LIEN = "am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d novabulle://ouvrir --es connexion 'a=0123abcd.essai-essai-essai-essai-0000' fr.nova.bulle"
+sh(LIEN); time.sleep(4); photo("01-question")
+ok("question avant de se connecter", appuyer("Oui")); time.sleep(2); photo("02-reglages")
+sh("appops set fr.nova.bulle SYSTEM_ALERT_WINDOW allow"); sh("pm grant fr.nova.bulle android.permission.RECORD_AUDIO"); sh("pm grant fr.nova.bulle android.permission.POST_NOTIFICATIONS")
+sh(LIEN); time.sleep(12)
+ok("la boule part toute seule, l'appli s'efface", service() and "bulle" not in devant(), devant())
+photo("03-accueil"); dire(fen())
+sh("am start -a android.settings.SETTINGS"); time.sleep(5); photo("04-reglages-clair")
+sh("cmd uimode night yes"); time.sleep(3); photo("05-reglages-sombre"); sh("cmd uimode night no"); time.sleep(3)
+taille = list(map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups())); L, H = taille
+c = centre(); dire("doigt", doigt(), "ecran", L, H)
+ok("boule rangée au bord", c and (c[0] < L * .2 or c[0] > L * .8), c)
+# les touchers autour passent : on fait défiler les réglages juste à côté
+sh("uiautomator dump /sdcard/a.xml"); a = sh("cat /sdcard/a.xml")
+sh("input swipe %d %d %d %d 300" % (L // 2, int(H * .7), L // 2, int(H * .3))); time.sleep(2)
+sh("uiautomator dump /sdcard/b.xml"); ok("l'appli dessous défile normalement", a != sh("cat /sdcard/b.xml"))
+# déplacement
+c = centre()
+sh("input motionevent DOWN %d %d" % c)
+for k in range(1, 9): sh("input motionevent MOVE %d %d" % (c[0] + (int(L * .3) - c[0]) * k // 8, c[1] + (int(H * .6) - c[1]) * k // 8))
+photo("06-tenue"); sh("input motionevent UP %d %d" % (int(L * .3), int(H * .6))); time.sleep(2)
+n = centre(); photo("07-rangee"); ok("glissée : se range au bord gauche, à la bonne hauteur", n and n[0] < L * .2 and abs(n[1] - H * .6) < H * .06, n)
+# appui, second appui
+sh("input tap %d %d" % n); time.sleep(1.2); photo("08-appui"); time.sleep(3); photo("08b-appui"); ok("appui : la boule reste, rien ne s'ouvre", centre() and "bulle" not in devant(), devant())
+sh("input tap %d %d" % n); time.sleep(1.5); photo("09-second-appui")
+# appui long
+sh("input swipe %d %d %d %d 900" % (n + n)); time.sleep(5); photo("10-grand"); g = [w["f"] for w in fen() if w["ty"] == "APPLICATION_OVERLAY" and w["f"]]
+ok("appui long : Nova en grand", any(f[2] - f[0] > L * .8 and f[3] - f[1] > H * .4 for f in g), g)
+sh("input keyevent BACK"); time.sleep(2); photo("11-repliee"); ok("retour : elle redevient boule", bool(centre()), centre())
+# rotation
+sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); time.sleep(5); photo("12-paysage")
+p = centre(); ok("rotation : toujours dans l'écran, au bord", p and 0 < p[1] < L and (p[0] < H * .2 or p[0] > H * .7), p)
+sh("settings put system user_rotation 0"); time.sleep(4); ok("retour en portrait", bool(centre()), centre())
+# réseau
+sh("svc wifi disable"); sh("svc data disable"); time.sleep(6); q = centre(); sh("input tap %d %d" % q); time.sleep(1.5); photo("13-sans-reseau"); ok("sans réseau : la boule est là", service())
+sh("svc wifi enable"); sh("svc data enable"); time.sleep(12); photo("14-reseau-revenu"); ok("réseau revenu : toujours là", service())
+# batterie
+def cpu():
+    pid = sh("pidof fr.nova.bulle").split(); s = sh("cat /proc/%s/stat" % pid[0]).rsplit(")", 1)[1].split(); return int(s[11]) + int(s[12])
+time.sleep(8); a = cpu(); time.sleep(20); b = cpu(); dire("processeur au repos : %.1f %% d'un coeur" % ((b - a) / 20))
+sh("input keyevent SLEEP"); time.sleep(4); a = cpu(); time.sleep(20); b = cpu(); dire("processeur écran éteint : %.1f %% d'un coeur" % ((b - a) / 20))
+sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); time.sleep(3); photo("15-rallume"); ok("écran rallumé : la boule est là", bool(centre()))
+# fermeture
+c = centre(); xc, yc = L // 2, None
+sh("input motionevent DOWN %d %d" % c); sh("input motionevent MOVE %d %d" % (L // 2, H // 2)); time.sleep(.6); 
+d = 420 / 160; dens = int(re.findall(r"(\d+)", sh("wm density"))[-1]) / 160; yc = int(H - 110 * dens)
+for k in range(1, 7): sh("input motionevent MOVE %d %d" % (xc, H // 2 + (yc - H // 2) * k // 6))
+time.sleep(.6); photo("16-croix"); sh("input motionevent UP %d %d" % (xc, yc)); time.sleep(3); photo("17-fermee")
+ok("lâchée sur la croix : tout s'arrête", not service() and not centre(), fen())
+sh(LIEN); time.sleep(8); ok("relancée depuis Nova : sans question", bool(centre()) and "bulle" not in devant(), devant()); photo("18-relancee")
+log = sh("logcat -d -b crash"); ok("aucun plantage", "fr.nova.bulle" not in log, log[-1500:])
+l = sh("logcat -d"); ok("la connexion n'est jamais dans le journal de l'appli", not [x for x in l.splitlines() if "essai-essai" in x and "am start" not in x and "ActivityTaskManager" not in x and "adbd" not in x], [x[:300] for x in l.splitlines() if "essai-essai" in x][:5])
