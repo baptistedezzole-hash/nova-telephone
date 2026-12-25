@@ -23,7 +23,7 @@ def centre():
     f = doigt(); return ((f[0] + f[2]) // 2, (f[1] + f[3]) // 2) if f else None
 def service(): return "BulleService" in sh("dumpsys activity services fr.nova.bulle") and "(nothing)" not in sh("dumpsys activity services fr.nova.bulle")
 def devant():
-    m = re.search(r"mCurrentFocus=(.*)", sh("dumpsys window")); return m[1] if m else ""
+    m = re.findall(r"(?:topResumedActivity|ResumedActivity)[=:](.*)", sh("dumpsys activity activities")); return m[0].strip() if m else ""
 def ok(n, v, d=""): dire("ok  " if v else "RATE", n, d)
 def appuyer(txt):
     for _ in range(8):
@@ -43,10 +43,9 @@ sh(LIEN); time.sleep(4); photo("01-question")
 ok("question avant de se connecter", appuyer("Oui")); time.sleep(2); photo("02-reglages")
 ok("le micro est demandé tout seul", appuyer("While using the app")); time.sleep(2); photo("02b-notif"); appuyer("Allow"); time.sleep(3); photo("02c-superposition")
 dire("écran :", devant()); ok("l'écran de superposition s'ouvre tout seul", "ettings" in devant())
-if not appuyer("Allow display over other apps"): appuyer("Bulle Nova")
-time.sleep(2); photo("02d-active"); sh("input keyevent BACK"); time.sleep(12)
-if "bulle" in devant() or "ettings" in devant(): sh("input keyevent BACK"); time.sleep(8)
-
+appuyer("Bulle Nova"); time.sleep(3); appuyer("Allow display over other apps")
+time.sleep(1); photo("02d-active"); time.sleep(12)
+if "ettings" in devant(): dire("retour automatique : NON"); sh("input keyevent BACK"); time.sleep(2); sh("input keyevent BACK"); time.sleep(10)
 ok("la boule part toute seule, l'appli s'efface", service() and "bulle" not in devant(), devant())
 photo("03-accueil"); dire(fen())
 sh("am start -a android.settings.SETTINGS"); time.sleep(5); photo("04-reglages-clair")
