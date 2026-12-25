@@ -20,7 +20,10 @@ def doigt():
     c = [w for w in fen() if w["ty"] == "APPLICATION_OVERLAY" and w["touch"] and w["f"] and 0 < w["f"][2] - w["f"][0] < 400]
     return c[0]["f"] if c else None
 def centre():
-    f = doigt(); return ((f[0] + f[2]) // 2, (f[1] + f[3]) // 2) if f else None
+    for _ in range(4):
+        f = doigt()
+        if f: return ((f[0] + f[2]) // 2, (f[1] + f[3]) // 2)
+        time.sleep(1)
 def service(): return "BulleService" in sh("dumpsys activity services fr.nova.bulle") and "(nothing)" not in sh("dumpsys activity services fr.nova.bulle")
 def devant():
     m = re.findall(r"(?:topResumedActivity|ResumedActivity)[=:](.*)", sh("dumpsys activity activities")); return m[0].strip() if m else ""
@@ -34,6 +37,7 @@ def appuyer(txt):
         time.sleep(1.5)
     return False
 
+sh("settings put global hide_error_dialogs 1"); time.sleep(45); sh("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 r = subprocess.run(["adb", "install", "ancien.apk"], capture_output=True, text=True); dire("ancienne :", r.stdout.strip()[-60:])
 r = subprocess.run(["adb", "install", "-r", "nova-bulle.apk"], capture_output=True, text=True)
 ok("la nouvelle version s'installe par-dessus l'ancienne", "Success" in r.stdout, r.stdout + r.stderr)
