@@ -107,7 +107,11 @@ sh("svc wifi enable"); sh("svc data enable"); time.sleep(12); photo("14-reseau-r
 # batterie
 def cpu():
     pid = sh("pidof fr.nova.bulle").split(); s = sh("cat /proc/%s/stat" % pid[0]).rsplit(")", 1)[1].split(); return int(s[11]) + int(s[12])
-def fils(n): dire(n, "\n" + "\n".join(sh("top -H -b -n 2 -d 5 -p %s -o TID,%%CPU,CMD -s 2 | tail -n 14" % sh("pidof fr.nova.bulle").split()[0]).splitlines()[-14:]))
+def fils(n):
+    p = sh("pidof fr.nova.bulle").split()[0]
+    def lit(): return {l.split(" (")[0]: (l.split(" (")[1].rsplit(")")[0], sum(map(int, l.rsplit(") ", 1)[1].split()[11:13]))) for l in sh("cat /proc/%s/task/*/stat" % p).splitlines() if " (" in l}
+    a = lit(); time.sleep(10); b = lit()
+    dire(n, sorted(((round((v[1] - a[k][1]) / 10, 1), v[0]) for k, v in b.items() if k in a), reverse=True)[:8])
 def rendu():
     p = sh("ps -A -o PID,%CPU,NAME | grep -i -E 'webview|nova|surfaceflinger'"); dire("processus :\n" + p)
 time.sleep(8); fils("fils au repos"); rendu(); a = cpu(); time.sleep(20); b = cpu(); dire("processeur au repos : %.1f %% d'un coeur" % ((b - a) / 20))
