@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="66645f59715f706a">
+<meta name="nova-version" content="a0afd006de576cef">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -1219,6 +1219,7 @@ function dessinerOrbe(now, dt) {
 // une seule boucle d'images ; au repos (rien ne bouge vraiment) : 30 i/s
 let avant = performance.now(), verifTaille = 0, saute = false, cielDt = 0, impaire = false, mesure = { n: 0, cout: 0, depuis: performance.now() };
 function image(now) {
+  if (window.NovaBulle && NovaBulle.repliee) { setTimeout(() => requestAnimationFrame(image), 500); return; }   // 2026-12-25 dans la boule repliée, cette orbe ne se voit pas : rien à dessiner (batterie)
   requestAnimationFrame(image);
   // 2026-11-14 : l'orbe est dessinée à CHAQUE image (avant : une sur deux au repos, d'où les saccades de la rotation) ;
   // seul le ciel, qui bouge lentement, passe à mi-cadence
@@ -1897,7 +1898,7 @@ async function boucle() {
         afficher(e);
         const ec = e.conv || "nova";
         if (ec !== conv) { if (e.qui === "nova" && !e.ancien && !nonLues.has(ec)) { nonLues.add(ec); dessinerConvs(); vib(6); } continue; }
-        if (e.qui === "nova" && !e.ancien && e.seq > sessionSeq && e.seq > annuleSeq && !(Date.now() < annuleJusqua && local !== "attente") && !jouees.has(e.id) && (mainsLibres || e.audio !== null || local === "attente")) {
+        if (e.qui === "nova" && !e.ancien && e.seq > sessionSeq && e.seq > annuleSeq && !(Date.now() < annuleJusqua && local !== "attente") && !jouees.has(e.id) && !(window.NovaPetit && NovaPetit.enBoule()) && (mainsLibres || e.audio !== null || local === "attente")) {
           const k = file.findIndex(x => x.id === e.id);
           if (k < 0) { file.push(e); if (ST.id !== e.id && !lecture) { preparerSousTitre(e.id, e.texte, true); toi($("toi").textContent, true); } } else file[k] = e;
           if (local === "attente") { local = ""; }
@@ -3489,6 +3490,7 @@ window.NovaParole = {
 // mains libres allumées par défaut : le navigateur veut un geste avant le son et le micro -> dès le 1er toucher de l'écran
 if (lire("nova-libre", "1") !== "0") {
   const premier = (ev) => {
+    if (ev.target && ev.target.closest && ev.target.closest("#btnPetit, #bouleF")) return;   // 2026-12-25 on part en boule : cette page ne se met pas à écouter
     removeEventListener("pointerup", premier, true);
     if (window.MediaRecorder && !micOuvert() && !(ev.target && ev.target.closest && ev.target.closest("#saisie"))) ouvrirMicro();   // 2026-11-12 : getUserMedia DANS le 1er toucher
     if (ev.target && ev.target.closest && ev.target.closest("#btnLibre, #parler, #orbe")) { if (!mainsLibres && !ev.target.closest("#btnLibre")) setTimeout(() => { if (!mainsLibres) demarrerMainsLibres(); }, 500); return; }
@@ -3800,289 +3802,83 @@ setTimeout(() => { if (!connecte && !JETON) avis("Scanne le QR code du PC (dis �
 <script src="applis.js"></script>
 <!-- 2026-12-11 CHOIX DU MODE (Nova, Coach LoL, Prof de piano…) : en haut des réglages + pastille sous l'orbe (outils\mode_coach.py) -->
 <script src="mode-coach.js"></script>
-<!-- 2026-12-11 EN PETIT (image dans l'image, comme YouTube) : l'orbe + la dernière phrase dans une petite fenêtre flottante
-     par-dessus les autres applis. Canvas -> captureStream -> <video> muette -> requestPictureInPicture. Une horloge dans un
-     Worker garde le dessin (et, tant que la fenêtre est ouverte et l'appli cachée, les minuteries de l'écoute) à la bonne
-     vitesse en arrière-plan. Boutons de la fenêtre : pause = couper le micro, lecture = le rallumer. Aucun appel réseau. -->
+<!-- 2026-12-25 EN PETIT = LA BOULE (remplace l'image dans l'image du 11/12, qu'Android affichait comme une vidéo : cadre,
+     lecture/pause, plein écran). Le bouton lance l'appli « Bulle Nova » : l'orbe du PC, vraiment transparente, par-dessus les
+     autres applis (projet : nova\Nova-Telephone-Bulle). Appli absente : la page le dit et propose de l'installer. La connexion
+     part dans l'intent, réservée à l'appli fr.nova.bulle ; elle n'est jamais dans l'adresse de secours. -->
 <script>
 (() => {
   "use strict";
   if (window.NovaPetit) return;
-  const V = HTMLVideoElement.prototype, C = HTMLCanvasElement.prototype;
-  const possible = !!(document.pictureInPictureEnabled && V.requestPictureInPicture && C.captureStream);
-  const W = 600, H = 600;   // 2026-12-12 : carré, net (avant 480 x 360, orbe floue)
-  const css = `
+  const APK = "https://github.com/baptistedezzole-hash/nova-telephone/releases/download/nova-bulle/nova-bulle.apk";
+  const PAQUET = "fr.nova.bulle", SECOURS = "boule-installer";
+  const dansBoule = !!window.NovaBulle || /NovaBulle\//.test(navigator.userAgent);
+  const android = /Android/i.test(navigator.userAgent);
+  const st = document.createElement("style"); st.textContent = `
 #btnPetit { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--txt2, #aab);
   border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .05); }
-#btnPetit svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#btnPetit svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 #btnPetit:active { transform: scale(.94); }
-#btnPetit.on { color: #e9d6a8; border-color: rgba(233, 214, 168, .45); background: rgba(233, 214, 168, .1); }
-#petitVideo { position: fixed; left: -9999px; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }`;
-  const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+#bouleF { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(2, 3, 9, .62);
+  opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+#bouleF.vu { opacity: 1; visibility: visible; }
+#bouleF > div { width: min(460px, 100%); box-sizing: border-box; padding: 30px 24px calc(22px + var(--sb, 0px)); text-align: center; border-radius: 22px 22px 0 0;
+  background: linear-gradient(180deg, #0c1020, #04050b); border-top: 1px solid var(--bord, rgba(255, 255, 255, .14)); }
+#bouleF i { display: block; width: 46px; height: 46px; margin: 0 auto 22px; border-radius: 50%; background: radial-gradient(circle, #fff 0 35%, #fff1e6 62%, #ffd9d0 100%);
+  box-shadow: 0 0 22px 8px rgba(243, 166, 208, .5), 0 0 60px 22px rgba(243, 166, 208, .2); }
+#bouleF p { margin: 0 0 20px; font-size: 17px; line-height: 1.45; color: var(--txt, #e2e8f6); }
+#bouleF a, #bouleF button { display: block; width: 100%; box-sizing: border-box; min-height: 50px; padding: 14px; border-radius: 14px; font: inherit; font-size: 16px; text-align: center; }
+#bouleF a { color: #17130a; background: var(--or, #e9d6a8); font-weight: 600; text-decoration: none; }
+#bouleF button { margin-top: 8px; color: var(--txt2, #aab); background: none; border: 0; }`;
+  document.head.appendChild(st);
 
-  // ---------- le dessin (2026-12-12 « mini-Nova ») : la VRAIE orbe de l'appli (plasma WebGL + particules, comme sur le PC),
-  // recopiée dans un carré de ciel étoilé teinté selon l'état ; en haut une pastille d'état ; en bas la dernière phrase
-  // de Nova (ou ce qu'il dicte pendant l'écoute), en fondu, deux lignes au plus. Pas de cadre noir, pas de pavé. ----------
-  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-  const x = cv.getContext("2d");
-  const col = {}; for (const k of ["core", "surf", "cor", "acc"]) col[k] = (PAL.repos[k] || [1, 1, 1]).slice();
-  const MOTS = { demarrage: "Nova", repos: "Nova", ecoute: "Je t'écoute", envoi: "J'envoie…", reflechit: "Je réfléchis…", parle: "Nova parle",
-    permission: "Dis oui ou non", connexion: "Connexion…", erreur: "Hors ligne" };
-  const POLICE = '"Geist", system-ui, sans-serif';
-  const rgba = (c, a, m = 1) => `rgba(${Math.min(255, c[0] * 255 * m) | 0},${Math.min(255, c[1] * 255 * m) | 0},${Math.min(255, c[2] * 255 * m) | 0},${a})`;
-  let t0 = performance.now(), dernier = t0, souffle = 0;
-  const etoiles = (() => {   // le ciel : fait une fois (étoiles fixes, quelques-unes scintillent)
-    let g = 7; const r = () => (g = (g * 16807) % 2147483647) / 2147483647;
-    return Array.from({ length: 70 }, () => ({ x: r() * W, y: r() * H, r: .6 + r() * 1.5, a: .15 + r() * .45, f: r() * 6.28, v: .5 + r() * 1.5 }));
-  })();
-  function etat() {   // ce qu'il fait LUI d'abord (écoute, voix), sinon l'état de l'orbe
-    try { if (local === "ecoute") return "ecoute"; if (local === "parle" || lecture) return "parle"; if (local === "envoi") return "envoi"; } catch (e) {}
-    return typeof orbeEtat === "string" && PAL[orbeEtat] ? orbeEtat : "repos";
+  let lancee = 0, partie = false, minuterie = 0, f = null;
+  function lien() {   // l'adresse qui ouvre l'appli ; absente : Chrome revient ici avec #boule-installer
+    let c = {}; try { c = JSON.parse(localStorage.getItem("nova-conf-v1") || "{}") || {}; } catch (e) {}
+    const cx = c.appareil ? "a=" + encodeURIComponent(c.appareil) + "&b=" + encodeURIComponent(c.base || c.local || "") : "";
+    return "intent://ouvrir#Intent;scheme=novabulle;package=" + PAQUET + ";" + (cx ? "S.connexion=" + encodeURIComponent(cx) + ";" : "") +
+      "S.browser_fallback_url=" + encodeURIComponent(location.origin + location.pathname + "#" + SECOURS) + ";end";
   }
-  function textes() {
-    const e = etat(), st = (($("st") && $("st").textContent) || "").trim(), moi = (($("toi") && $("toi").textContent) || "").trim();
-    const nova = (st || (typeof ST === "object" && ST && ST.texte) || "").replace(/\s+/g, " ").trim();
-    if ((e === "ecoute" || e === "envoi" || e === "reflechit") && moi) return { t: moi.replace(/\s+/g, " "), moi: true };
-    return { t: nova || moi.replace(/\s+/g, " "), moi: !nova };
-  }
-  function lignes(t, max) {   // coupe en lignes ; garde la FIN (ce qui vient d'être dit)
-    const mots = t.replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0").split(" "), out = []; let l = "";   // jamais un « ? » seul sur sa ligne
-    for (const w of mots) { const e = l ? l + " " + w : w; if (x.measureText(e).width > max && l) { out.push(l); l = w; } else l = e; }
-    if (l) out.push(l);
-    if (out.length > 2) { const r = out.slice(-2); r[0] = "… " + r[0]; return r; }
-    return out;
-  }
-  function sourceOrbe() {   // le canvas de la grande orbe (WebGL si dispo, sinon l'étoile 2D), redessiné ICI : appli cachée = plus de requestAnimationFrame
-    try {
-      const gl = $("orbeGl"), c2 = $("orbeCv");
-      const c = (typeof orbeGl === "object" && orbeGl.ok && gl) ? gl : c2;
-      if (!c || !c.width || typeof dessinerOrbe !== "function") return null;
-      return c;
-    } catch (e) { return null; }
-  }
-  function orbeSimple(cx, cy, R, t, p) {   // secours : orbe dessinée à la main (si la grande orbe n'a pas de taille)
-    x.globalCompositeOperation = "lighter";
-    let g = x.createRadialGradient(cx, cy, R * .8, cx, cy, R * 2.2);
-    g.addColorStop(0, rgba(col.cor, .5)); g.addColorStop(1, rgba(col.cor, 0));
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R * 2.2, 0, 6.2832); x.fill();
-    x.globalCompositeOperation = "source-over";
-    g = x.createRadialGradient(cx - R * .25, cy - R * .3, R * .05, cx, cy, R);
-    g.addColorStop(0, "#fff"); g.addColorStop(.35, rgba(col.core, 1)); g.addColorStop(.85, rgba(col.surf, 1)); g.addColorStop(1, rgba(col.surf, 1, .7));
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R, 0, 6.2832); x.fill();
-  }
-  function pastille(texte, coul, rouge, t) {   // l'état, en haut au centre : point lumineux + mot, dans une gélule de verre
-    x.font = `600 25px ${POLICE}`; x.textBaseline = "middle"; x.textAlign = "left";
-    const tw = x.measureText(texte).width, w = tw + 62, h = 46, px = (W - w) / 2, py = 26;
-    x.fillStyle = rouge ? "rgba(70,10,18,.55)" : "rgba(10,12,30,.5)";
-    x.strokeStyle = rouge ? "rgba(255,120,135,.55)" : rgba(coul, .32);
-    x.lineWidth = 1.5; x.beginPath(); x.roundRect(px, py, w, h, h / 2); x.fill(); x.stroke();
-    const dx = px + 24, dy = py + h / 2;
-    if (rouge) {   // micro barré
-      x.strokeStyle = "#ff8a94"; x.lineWidth = 2.4; x.lineCap = "round";
-      x.beginPath(); x.roundRect(dx - 4.5, dy - 10, 9, 14, 4.5); x.stroke();
-      x.beginPath(); x.moveTo(dx - 9, dy + 9); x.lineTo(dx + 9, dy - 11); x.stroke();
-    } else {
-      const b = .65 + .35 * Math.sin(t * 3);
-      const g = x.createRadialGradient(dx, dy, 0, dx, dy, 13); g.addColorStop(0, rgba(coul, .9 * b)); g.addColorStop(1, rgba(coul, 0));
-      x.fillStyle = g; x.beginPath(); x.arc(dx, dy, 13, 0, 6.2832); x.fill();
-      x.fillStyle = rgba(coul, 1, 1.1); x.beginPath(); x.arc(dx, dy, 4.5, 0, 6.2832); x.fill();
+  function proposer() {
+    clearTimeout(minuterie); lancee = 0; partie = false;
+    if (!f) {
+      f = document.createElement("div"); f.id = "bouleF"; f.setAttribute("role", "dialog"); f.setAttribute("aria-label", "Installer la boule");
+      f.innerHTML = '<div><i></i><p>Pour avoir Nova en boule par-dessus tes applis, installe-la une fois, puis retouche « en petit ».</p><a>Installer la boule</a><button type="button">Plus tard</button></div>';
+      f.querySelector("a").href = APK;
+      f.addEventListener("click", ev => { if (ev.target === f || ev.target.closest("a, button")) f.classList.remove("vu"); });
+      document.body.appendChild(f); void f.offsetWidth;
     }
-    x.fillStyle = rouge ? "#ff9aa3" : "rgba(240,242,255,.94)"; x.fillText(texte, px + 44, dy + 1);
+    f.classList.add("vu");
   }
-  function dessiner() {
-    const now = performance.now(), dt = Math.min(.25, (now - dernier) / 1000); dernier = now;
-    const t = (now - t0) / 1000, e = etat(), p = PAL[e], k = 1 - Math.pow(.02, dt);
-    for (const c in col) for (let i = 0; i < 3; i++) col[c][i] += (p[c][i] - col[c][i]) * k;
-    const coupe = typeof micCoupe !== "undefined" && micCoupe;
-    // le ciel : bleu nuit profond, une lueur de la couleur de l'état derrière l'orbe, un vignettage
-    x.globalCompositeOperation = "source-over"; x.globalAlpha = 1;
-    let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#070a1e"); g.addColorStop(1, "#03040c");
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
-    const cx = W / 2, cy = H * .47;
-    g = x.createRadialGradient(cx, cy, 0, cx, cy, W * .75);
-    g.addColorStop(0, rgba(col.cor, .30)); g.addColorStop(.5, rgba(col.cor, .07)); g.addColorStop(1, rgba(col.cor, 0));
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
-    for (const s of etoiles) {
-      x.fillStyle = `rgba(220,228,255,${(s.a * (.65 + .35 * Math.sin(t * s.v + s.f))).toFixed(3)})`;
-      x.beginPath(); x.arc(s.x, s.y, s.r, 0, 6.2832); x.fill();
-    }
-    // l'orbe : la vraie (même rendu que dans l'appli et sur le PC)
-    const src = sourceOrbe();
-    const cache = document.visibilityState !== "visible";
-    if (src) {
-      try { dessinerOrbe(now, cache ? dt : 0); } catch (err) {}   // visible : la boucle de l'appli fait avancer le temps, on ne fait que redessiner
-      const T = W * 1.02;
-      x.drawImage(src, cx - T / 2, cy - T / 2, T, T);
-    } else {
-      const voix = Math.max(typeof voixFort === "number" ? voixFort : 0, typeof niveauMicro === "number" ? niveauMicro : 0);
-      souffle += ((e === "parle" ? .6 : e === "ecoute" ? Math.min(1, voix * 2) : 0) - souffle) * Math.min(1, dt * 8);
-      orbeSimple(cx, cy, W * .15 * (1 + .04 * Math.sin(t * 1.4) + .14 * souffle), t, p);
-    }
-    // vignettage : les bords se fondent (la fenêtre d'Android arrondit déjà les coins)
-    g = x.createRadialGradient(cx, H / 2, W * .42, cx, H / 2, W * .78);
-    g.addColorStop(0, "rgba(2,3,10,0)"); g.addColorStop(1, "rgba(2,3,10,.55)");
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
-    // l'état
-    pastille(coupe ? "Micro coupé" : (MOTS[e] || "Nova"), col.acc, coupe || e === "erreur", t);
-    // la dernière phrase, en sous-titre sur un fondu (jamais une boîte)
-    const ph = textes();
-    if (ph.t) {
-      x.font = `${ph.moi ? "italic 500" : "600"} 33px ${POLICE}`; x.textAlign = "center"; x.textBaseline = "alphabetic";
-      const ls = lignes(ph.t, W - 64), lh = 42, y0 = H - 30 - (ls.length - 1) * lh;
-      g = x.createLinearGradient(0, y0 - 80, 0, H);
-      g.addColorStop(0, "rgba(3,4,12,0)"); g.addColorStop(.45, "rgba(3,4,12,.72)"); g.addColorStop(1, "rgba(3,4,12,.9)");
-      x.fillStyle = g; x.fillRect(0, y0 - 80, W, H - y0 + 80);
-      x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 8;
-      x.fillStyle = ph.moi ? "rgba(200,212,255,.9)" : "#f4f5ff";
-      ls.forEach((l, i) => x.fillText(l, W / 2, y0 + i * lh));
-      x.shadowBlur = 0;
-    }
+  function ouvrir() {   // dans le geste
+    if (!android) { toast("La boule marche sur un téléphone Android."); return false; }
+    try { if (mainsLibres) arreterMainsLibres(false); else { if (local === "ecoute") arreterEcoute(); stopLecture(); fermerMicro(); } } catch (e) {}   // une seule Nova écoute
+    lancee = Date.now(); partie = false; clearTimeout(minuterie);
+    window.NovaPetit._aller(lien());
+    minuterie = setTimeout(() => { if (!partie && document.visibilityState === "visible" && document.hasFocus()) proposer(); }, 2500);
+    return true;
   }
-
-  // ---------- l'horloge (Worker : pas ralentie quand l'appli est cachée) ----------
-  let wk = null, ouvert = false, nId = 1e9;
-  const rappels = new Map();
-  const nat = { st: window.setTimeout, si: window.setInterval, ct: window.clearTimeout, ci: window.clearInterval };
-  function horloge() {
-    if (wk) return wk;
-    try {
-      const src = "const m=new Map();onmessage=e=>{const d=e.data;if(d.k==='t'){m.set(d.id,setTimeout(()=>{m.delete(d.id);postMessage(d.id)},d.ms))}" +
-        "else if(d.k==='i'){m.set(d.id,setInterval(()=>postMessage(d.id),d.ms))}else if(d.k==='c'){const h=m.get(d.id);if(h!==undefined){clearTimeout(h);clearInterval(h);m.delete(d.id)}}}";
-      wk = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
-      wk.onmessage = ev => {
-        const id = ev.data;
-        if (id === 0) { if (ouvert) dessiner(); return; }
-        const r = rappels.get(id); if (!r) return;
-        if (!r.rep) rappels.delete(id);
-        try { r.fn.apply(window, r.args); } catch (err) { if (window.reportError) reportError(err); else nat.st.call(window, () => { throw err; }); }
-      };
-      wk.postMessage({ k: "i", id: 0, ms: 66 });   // ~15 images par seconde
-      // tant que la petite fenêtre est ouverte ET l'appli cachée, les NOUVELLES minuteries (écoute, détection de fin de phrase,
-      // relances) passent par le Worker : sinon le téléphone les ralentit à 1 par seconde, voire 1 par minute.
-      const router = fn => ouvert && document.visibilityState === "hidden" && typeof fn === "function";
-      const poser = (rep, natf) => function (fn, ms, ...args) {
-        if (!router(fn)) return natf.call(window, fn, ms, ...args);
-        const id = ++nId; rappels.set(id, { fn, args, rep }); wk.postMessage({ k: rep ? "i" : "t", id, ms: Math.max(rep ? 4 : 0, +ms || 0) }); return id;
-      };
-      const effacer = natf => function (id) { if (typeof id === "number" && id > 1e9) { rappels.delete(id); wk.postMessage({ k: "c", id }); } else natf.call(window, id); };
-      window.setTimeout = poser(false, nat.st); window.setInterval = poser(true, nat.si);
-      window.clearTimeout = effacer(nat.ct); window.clearInterval = effacer(nat.ci);
-    } catch (e) { wk = null; }
-    return wk;
-  }
-
-  // ---------- la vidéo (canvas -> flux) et la petite fenêtre ----------
-  let video = null;
-  function preparer() {
-    if (video) return video;
-    dessiner();
-    video = document.createElement("video");
-    video.id = "petitVideo"; video.muted = true; video.playsInline = true; video.setAttribute("playsinline", ""); video.setAttribute("aria-hidden", "true");
-    try { video.autoPictureInPicture = true; } catch (e) {}
-    video.srcObject = cv.captureStream(15);
-    video.addEventListener("enterpictureinpicture", () => { ouvert = true; maj2(); });
-    video.addEventListener("leavepictureinpicture", () => { ouvert = false; maj2(); });
-    video.addEventListener("pause", () => { if (ouvert) { video.play().catch(() => {}); etatSession(); } });   // la vidéo doit toujours tourner
-    document.body.appendChild(video);
-    return video;
-  }
-  const pret = v => v.readyState >= 1 ? Promise.resolve() : new Promise(r => { v.addEventListener("loadedmetadata", r, { once: true }); nat.st.call(window, r, 1500); });
-  async function entrer() {
-    if (!possible) { toast("Ce navigateur ne sait pas mettre Nova en petit."); return false; }
-    if (document.pictureInPictureElement) return true;
-    horloge(); const v = preparer(); dessiner();
-    try {
-      const pl = v.play(); const pr = pret(v);   // play() et la demande restent dans le geste
-      await Promise.all([pl, pr]);
-      await v.requestPictureInPicture();
-      ouvert = true; session(); maj2(); return true;
-    } catch (e) {
-      const m = String(e && e.name || e);
-      if (/NotAllowed/i.test(m)) toast("Le téléphone refuse la petite fenêtre : active « Picture-in-picture » pour Chrome dans les réglages Android.", 5200);
-      else toast("Impossible de passer en petit (" + m + ").", 4200);
-      return false;
-    }
-  }
-  async function sortir() { try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); } catch (e) {} ouvert = false; maj2(); }
-  function basculer() { return document.pictureInPictureElement ? sortir() : entrer(); }
-
-  // ---------- Media Session : les boutons de la petite fenêtre (2026-12-12 « mini-Nova ») ----------
-  // Android ne laisse PAS toucher l'image : seuls ces boutons système existent. Donc :
-  //   ▶ lecture = PARLER (comme toucher le gros bouton ; micro coupé = il est rallumé d'abord)
-  //   ❚❚ pause  = « j'ai fini » pendant l'écoute (envoie tout de suite) / la faire taire pendant qu'elle parle
-  //   🎙 micro   = couper / rallumer le micro
-  //   ⏮ précédent = réécouter sa dernière réponse
-  // Les boutons suivent l'état : au repos on voit ▶ (parler), pendant l'écoute ou la voix on voit ❚❚.
-  let sessionFaite = false;
-  const coupeMic = () => typeof micCoupe !== "undefined" && micCoupe;
-  const actif = () => { try { return local === "ecoute" || local === "parle" || !!lecture; } catch (e) { return false; } };
-  const relancer = () => { etatSession(); if (video && video.paused) video.play().catch(() => {}); };
-  function parler() {
-    try {
-      if (coupeMic() && typeof couperMicro === "function") couperMicro(false);
-      if (window.NovaParole) window.NovaParole.toucher(); else if (typeof toucheSimple === "function") toucheSimple();
-    } catch (e) {}
-    relancer();
-  }
-  function finir() {
-    try {
-      if (local === "ecoute" && typeof finirEcoute === "function") { finirEcoute(); if (typeof maj === "function") maj(); }
-      else if ((local === "parle" || lecture) && typeof stopLecture === "function") { stopLecture(); if (typeof maj === "function") maj(); }
-    } catch (e) {}
-    relancer();
-  }
-  function reecouter() {
-    try {
-      const t = (typeof ST === "object" && ST && ST.texte) || "";
-      if (!t || typeof relire !== "function") return;
-      if (typeof stopLecture === "function" && lecture) stopLecture();
-      if (typeof arreterEcoute === "function" && local === "ecoute") arreterEcoute();
-      relire(t, null);
-    } catch (e) {}
-    relancer();
-  }
-  function session() {
-    const ms = navigator.mediaSession; if (!ms) return;
-    try { ms.metadata = new MediaMetadata({ title: "Nova", artist: "▶ parler · ❚❚ j'ai fini", album: "Nova" }); } catch (e) {}
-    etatSession();
-    if (sessionFaite) return; sessionFaite = true;
-    const regle = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) {} };
-    regle("play", parler);
-    regle("pause", finir);
-    regle("togglemicrophone", () => { if (typeof couperMicro === "function") couperMicro(!coupeMic()); relancer(); });
-    regle("previoustrack", reecouter);
-    regle("enterpictureinpicture", () => { entrer(); });   // passage automatique quand il quitte l'appli (si Chrome le propose)
-  }
-  function etatSession() {
-    const ms = navigator.mediaSession; if (!ms) return;
-    try { ms.playbackState = actif() ? "playing" : "paused"; } catch (e) {}
-    try { if (ms.setMicrophoneActive) ms.setMicrophoneActive(!coupeMic()); } catch (e) {}
-  }
-  nat.si.call(window, () => { if (ouvert) etatSession(); }, 400);
-  // en quittant l'appli : s'il l'a déjà mise en petit une fois, on retente (souvent refusé sans geste : alors rien ne se passe)
-  let dejaPetit = false;
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && dejaPetit && !document.pictureInPictureElement && video) video.requestPictureInPicture().catch(() => {});
+    if (document.visibilityState === "hidden") { if (lancee) { partie = true; clearTimeout(minuterie); } }
+    else if (partie) { lancee = 0; partie = false; }   // revenu en grand : c'est ici que Nova parle
   });
+  function secours() {
+    if (location.hash !== "#" + SECOURS) return;
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    proposer();
+  }
+  addEventListener("hashchange", secours);
 
-  // ---------- le bouton (barre du haut, à gauche des réglages) ----------
-  let b = null;
-  function maj2() {
-    if (!b) return;
-    const on = !!document.pictureInPictureElement || ouvert; if (on) dejaPetit = true;
-    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
-    b.setAttribute("aria-label", on ? "Revenir en grand" : "Mettre Nova en petit");
-    document.documentElement.classList.toggle("petit", on);
+  const reg = $("btnReglages");
+  if (reg && !dansBoule) {
+    const b = document.createElement("button"); b.id = "btnPetit"; b.type = "button"; b.setAttribute("aria-label", "Mettre Nova en boule");
+    b.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="currentColor" stroke="none"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6"/></svg>';
+    b.addEventListener("click", ev => { ev.stopPropagation(); ouvrir(); });
+    reg.parentNode.insertBefore(b, reg);
   }
-  function bouton() {
-    const reg = $("btnReglages"); if (!reg || $("btnPetit")) return;
-    b = document.createElement("button"); b.id = "btnPetit"; b.type = "button";
-    b.innerHTML = '<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><rect x="12" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/></svg>';
-    b.addEventListener("click", ev => { ev.stopPropagation(); if (typeof deverrouillerSon === "function") deverrouillerSon(); basculer(); });
-    reg.parentNode.insertBefore(b, reg); maj2();
-  }
-  bouton();   // toujours visible : si le navigateur ne sait pas, un toucher le dit (au lieu d'un bouton absent)
-  window.NovaPetit = { possible, basculer, entrer, sortir, ouvert: () => ouvert, _dessiner: dessiner, _canvas: cv, _video: () => video };
+  // enBoule : la boule est devant et cette page cachée -> elle ne lit pas la réponse en double (voir la boucle des entrées)
+  window.NovaPetit = { ouvrir, proposer, enBoule: () => partie && document.visibilityState === "hidden", _lien: lien, _aller: u => { location.href = u; } };
+  secours();
 })();
 </script>
 </body>
