@@ -6,7 +6,12 @@ def sh(c, t=60):
     try: return subprocess.run(["adb", "shell", c], capture_output=True, text=True, timeout=t).stdout
     except Exception as e: return "ERR %s" % e
 def photo(n):
-    with open("vues/%s.png" % n, "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+    for _ in range(3):
+        try:
+            with open("vues/%s.png" % n, "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+            if os.path.getsize("vues/%s.png" % n): return
+        except Exception as e: dire("photo", n, e)
+        time.sleep(2)
 def fen():
     d = sh("dumpsys window windows"); r = []
     for b in d.split("Window #")[1:]:
@@ -17,13 +22,15 @@ def fen():
             r.append(dict(ty=ty and ty[1], f=tuple(map(int, m.groups())) if m else None, vis=vis, touch="NOT_TOUCHABLE" not in b))
     return r
 def doigt():
-    c = [w for w in fen() if w["ty"] == "APPLICATION_OVERLAY" and w["touch"] and w["f"] and 0 < w["f"][2] - w["f"][0] < 400]
+    c = [w for w in fen() if w["ty"] == "APPLICATION_OVERLAY" and w["vis"] and w["touch"] and w["f"] and 0 < w["f"][2] - w["f"][0] < 400]
     return c[0]["f"] if c else None
 def centre():
     for _ in range(4):
         f = doigt()
         if f: return ((f[0] + f[2]) // 2, (f[1] + f[3]) // 2)
         time.sleep(1)
+    dire("     (boule introuvable)")
+PLI = (988, 912)
 def service(): return "BulleService" in sh("dumpsys activity services fr.nova.bulle") and "(nothing)" not in sh("dumpsys activity services fr.nova.bulle")
 def devant():
     m = re.findall(r"(?:topResumedActivity|ResumedActivity)[=:](.*)", sh("dumpsys activity activities")); return m[0].strip() if m else ""
@@ -52,21 +59,24 @@ time.sleep(1); photo("02d-active"); time.sleep(12)
 if "ettings" in devant(): dire("retour automatique : NON"); sh("input keyevent BACK"); time.sleep(2); sh("input keyevent BACK"); time.sleep(10)
 ok("la boule part toute seule, l'appli s'efface", service() and "bulle" not in devant(), devant())
 photo("03-accueil"); dire(fen())
-sh("am start -a android.settings.SETTINGS"); time.sleep(5); photo("04-reglages-clair")
-sh("cmd uimode night yes"); time.sleep(3); photo("05-reglages-sombre"); sh("cmd uimode night no"); time.sleep(3)
+sh("am start -a android.settings.SETTINGS"); time.sleep(5); dire("dans Réglages, boule visible :", bool(doigt())); photo("04-reglages"); sh("input keyevent HOME"); time.sleep(3)
+ok("de retour sur l'accueil : la boule revient", bool(centre()))
+sh("am start -a android.intent.action.DIAL"); time.sleep(6); photo("05-clair"); ok("par-dessus une autre appli", bool(centre()), devant())
+sh("cmd uimode night yes"); time.sleep(4); photo("05b-sombre"); sh("cmd uimode night no"); time.sleep(4); sh("input keyevent HOME"); time.sleep(3)
 taille = list(map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups())); L, H = taille
 c = centre(); dire("doigt", doigt(), "ecran", L, H)
 ok("boule rangée au bord", c and (c[0] < L * .2 or c[0] > L * .8), c)
 # les touchers autour passent : on fait défiler les réglages juste à côté
 sh("uiautomator dump /sdcard/a.xml"); a = sh("cat /sdcard/a.xml")
-sh("input swipe %d %d %d %d 300" % (L // 2, int(H * .7), L // 2, int(H * .3))); time.sleep(2)
+sh("input swipe %d %d %d %d 300" % (L // 2, int(H * .7), L // 2, int(H * .3))); time.sleep(2); photo("05c-tiroir")
 sh("uiautomator dump /sdcard/b.xml"); ok("l'appli dessous défile normalement", a != sh("cat /sdcard/b.xml"))
 # déplacement
-c = centre()
+sh("input keyevent HOME"); time.sleep(3); sh("am start -a android.intent.action.DIAL"); time.sleep(4)
+c = centre() or PLI
 sh("input motionevent DOWN %d %d" % c)
 for k in range(1, 9): sh("input motionevent MOVE %d %d" % (c[0] + (int(L * .3) - c[0]) * k // 8, c[1] + (int(H * .6) - c[1]) * k // 8))
 photo("06-tenue"); sh("input motionevent UP %d %d" % (int(L * .3), int(H * .6))); time.sleep(2)
-n = centre(); photo("07-rangee"); ok("glissée : se range au bord gauche, à la bonne hauteur", n and n[0] < L * .2 and abs(n[1] - H * .6) < H * .06, n)
+n = centre() or PLI; photo("07-rangee"); ok("glissée : se range au bord gauche, à la bonne hauteur", n and n[0] < L * .2 and abs(n[1] - H * .6) < H * .06, n)
 # appui, second appui
 sh("input tap %d %d" % n); time.sleep(1.2); photo("08-appui"); time.sleep(3); photo("08b-appui"); ok("appui : la boule reste, rien ne s'ouvre", centre() and "bulle" not in devant(), devant())
 sh("input tap %d %d" % n); time.sleep(1.5); photo("09-second-appui")
@@ -79,7 +89,7 @@ sh("settings put system accelerometer_rotation 0"); sh("settings put system user
 p = centre(); ok("rotation : toujours dans l'écran, au bord", p and 0 < p[1] < L and (p[0] < H * .2 or p[0] > H * .7), p)
 sh("settings put system user_rotation 0"); time.sleep(4); ok("retour en portrait", bool(centre()), centre())
 # réseau
-sh("svc wifi disable"); sh("svc data disable"); time.sleep(6); q = centre(); sh("input tap %d %d" % q); time.sleep(1.5); photo("13-sans-reseau"); ok("sans réseau : la boule est là", service())
+sh("svc wifi disable"); sh("svc data disable"); time.sleep(6); q = centre() or PLI; sh("input tap %d %d" % q); time.sleep(1.5); photo("13-sans-reseau"); ok("sans réseau : la boule est là", service())
 sh("svc wifi enable"); sh("svc data enable"); time.sleep(12); photo("14-reseau-revenu"); ok("réseau revenu : toujours là", service())
 # batterie
 def cpu():
@@ -88,7 +98,7 @@ time.sleep(8); a = cpu(); time.sleep(20); b = cpu(); dire("processeur au repos :
 sh("input keyevent SLEEP"); time.sleep(4); a = cpu(); time.sleep(20); b = cpu(); dire("processeur écran éteint : %.1f %% d'un coeur" % ((b - a) / 20))
 sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); time.sleep(3); photo("15-rallume"); ok("écran rallumé : la boule est là", bool(centre()))
 # fermeture
-c = centre(); xc, yc = L // 2, None
+c = centre() or PLI; xc, yc = L // 2, None
 sh("input motionevent DOWN %d %d" % c); sh("input motionevent MOVE %d %d" % (L // 2, H // 2)); time.sleep(.6); 
 d = 420 / 160; dens = int(re.findall(r"(\d+)", sh("wm density"))[-1]) / 160; yc = int(H - 110 * dens)
 for k in range(1, 7): sh("input motionevent MOVE %d %d" % (xc, H // 2 + (yc - H // 2) * k // 6))
