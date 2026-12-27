@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="a0afd006de576cef">
+<meta name="nova-version" content="cfbd655a662d1a0d">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -2034,6 +2034,7 @@ document.addEventListener("visibilitychange", () => {   // retour de veille : le
 });
 async function lireEntree(e) {
   const id = e.id; lecture = id; local = "parle"; micActif(false); maj();
+  const bt = NovaBT.avantVoix(); if (bt) await bt;   // 2026-12-27 Bluetooth : qualité musique avant de parler (coupé entre-temps : la boucle sort seule)
   if (ST.id !== id) preparerSousTitre(id, e.texte, true); else ST.audio = true;
   morceau = { id, i: -1, n: (e.audio || []).length, fini: !!e.audio_fini };
   const m = entrees.get(id); if (m) m.classList.add("joue");
@@ -2063,6 +2064,7 @@ async function lireEntree(e) {
 async function lireAudios(id, texte, obtenir) {
   stopLecture(); preparerSousTitre(id, texte, true); toi(""); lecture = id; local = "parle"; micActif(false); maj();
   try {
+    const bt = NovaBT.avantVoix(); if (bt) { await bt; if (lecture !== id) return; }
     const r = await obtenir(); const a = r.audio || [];
     morceau = { id, i: -1, n: a.length, fini: true };
     for (let i = 0; i < a.length; i++) { if (lecture !== id) break; morceau.i = i; await jouerUrl("/api/audio/" + a[i]); }
@@ -3193,10 +3195,170 @@ const micOuvert = () => !!(micFlux && micFlux.getAudioTracks().some(t => t.ready
 // « montrer » ouverte exige le mot « Nova » en mains libres (envoyerVoix). Le mode vidéo Gemini garde son propre anti-écho (video.js).
 // 2026-11-27 : réglage filtresMicro (NovaEcoute.regler({ filtresMicro: true })) = anti-bruit du téléphone, au prix du son « appel » ; non par défaut.
 const micOptions = () => { const f = !!(typeof R_ECOUTE === "object" && R_ECOUTE.filtresMicro); return { audio: { echoCancellation: f, noiseSuppression: f, autoGainControl: f } }; };
+// ==== MICRO-BT DEBUT ====
+// 2026-12-27 BLUETOOTH (voiture, enceinte, écouteurs). Chromium pour Android, même micro BRUT : ouvrir le micro « par défaut » choisit
+// l'appareil d'APPEL par défaut, donc le Bluetooth (AudioManager.setCommunicationDevice) : tout le son passe alors en mode téléphone,
+// étouffé. Demander exprès le micro du téléphone (« Speakerphone ») l'évite. Un seul appareil d'appel pour tout le système : deux micros
+// à la fois impossible. Donc : micro du téléphone d'office ; celui de la voiture est essayé seulement si sa voix ressort mal, ouvert
+// quand Nova attend sa phrase, rendu dès qu'il a fini. Sans Bluetooth (ou hors Android) : rien ici n'agit.
+const BT_DEFAUT = {
+  mauvais: 9,          // dB entre sa voix et le bruit : en dessous, 2 phrases de suite, l'autre micro est essayé
+  ecart: 5,            // dB : la voiture doit faire au moins ça de mieux pour être gardée (elle abîme le son)
+  pauseMs: 600000,     // voiture essayée et pas meilleure : pas de nouvel essai avant 10 min
+  phraseMinMs: 700,    // une phrase plus courte ne juge pas un micro
+};
+function creerChoixMicro(reglages) {   // la décision seule, sans navigateur (testée à part)
+  const R = Object.assign({}, BT_DEFAUT, reglages || {});
+  let choix = "tel", tel = [], voiture = [], pause = -Infinity;
+  const med = l => { const v = l.slice().sort((a, b) => a - b); return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2; };
+  const retour = now => { choix = "tel"; pause = now + R.pauseMs; tel = []; voiture = []; };
+  return {
+    get choix() { return choix; },
+    noter(micro, score, now) {   // une phrase finie ; rend ce qui change
+      const l = micro === "voiture" ? voiture : tel; l.push(score); if (l.length > 3) l.shift();
+      if (choix === "tel") {
+        if (micro === "tel" && now >= pause && l.length >= 2 && l.slice(-2).every(s => s < R.mauvais)) { choix = "voiture"; voiture = []; return "essai voiture"; }
+      } else if (micro === "voiture" && (voiture.length === 1 ? voiture[0] < med(tel) : med(voiture) < med(tel) + R.ecart)) { retour(now); return "retour telephone"; }
+      return "";
+    },
+    abandon(now) { if (choix === "voiture") retour(now); },
+    vider() { choix = "tel"; tel = []; voiture = []; pause = -Infinity; },
+  };
+}
+function creerMesureVoix() {   // sur SA voix seulement : écart avec le bruit, moins la saturation et le son étouffé (jamais le volume seul)
+  const f = []; let sat = 0, n = 0;
+  return {
+    trame(x, sr, r) {
+      if (!r.parle || r.e === null || typeof r.fond !== "number") return;
+      for (let i = 0; i < x.length; i += 4) { if (Math.abs(x[i]) > .98) sat++; n++; }
+      f.push({ e: r.e, fond: r.fond, net: (energieBande(x, sr, 1500, 3800) || -140) - (energieBande(x, sr, 250, 1000) || -140) });
+    },
+    bilan() {
+      if (f.length < 5) return null;
+      const haut = f.slice().sort((a, b) => b.e - a.e).slice(0, Math.ceil(f.length / 2)), moy = k => haut.reduce((s, v) => s + v[k], 0) / haut.length;
+      const ecart = moy("e") - moy("fond"), satP = n ? sat / n : 0, net = moy("net");
+      return { score: Math.round((ecart - Math.min(12, satP * 300) - Math.max(0, Math.min(6, (-24 - net) / 2))) * 10) / 10,
+        ecart: Math.round(ecart * 10) / 10, sat: Math.round(satP * 1000) / 1000, net: Math.round(net * 10) / 10 };
+    },
+  };
+}
+function classerMicros(liste) {   // noms donnés par Chromium Android (anglais, fixes) + équivalents français ; vides tant que le micro n'est pas autorisé
+  const e = (liste || []).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default"), t = re => (e.find(d => re.test(d.label || "")) || {}).deviceId || "";
+  return { connus: e.some(d => d.label), bt: t(/bluetooth/i), filaire: t(/^wired|^usb|filaire|casque/i), tel: t(/speakerphone|haut-?parleur|internal mic|built-?in mic|micro(phone)? (interne|intégré)/i), n: e.length };
+}
+// ==== MICRO-BT FIN ====
+const brutMicro = id => ({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }, id ? { deviceId: { exact: id } } : {}) });
+let micSource = "defaut";   // le micro ouvert : "defaut" (comme avant), "tel", "voiture", "trouble" (essai interrompu : à remettre au propre)
+const NovaBT = (() => {
+  const android = /Android/i.test(navigator.userAgent || ""), MD = navigator.mediaDevices;
+  let ids = classerMicros([]), refuse = false, occupe = null, empreinte = "", lit = false, coupes = 0;
+  const choix = creerChoixMicro();
+  const actif = () => !!(android && ids.bt && ids.tel && !ids.filaire && !refuse);
+  // ---- trace discrète : jamais un mot dit, jamais le nom d'un appareil. Copie sur le téléphone + micro-bluetooth.jsonl sur le PC ----
+  let trace = [], tEnvoi = 0; try { trace = JSON.parse(lire("nova-trace-micro", "[]")) || []; } catch (x) { trace = []; }
+  function noter(quoi, plus) {
+    if (!android) return;
+    trace.push(Object.assign({ t: Date.now(), quoi, micro: micSource, bt: !!ids.bt }, plus || {})); if (trace.length > 60) trace = trace.slice(-60);
+    try { garder("nova-trace-micro", JSON.stringify(trace)); } catch (x) {}
+    clearTimeout(tEnvoi); tEnvoi = setTimeout(envoyerTrace, 4000);
+  }
+  async function envoyerTrace() {
+    const lot = trace.filter(e => !e.ok).slice(-10); if (!lot.length) return;
+    try { const r = await api("/api/montrer/micro-trace", { evts: lot }, { delai: 8000 }); if (r && r.ok) { lot.forEach(e => { e.ok = 1; }); garder("nova-trace-micro", JSON.stringify(trace)); } } catch (x) {}   // raté : partira avec la suivante
+  }
+  function reglagesObtenus(f) {
+    try { const s = f.getAudioTracks()[0].getSettings(); return { hz: s.sampleRate, ctxHz: micCtx && micCtx.sampleRate, echo: s.echoCancellation, bruit: s.noiseSuppression, gain: s.autoGainControl,
+      obtenu: s.deviceId && s.deviceId === ids.bt ? "voiture" : s.deviceId && s.deviceId === ids.tel ? "tel" : "defaut" }; } catch (x) { return {}; }
+  }
+  async function rafraichir() {
+    if (!android || lit || !MD || !MD.enumerateDevices) return; lit = true;
+    try {
+      const c = classerMicros(await MD.enumerateDevices());
+      if (!c.connus && ids.connus) return;   // noms vides un instant : on garde ce qu'on sait
+      const e = [c.bt, c.tel, c.filaire, c.n].join("|"); if (e === empreinte) return;
+      const avant = ids.bt; empreinte = e; ids = c; refuse = false;
+      if (avant !== c.bt) choix.vider();
+      noter(c.bt ? "bluetooth branche" : avant ? "bluetooth debranche" : "appareils", { n: c.n, telTrouve: !!c.tel, filaire: !!c.filaire, noms: c.connus });
+    } catch (x) {} finally { lit = false; }
+    ajuster();
+  }
+  function voulu() {
+    if (!actif()) return "defaut";
+    const attendSaPhrase = mainsLibres && !ptt && !lecture && !file.length && novaEtat !== "permission" && (local === "ecoute" || local === "");
+    return choix.choix === "voiture" && attendSaPhrase && !montreAvecSon() ? "voiture" : "tel";
+  }
+  const auCalme = () => !window.NovaDicteeTel && !(local === "ecoute" && (enreg ? enreg.actif() : true));   // jamais au milieu d'une phrase
+  const jeter = f => { try { f.getTracks().forEach(t => t.stop()); } catch (x) {} };
+  async function vraiSon(f) {   // la voiture met 1 à 2 s à se brancher : on n'y passe que lorsqu'elle rend du son
+    const AC = window.AudioContext || window.webkitAudioContext, c = new AC(), t0 = Date.now(); let bons = 0;
+    try {
+      const an = c.createAnalyser(), b = new Float32Array(an.fftSize); c.createMediaStreamSource(f).connect(an); c.resume().catch(() => {});
+      while (Date.now() - t0 < 4000) {
+        await new Promise(r => setTimeout(r, 100)); if (!auCalme() || voulu() !== "voiture") return false;
+        an.getFloatTimeDomainData(b); bons = b.some(v => Math.abs(v) > 1e-5) ? bons + 1 : 0;
+        if (Date.now() - t0 > 1200 && bons >= 3) return true;
+      }
+      choix.abandon(Date.now()); noter("voiture muette"); return false;
+    } finally { try { c.close(); } catch (x) {} }
+  }
+  function ajuster() {   // met le bon micro ; l'ancien reste ouvert jusqu'à ce que le nouveau marche
+    if (occupe) return occupe;
+    if (!android || !micOuvert() || micOuvre || micCoupe || document.hidden || voulu() === micSource || !auCalme()) return null;
+    occupe = changer(voulu()).catch(() => {}).finally(() => { occupe = null; });
+    return occupe;
+  }
+  async function changer(but) {
+    const id = but === "voiture" ? ids.bt : but === "tel" ? ids.tel : ""; let f;
+    try { f = await MD.getUserMedia(but === "defaut" ? micOptions() : brutMicro(id)); }
+    catch (x) {
+      noter("refus", { but, erreur: (x && x.name) || "?" });
+      if (but === "voiture") { choix.abandon(Date.now()); micSource = "trouble"; }
+      else if (but === "tel") { refuse = true; micSource = "defaut"; }   // le navigateur ne veut pas : comme avant, jusqu'au prochain branchement
+      return;
+    }
+    const bon = but !== "voiture" || await vraiSon(f);
+    if (!bon || !micOuvert() || micCoupe || micOuvre || !auCalme() || voulu() !== but) { jeter(f); if (micOuvert()) micSource = "trouble";
+      if (but === "voiture" && ++coupes >= 3) { coupes = 0; choix.abandon(Date.now()); noter("voiture jamais au calme"); }
+      return; }   // il s'est mis à parler : sa phrase continue sur le micro déjà ouvert
+    if (but === "voiture") coupes = 0;
+    const id0 = ecouteId, relancer = local === "ecoute" && !!enreg;
+    if (relancer) { enreg.annuler(); enreg = null; }
+    dernierFondT = 0;   // autre micro, autre bruit de fond
+    const ok = await brancherMicro(f, but);
+    micActif(!(local === "parle" || lecture));
+    if (relancer && id0 === ecouteId && local === "ecoute" && !enreg) { if (ok) ecouterPC(id0, null, true); else { local = ""; reecouter = true; suite(); } }
+  }
+  if (android && MD) {
+    try { MD.addEventListener("devicechange", rafraichir); } catch (x) {}
+    setInterval(() => { if (!document.hidden) rafraichir(); }, 3000);   // « devicechange » n'existe pas dans toutes les versions Android
+    setInterval(() => { if (ids.bt || micSource !== "defaut") ajuster(); }, 500);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
+    setTimeout(rafraichir, 0);
+  }
+  return {
+    actif, ajuster, rafraichir, noter,
+    idTel: () => actif() ? ids.tel : "",
+    refus(x) { refuse = true; noter("refus", { but: "tel", erreur: (x && x.name) || "?" }); },
+    ouvert(f) { noter("micro ouvert", reglagesObtenus(f)); if (!ids.connus) rafraichir(); },
+    mesure: () => actif() ? creerMesureVoix() : null,
+    phrase(m, source, voixMs) {
+      const b = m && m.bilan(); if (!b || !actif() || voixMs < BT_DEFAUT.phraseMinMs || source !== micSource || (source !== "tel" && source !== "voiture")) return;
+      const change = choix.noter(source, b.score, Date.now()); noter("phrase", Object.assign({ source, change }, b));
+    },
+    avantVoix() {   // Nova va parler : si le Bluetooth est en mode appel, on le rend d'abord (2,5 s au plus). Rien à faire = null, aucune attente
+      if (!micOuvert() || !(actif() || micSource !== "defaut") || micSource === "tel" || (micSource === "defaut" && !actif())) return null;
+      const fin = Date.now() + 2500;
+      return (async () => { while (Date.now() < fin && micOuvert() && voulu() !== micSource) { const p = ajuster(); await Promise.race([p || Promise.resolve(), new Promise(r => setTimeout(r, 100))]); if (!p) await new Promise(r => setTimeout(r, 60)); }
+        await new Promise(r => setTimeout(r, 400)); })();   // le temps que la qualité musique revienne
+    },
+    etat: () => ({ actif: actif(), source: micSource, choix: choix.choix, refuse, trace: trace.slice() }),
+  };
+})();
+window.NovaBluetooth = { etat: NovaBT.etat };
 function noterErreurMicro(x, etape) { micErreur = (x && x.name) || "Error"; micDetail = (x && x.message) || String(x || ""); micEtape = etape; try { console.warn("[Nova micro]", etape, micErreur, micDetail); } catch (y) {} }
-async function brancherMicro(f) {   // le flux est là : l'analyseur pour la détection de voix (une erreur ici n'est PAS un refus du micro)
+async function brancherMicro(f, source = "defaut") {   // le flux est là : l'analyseur pour la détection de voix (une erreur ici n'est PAS un refus du micro)
   fermerMicro();
-  micFlux = f;
+  micFlux = f; micSource = source;
   try {
     micCtx = new (window.AudioContext || window.webkitAudioContext)(); micAn = micCtx.createAnalyser(); micAn.fftSize = 2048;   // 2048 : assez fin pour isoler la bande de la voix (détecteur de fin)
     micCtx.createMediaStreamSource(f).connect(micAn);
@@ -3204,6 +3366,7 @@ async function brancherMicro(f) {   // le flux est là : l'analyseur pour la dé
   } catch (x) { noterErreurMicro(x, "analyse du son"); fermerMicro(); return null; }
   f.getAudioTracks().forEach(t => { t.onended = () => { maj(); if (mainsLibres && document.visibilityState === "visible") setTimeout(() => ouvrirMicro().then(() => { if (mainsLibres && !local && !lecture) { reecouter = true; suite(); } }), 800); }; });
   micErreur = ""; micDetail = ""; micEtape = ""; if (avisMicro) { avisMicro = false; avis(""); }
+  NovaBT.ouvert(f);
   maj(); return f;
 }
 // À appeler DIRECTEMENT dans le gestionnaire du toucher : getUserMedia part tout de suite, avant tout await.
@@ -3211,17 +3374,19 @@ function ouvrirMicro() {
   if (micCoupe) return Promise.resolve(null);   // 2026-11-13 micro coupé : on ne le demande même pas (micErreur reste vide : aucun bandeau)
   if (micOuvert()) { try { if (micCtx && micCtx.state !== "running") micCtx.resume(); } catch (x) {} return Promise.resolve(micFlux); }
   if (micOuvre) return micOuvre;
-  let p;
+  let p, source = "defaut";
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error(window.isSecureContext ? "navigator.mediaDevices absent" : "page pas en https"), { name: "PasDeMediaDevices" });
-    p = navigator.mediaDevices.getUserMedia(micOptions());   // synchrone, dans le geste
+    const tel = NovaBT.idTel();   // 2026-12-27 Bluetooth branché : le micro du téléphone, demandé exprès (sinon : exactement comme avant)
+    if (tel) { source = "tel"; p = navigator.mediaDevices.getUserMedia(brutMicro(tel)).catch(x => { source = "defaut"; NovaBT.refus(x); return navigator.mediaDevices.getUserMedia(micOptions()); }); }
+    else p = navigator.mediaDevices.getUserMedia(micOptions());   // synchrone, dans le geste
   } catch (x) { noterErreurMicro(x, "appel"); return Promise.resolve(null); }
   micOuvre = p.catch(x => {
     noterErreurMicro(x, "getUserMedia");
     // 2e essai tout simple ({audio:true}) : certains téléphones refusent les options de traitement du son
     if (x && (x.name === "NotFoundError" || x.name === "PasDeMediaDevices")) return null;
     return navigator.mediaDevices.getUserMedia({ audio: true }).catch(y => { noterErreurMicro(y, "getUserMedia simple (1er : " + ((x && x.name) || "?") + ")"); return null; });
-  }).then(f => f ? brancherMicro(f) : null).finally(() => { micOuvre = null; });
+  }).then(f => f ? brancherMicro(f, source) : null).finally(() => { micOuvre = null; });
   return micOuvre;
 }
 function fermerMicro() {
@@ -3286,6 +3451,7 @@ async function ecouterPC(id, utt = null, calme = false) {
   const rec = new MediaRecorder(flux, type ? { mimeType: type } : undefined), bouts = [];
   const an = micAn, buf = new Float32Array(an.fftSize), sr = (micCtx && micCtx.sampleRate) || 48000;
   const det = creerDetecteurVoix(R_ECOUTE, Date.now() - dernierFondT < 120000 ? dernierFond : null);   // 2026-11-27 détecteur de fin dans le bruit (DETECTEUR-VOIX)
+  const mesure = NovaBT.mesure(), source = micSource;   // 2026-12-27 Bluetooth : comment ce micro l'entend (null sans Bluetooth)
   let parle = !!utt, fortTotal = utt ? 9999 : 0, relance = false, fortDepuis = 0, dernierFort = utt ? Date.now() : 0, debut = Date.now(), annule = false, rotation = false, garde = false, forcer = false, dureeFin = 0;
   const fermer = () => { clearInterval(minut); niveauMicro = 0; if (!rotation) chronoFin(); };
   // 2026-12-06 : arrêt SÛR de l'enregistrement. rec.stop() peut lever une erreur (déjà inactif) ou ne jamais rendre « onstop » (piste
@@ -3329,6 +3495,7 @@ async function ecouterPC(id, utt = null, calme = false) {
     if (forcer && !utt && (!bouts.length || dureeFin < 300)) { local = ""; toi(""); toast("Je n'ai rien entendu."); maj(); if (mainsLibres) { reecouter = true; setTimeout(suite, 250); } return; }   // touché avant d'avoir pu parler
     if (!forcer && (!parle || (!manuel && !utt && fortTotal < R_ECOUTE.voixMinMs))) { local = ""; toi(""); maj(); if (mainsLibres) { reecouter = true; setTimeout(suite, 250); } return; }   // rien dit ou simple bruit bref : rien n'est envoyé
     local = "envoi"; toi("…"); maj();
+    if (mesure) { NovaBT.phrase(mesure, source, fortTotal); NovaBT.ajuster(); }   // phrase finie : micro jugé, et la voiture rendue avant la réponse
     const blob = new Blob(bouts, { type: rec.mimeType || type || "audio/webm" });
     if (utt) { if (bouts.length) utt.blobs.push({ blob, texte: null }); utt.fini = true; utt.manuel = manuel || forcer; await Sortie.sauver(utt); }
     else await Sortie.ajouter({ kind: "voix", blobs: [{ blob, texte: null }], fini: true, manuel: manuel || forcer, douteux: forcer && !manuel && !parle, conv });
@@ -3350,6 +3517,7 @@ async function ecouterPC(id, utt = null, calme = false) {
     try { if (micCtx && micCtx.state !== "running" && now - dernierReveil > 1000) { dernierReveil = now; micCtx.resume().catch(() => {}); } } catch (x) {}
     if (!piste || piste.readyState === "ended" || !piste.enabled || piste.muted) buf.fill(0); else an.getFloatTimeDomainData(buf);
     const r = det.trame(buf, sr, now);
+    if (mesure) mesure.trame(buf, sr, r);
     if (typeof r.fond === "number" && r.e !== null) { dernierFond = r.fond; dernierFondT = now; }
     niveauMicro = r.niveau;
     if (r.parle) { dernierFort = r.derniereVoix || now; fortTotal = Math.max(fortTotal, r.voixMs); if (!parle) { parle = true; fortDepuis = r.debut || now; if (!manuel && mainsLibres && !chronoT) chronoDebut(); } }
