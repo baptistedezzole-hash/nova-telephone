@@ -754,6 +754,8 @@
           if (typeof window.ouvrirConvs === "function") { window.ouvrirConvs("fil"); return; }
         } else if (/^v\d{1,6}$/.test(cible)) {
           if (window.NovaAVoir && NovaAVoir.ouvrirId) { NovaAVoir.ouvrirId(cible); return; }
+        } else if (/^dates(:[a-z0-9]{8}(:(mails|prep|factures))?)?$/.test(cible)) {   // 29/12 : rappel de « Mes dates »
+          if (window.NovaDates) { NovaDates.ouvrir(cible); return; }
         } else return;
       } catch (x) { return; }
       if (++n < 40) setTimeout(essai, 250);   // la page (ou avoir.js) n'est pas encore là

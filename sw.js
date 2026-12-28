@@ -4,7 +4,7 @@
 //  - ne touche JAMAIS une autre adresse (le PC, la boîte aux lettres, les images) : appli.js s'en occupe.
 // Publié par outils/telephone_pages.py sous le nom « sw.js » (portée = le dossier de l'appli).
 const VERSION = "nova-pages-1";
-const REVISION = "2026-12-28-video-carre";   // changer cette ligne = les téléphones reprennent la coquille (le cache garde son nom)
+const REVISION = "2026-12-29-dates";   // changer cette ligne = les téléphones reprennent la coquille (le cache garde son nom)
 const RACINE = new URL("./", self.location.href).pathname;
 const COQUILLE = ["", "index.html", "appli.js", "reveil.html", "video.js", "bureau.js", "montrer.js", "manifest.webmanifest",
   "icone-180.png", "icone-192.png", "icone-512.png", "icone-masquable-192.png", "icone-masquable-512.png",
@@ -78,14 +78,14 @@ self.addEventListener("fetch", e => {
 
 // 2026-12-05 : notifications (Web Push). Le PC envoie {titre, corps, cible, tag} chiffré ; rien n'est affiché si
 // l'appli est déjà sous les yeux (anti-doublon). Toucher la notification ouvre le fil (#notif=fil) ou la page à voir (#notif=vN).
-function novaCible(c) { return (typeof c === "string" && /^avoir:v\d{1,6}$/.test(c)) ? c : "fil"; }
+function novaCible(c) { return (typeof c === "string" && /^(avoir:v\d{1,6}|dates(:[a-z0-9]{8}(:(mails|prep|factures))?)?)$/.test(c)) ? c : "fil"; }
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
   const titre = String(d.titre || "Nova").slice(0, 120), corps = String(d.corps || "").slice(0, 300);
   const cible = novaCible(d.cible), tag = String(d.tag || "nova").slice(0, 64);
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
-    if (cs.some(c => c.visibilityState === "visible" || c.focused)) return null;   // déjà au premier plan : pas de doublon
+    if (!cible.startsWith("dates") && cs.some(c => c.visibilityState === "visible" || c.focused)) return null;   // déjà au premier plan : pas de doublon
     return self.registration.showNotification(titre, { body: corps, tag: tag, renotify: true,
       icon: new URL("./icone-192.png", self.location.href).href, badge: new URL("./icone-192.png", self.location.href).href,
       data: { cible: cible } });
@@ -94,7 +94,7 @@ self.addEventListener("push", e => {
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const cible = novaCible(e.notification.data && e.notification.data.cible);
-  const hash = "#notif=" + (cible === "fil" ? "fil" : cible.slice(6));
+  const hash = "#notif=" + (cible.startsWith("avoir:") ? cible.slice(6) : cible);
   const racine = new URL("./", self.location.href).pathname;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
     const c = cs.find(x => { try { const p = new URL(x.url).pathname; return p === racine || p === racine + "index.html"; } catch (y) { return false; } });
