@@ -62,10 +62,21 @@
 #montre.plein-page { background:#000; }
 #montre.plein-page .poignee { display:none; }
 #montre.plein-page iframe { border-radius:0; box-shadow:none; }
-#montre .yt { position:absolute; inset:0; z-index:6; background:#000; display:flex; align-items:center; justify-content:center; }
-#montre .yt iframe { position:static; transform:none; flex:none; width:min(100%,calc(100dvh * 16 / 9)); height:auto; aspect-ratio:16/9; border-radius:0; box-shadow:none; background:#000; }
-#montre .yt button { position:absolute; z-index:1; top:calc(10px + env(safe-area-inset-top,0px)); right:calc(10px + env(safe-area-inset-right,0px)); width:56px; height:56px; padding:0;
-  border-radius:50%; border:1px solid rgba(255,255,255,.35); background:rgba(20,24,38,.92); color:#fff; font:600 24px/1 var(--sans,system-ui,sans-serif); display:grid; place-items:center; }
+#montre.defile .scene { overflow:hidden auto; overscroll-behavior:contain; }
+#montre .yt { position:absolute; z-index:1; background:#000; border-radius:14px; }
+#montre .yt iframe { position:absolute; left:0; top:0; width:100%; height:100%; transform:none; border-radius:inherit; box-shadow:none; background:#000; }
+#montre .yt button { position:absolute; z-index:1; padding:0; border-radius:50%; border:1px solid rgba(255,255,255,.45); background:rgba(14,17,28,.88); color:#fff; display:grid; place-items:center; }
+#montre .yt button:active { transform:scale(.94); }
+#montre .yt .stop { top:-17px; right:-12px; width:34px; height:34px; font:600 15px/1 var(--sans,system-ui,sans-serif); }
+#montre .yt .stop::after { content:""; position:absolute; inset:-8px -8px 0 0; }
+#montre .yt .grand { right:10px; bottom:64px; width:52px; height:52px; }
+#montre .yt.mini .grand { right:6px; bottom:6px; width:42px; height:42px; }
+#montre .yt.plein { position:fixed; z-index:6; inset:0 !important; width:auto !important; height:auto !important; border-radius:0; }
+#montre .yt.plein.tourne { inset:auto !important; left:50% !important; top:50% !important; width:100dvh !important; height:100dvw !important; transform:translate(-50%,-50%) rotate(90deg); }
+#montre .yt.plein iframe { left:50%; top:50%; transform:translate(-50%,-50%); width:min(100%,calc(100dvh * 16 / 9)); height:auto; aspect-ratio:16/9; }
+#montre .yt.plein.tourne iframe { width:min(100%,calc(100dvw * 16 / 9)); }
+#montre .yt.plein .grand { display:none; }
+#montre .yt.plein .stop { top:10px; right:10px; width:56px; height:56px; font-size:24px; }
 #montre .liste { position:absolute; z-index:3; top:calc(env(safe-area-inset-top,0px) + 50px); right:calc(10px + env(safe-area-inset-right,0px));
   width:min(84vw,320px); max-height:62vh; overflow:auto; padding:8px; border-radius:16px; background:rgba(10,13,26,.94); border:1px solid rgba(214,224,255,.12);
   box-shadow:0 12px 40px rgba(0,0,0,.55); display:none; }
@@ -196,7 +207,7 @@
   }
 
   function disposer() {
-    if (yt) return;   // 28/12 vidéo par-dessus : la page derrière garde sa taille et sa position, même si le téléphone tourne
+    if (ytPlein) return tournerYoutube();   // 28/12 vidéo en plein écran : la page derrière garde sa taille et sa position
     if (!vue || (vue.tagName !== "IFRAME" && vue.tagName !== "IMG")) return;   // lecteur de fichier : il se met en page seul
     const r = scene.getBoundingClientRect();
     const aw = Math.max(50, r.width), ah = Math.max(50, r.height);
@@ -208,12 +219,17 @@
       let w, h;
       if (ouvert.taille) { [w, h] = ouvert.taille; }
       else { w = tourne ? ah : aw; h = tourne ? aw : ah; }
+      const defile = hauteur > 0 && !ouvert.taille && !tourne;   // 28/12 la page a donné sa hauteur : la scène défile à sa place
+      P.classList.toggle("defile", defile);
+      if (defile) { w = Math.max(50, scene.clientWidth); h = Math.max(ah, hauteur); }
+      else if (yt && yt.dataset.carre) fermerYoutube();   // page tournée à la main : plus de carré où se poser
       const s = ouvert.taille ? (tourne ? Math.min(aw / h, ah / w) : Math.min(aw / w, ah / h)) : 1;
-      const cle = w + "x" + h + "/" + tourne + "/" + s;   // 17/11 : rien ne change = on ne touche pas l'iframe (pas de relayout de la vidéo)
+      const cle = w + "x" + h + "/" + tourne + "/" + s + "/" + defile;   // 17/11 : rien ne change = on ne touche pas l'iframe (pas de relayout de la vidéo)
       if (vue.dataset.pose === cle) return;
       vue.dataset.pose = cle;
       vue.style.width = w + "px"; vue.style.height = h + "px";
-      vue.style.transform = `translate(-50%,-50%) rotate(${tourne ? 90 : 0}deg) scale(${s})`;
+      vue.style.top = defile ? "0" : "";
+      vue.style.transform = defile ? "translate(-50%,0)" : `translate(-50%,-50%) rotate(${tourne ? 90 : 0}deg) scale(${s})`;
     } else {
       const nw = vue.naturalWidth || 1, nh = vue.naturalHeight || 1;
       const s = tourne ? Math.min(aw / nh, ah / nw) : Math.min(aw / nw, ah / nh);
@@ -222,39 +238,70 @@
     }
   }
 
-  // 2026-12-28 « lire YouTube dans ta page » : la page montrée (cadre protégé, sa CSP refuse tout autre site) demande
-  // {nova:"montre", youtube:"<id>"} et c'est ICI que le lecteur se pose, par-dessus. Le sandbox n'a pas allow-popups :
-  // rien dans la vidéo ne peut ouvrir l'appli YouTube. strict-origin : sans référent, YouTube répond « erreur 153 ».
-  let yt = null;
-  function ouvrirYoutube(id) {
+  // 2026-12-28 « lire YouTube dans ta page » : la page montrée (cadre protégé, sa CSP refuse tout autre site) demande une
+  // vidéo et c'est ICI que le lecteur se pose, exactement sur le carré de l'image. Côté page : interface/commun/nova-video.js.
+  // Messages {nova:"montre", …} : hauteur (toute la page : c'est alors la scène qui défile, donc la vidéo suit sans aucun
+  // retard) ; youtube:"<id>", carre:[x,y,l,h] ; youtubeCarre:[…] (la liste a bougé) ou null (l'image n'est plus là).
+  // Le sandbox n'a pas allow-popups : rien dans la vidéo ne peut ouvrir l'appli YouTube. strict-origin : sans référent,
+  // YouTube répond « erreur 153 ». Le cadre n'est JAMAIS déplacé dans le document : il se rechargerait (retour au début).
+  let yt = null, hauteur = 0;
+  const okCarre = c => Array.isArray(c) && c.length === 4 && c.every(n => typeof n === "number" && isFinite(n) && Math.abs(n) < 1e5) && c[2] > 40 && c[3] > 40;
+  function poserCarre(c) { yt.style.left = vue.offsetLeft - vue.offsetWidth / 2 + c[0] + "px"; yt.style.top = c[1] + "px"; yt.style.width = c[2] + "px"; yt.style.height = c[3] + "px"; yt.classList.toggle("mini", c[3] < 150); }
+  function ouvrirYoutube(id, carre) {
     if (!vue || !/^[A-Za-z0-9_-]{11}$/.test(id)) return false;
     if (yt && yt.dataset.id === id) return true;   // double appui
-    if (yt) yt.remove();
+    if (yt) { yt.remove(); yt = null; }   // une seule vidéo à la fois
     yt = document.createElement("div"); yt.className = "yt"; yt.dataset.id = id;
-    const f = document.createElement("iframe"), b = document.createElement("button");
+    const f = document.createElement("iframe"), b = document.createElement("button"), g = document.createElement("button");
     f.setAttribute("sandbox", SANDBOX_WEB.replace(/ allow-popups\S*/g, ""));
-    f.setAttribute("allow", "autoplay; fullscreen; encrypted-media; picture-in-picture");
-    f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin"; f.title = "Vidéo";
-    f.src = "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&hl=fr";
-    b.type = "button"; b.textContent = "✕"; b.setAttribute("aria-label", "Fermer la vidéo"); b.onclick = () => fermerYoutube();
-    yt.append(f, b); P.classList.remove("liste-on"); P.appendChild(yt);
+    f.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
+    f.referrerPolicy = "strict-origin-when-cross-origin"; f.title = "Vidéo";
+    f.src = "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&hl=fr&fs=0";   // fs=0 : un seul bouton plein écran, le nôtre
+    b.type = g.type = "button"; b.className = "stop"; b.textContent = "✕"; b.setAttribute("aria-label", "Fermer");
+    b.onclick = () => yt && yt.classList.contains("plein") && yt.dataset.carre ? pleinYoutube(false) : fermerYoutube();
+    g.className = "grand"; g.setAttribute("aria-label", "Plein écran"); g.onclick = () => pleinYoutube(true);
+    g.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+    yt.append(f, b, g); P.classList.remove("liste-on");
+    if (okCarre(carre) && P.classList.contains("defile")) { yt.dataset.carre = "1"; poserCarre(carre); }
+    else yt.classList.add("plein");   // page sans hauteur (ancienne page, page tournée) : par-dessus, comme avant
+    scene.appendChild(yt);
     Retour.ouvrir("montre-youtube", () => fermerYoutube(true));
-    if (!verrouPose) { window.NovaPaysage = true; tournerLibre("any"); }   // le téléphone peut tourner pendant la vidéo
     return true;
   }
-  function tournerLibre(sens) { try { const o = screen.orientation; if (o && o.lock) o.lock(sens).catch(() => {}); } catch (x) {} }
+  let ytPlein = 0, ytDefil = 0;   // ytPlein : numéro de l'entrée en plein écran (0 = dans le carré)
+  function tournerYoutube() { if (yt && ytPlein) yt.classList.toggle("tourne", innerHeight > innerWidth); }
+  function pleinYoutube(on, parRetour) {
+    if (!yt || on === !!ytPlein) return;
+    if (on) {
+      const n = ytPlein = Date.now(); ytDefil = scene.scrollTop;
+      yt.classList.add("plein"); P.classList.remove("liste-on", "mot-on");
+      Retour.ouvrir("montre-youtube-plein", () => pleinYoutube(false, true));
+      // vrai plein écran + verrou paysage ; si le téléphone refuse (ou ne répond pas), la vidéo est tournée d'un quart de tour
+      const verrou = () => { try { const o = screen.orientation; if (o && o.lock && yt && ytPlein === n) { window.NovaPaysage = true; return o.lock("landscape"); } } catch (x) {} };
+      let r = null; try { r = !document.fullscreenElement && P.requestFullscreen ? P.requestFullscreen({ navigationUI: "hide" }) : null; } catch (x) {}
+      const fini = () => { if (ytPlein === n) tournerYoutube(); };
+      Promise.resolve(r).catch(() => {}).then(verrou).then(() => setTimeout(fini, 120), fini); setTimeout(fini, 1200);
+    } else {
+      ytPlein = 0; yt.classList.remove("plein", "tourne");
+      if (!parRetour) Retour.fermer("montre-youtube-plein");
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (!verrouPose) orienter(false, 0);
+      const d = ytDefil, remettre = () => { if (!ytPlein && P.classList.contains("defile")) { disposer(); scene.scrollTop = d; } };
+      remettre(); setTimeout(remettre, 60); setTimeout(remettre, 400);
+    }
+  }
   function fermerYoutube(parRetour) {
     if (!yt) return;
-    if (document.fullscreenElement && yt.contains(document.fullscreenElement)) document.exitFullscreen().catch(() => {});
-    yt.remove(); yt = null;   // cadre retiré = vidéo et son arrêtés
+    pleinYoutube(false);
+    const id = yt.dataset.id; yt.remove(); yt = null;   // cadre retiré = vidéo et son arrêtés
     if (!parRetour) Retour.fermer("montre-youtube");
-    if (!verrouPose) orienter(false, 0);
-    disposer(); setTimeout(disposer, 400);
+    if (vue && vue.contentWindow) { try { vue.contentWindow.postMessage({ nova: "montre-youtube", fin: id }, "*"); } catch (x) {} }
+    disposer();
   }
 
   function fermerVue() {
     ticket++;
-    fermerYoutube();
+    fermerYoutube(); hauteur = 0; P.classList.remove("defile"); scene.scrollTop = 0;
     if (vue) {
       for (const m of vue.querySelectorAll ? vue.querySelectorAll("audio,video") : []) { try { m.pause(); m.removeAttribute("src"); m.load(); } catch (x) {} }
       if (vue.tagName === "IFRAME" || vue.tagName === "IMG") { try { vue.src = "about:blank"; } catch (x) {} }
@@ -609,15 +656,17 @@
     const d = e.data || {};
     if (d.nova === "montre" && typeof d.orientation === "string") return orienter(d.orientation === "paysage", typeof d.n === "number" ? d.n : 0);
     if (d.nova === "montre" && typeof d.youtube === "string") {   // 28/12 : la réponse dit à la page que l'appli sait le faire
-      const ok = ouvrirYoutube(d.youtube); try { vue.contentWindow.postMessage({ nova: "montre-youtube", ok }, "*"); } catch (x) {} return;
+      const ok = ouvrirYoutube(d.youtube, d.carre); try { vue.contentWindow.postMessage({ nova: "montre-youtube", ok }, "*"); } catch (x) {} return;
     }
+    if (d.nova === "montre" && typeof d.hauteur === "number" && d.hauteur > 0 && d.hauteur < 6e4) { hauteur = Math.ceil(d.hauteur); return disposer(); }
+    if (d.nova === "montre" && "youtubeCarre" in d) { if (yt && yt.dataset.carre) okCarre(d.youtubeCarre) ? poserCarre(d.youtubeCarre) : fermerYoutube(); return; }
     if (d.nova === "montre" && d.clavier === true) P.classList.add("clavier");
     if (d.nova === "montre" && typeof d.plein === "boolean") return pleinDePage(d.plein, d.paysage, false);
     if (d.nova === "ouvrir-appli" && (d.cle === "lecture-vue" || d.cle === "lecture") && window.NovaApplis) { fermer(); NovaApplis.lancer(d.cle); }   // 05/12 : page montrée -> vraie appli (micro + sauvegarde)
   });
   addEventListener("resize", () => { disposer(); setTimeout(disposer, 250); });
   document.addEventListener("fullscreenchange", () => {
-    if (yt && !verrouPose) tournerLibre(document.fullscreenElement ? "landscape" : "any");   // ⛶ du lecteur YouTube = paysage
+    if (!document.fullscreenElement && yt && ytPlein) pleinYoutube(false);   // retour d'Android = sortie du plein écran : la vidéo revient dans son carré
     if (!document.fullscreenElement) { if (pleinPage) pleinDePage(false, false, true); P.classList.remove("plein"); }
     setTimeout(disposer, 60); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pause = 0; sonder(); } });
