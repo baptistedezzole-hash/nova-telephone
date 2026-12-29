@@ -43,6 +43,7 @@
     { cle: "coach-piano", titre: "Coach piano", ic: "lecture", teinte: "#ffd27a", url: "coach-piano.html", hl: true, micro: true },
     { cle: "lecture-vue", titre: "Piano", ic: "lecture", teinte: "#ffd27a", url: "lecture-vue.html", hl: true, micro: true, cache: true },   // gardée pour montrer.js / NovaApplis.lancer
     { cle: "labo", titre: "Labo Netrunner", ic: "labo", teinte: "#3df2e0", url: "labo.html", hl: true },   // 26/11 : mesures servies par le PC
+    { cle: "dates-hl", titre: "Mes dates", ic: "plan", teinte: "#2fd566", url: "dates.html", hl: true, cache: true },   // 29/12 : ouverte par workflow.js quand le PC ne répond pas
   ];
   // 26/11 : Labo Netrunner autonome = appli Android (le téléphone scanne lui-même, sans le PC), publiée en Release GitHub
   // (téléchargement direct, en pièce jointe ; Pages perdait le fichier) ; mise à jour par telephone_pages.publier.
