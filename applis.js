@@ -177,6 +177,14 @@
 #appliVue .parle.pense::after { opacity:.55; border-color:transparent; border-top-color:#b06cff; animation:applisTourne 1s linear infinite; }
 #appliVue .parle.voix { color:#e9d6a8; border-color:rgba(233,214,168,.5); }
 #appliVue .parle.coupe { opacity:.45; }
+/* 30/12 : il enregistre = franchement rouge, plus gros, qui pulse, avec le temps ; la place du bouton ne bouge pas */
+#appliVue .parle.rouge { z-index:5; color:#fff; background:#e3122d; border-color:#ff6b7b; transform:scale(1.5); transform-origin:100% 30%; animation:applisRouge 1s ease-in-out infinite; }
+#appliVue .parle.rouge::after { opacity:0; }
+#appliVue .parle.rouge::before { content:attr(data-t); position:absolute; right:calc(100% + 5px); top:50%; transform:translateY(-50%); padding:4px 7px; border-radius:99px; background:#e3122d; color:#fff;
+  font:800 11px/1 var(--sans,system-ui); white-space:nowrap; font-variant-numeric:tabular-nums; }
+@keyframes applisRouge { 50% { background:#ff2440; box-shadow:0 0 0 6px rgba(227,18,45,.38); } }
+#novaBulle.parti { background:#0a9d4e; } #novaBulle.garde { background:#d96200; }
+#novaBulle.parti .etat, #novaBulle.garde .etat { color:#fff; font-weight:800; font-size:15px; }
 #appliVue .parle[hidden] { display:none; }
 #novaBulle { position:fixed; z-index:2147483300; right:calc(env(safe-area-inset-right,0px) + 10px); top:calc(env(safe-area-inset-top,0px) + 54px);
   max-width:min(80vw,360px); padding:9px 13px 10px; border-radius:14px 4px 14px 14px; font:400 13.5px/1.4 var(--sans,system-ui,sans-serif);
@@ -356,10 +364,22 @@
   parle.onclick = () => {   // geste direct : NovaParole.toucher demande le micro de façon synchrone
     const P = window.NovaParole; if (!P) { dire("Micro de Nova pas encore prêt."); return; }
     const avant = P.etat();
+    // 30/12 : 2e appui = l'audio est gardé et part tout seul, comme l'orbe, même avec des pauses avant. Une phrase mains libres déjà en cours : l'appui la finit, comme avant.
+    if (P.dicter && (P.dictee() || !(avant.etat === "ecoute" && avant.enPhrase))) {
+      const r = P.dicter({ fin: (it, raison) => {
+        if (!it) return annonce(raison === "pris" ? "Ton micro est pris par ton appel : écris à Nova." : raison ? "Micro indisponible : " + raison : "Je n'ai rien entendu", "garde", 3000);
+        annonce("C'est gardé, ça part…", "garde", 20000);
+        P.suivre(it, q => q === "envoye" ? annonce("✓ Envoyé", "parti", 1500) : annonce({ garde: "Gardé, partira avec le réseau", lent: "Gardé, le PC est lent : ça part tout seul", vide: "Je n'ai rien entendu" }[q] || "Message annulé", "garde", 2200));
+      } });
+      if (r === "debut") { fil = { novaAvant: avant.novaId, t: Date.now(), fin: 0 }; mot2 = null; }
+      if (r !== false) return majBulle();
+    }
     if (P.toucher()) fil = { novaAvant: avant.novaId, t: Date.now(), fin: 0 };
     majBulle();
   };
-  bulle.onclick = () => { fil = null; majBulle(); };   // toucher la bulle = la ranger
+  let mot2 = null;   // { t, cls, fin } : « Envoyé » / « Gardé… » affiché un instant
+  const annonce = (t, cls, ms) => { mot2 = { t, cls, fin: Date.now() + ms }; majBulle(); };
+  bulle.onclick = () => { mot2 = null; fil = null; majBulle(); };   // toucher la bulle = la ranger
   function suivre(oui) {
     clearInterval(suiviT); suiviT = 0; fil = null; bulle.classList.remove("vu");
     if (oui && window.NovaParole) suiviT = setInterval(majBulle, 220);
@@ -367,9 +387,18 @@
   const ETATS = { envoi: "envoi…", attente: "envoi…", reflechit: "Nova réfléchit…", permission: "Nova attend ta réponse : dis oui ou non",
     connexion: "connexion au PC…", demarrage: "connexion au PC…", erreur: "souci sur le PC" };
   const OCCUPE = /^(envoi|attente|reflechit|permission)$/;
+  let debutR = 0;
   function majBulle() {
     const P = window.NovaParole; if (!P || !ouverte) return;
-    const e = P.etat(), ecoute = e.etat === "ecoute", voix = e.etat === "parle" || e.lecture, niv = Math.min(1, e.niveau || 0).toFixed(2);
+    const d = P.dictee && P.dictee(); if (d && d.pris) { P.jeter(); return; }
+    const e = P.etat(), rouge = !!d || (e.etat === "ecoute" && !!e.enPhrase && !!P.dictee);
+    if (rouge && !debutR) debutR = Date.now(); if (!rouge) debutR = 0;
+    parle.classList.toggle("rouge", rouge);
+    if (rouge) { const s = Math.floor((Date.now() - (d && d.t || debutR)) / 1000); parle.dataset.t = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+    if (mot2 && Date.now() > mot2.fin) mot2 = null;
+    bulle.classList.toggle("parti", !!mot2 && !rouge && mot2.cls === "parti"); bulle.classList.toggle("garde", !!mot2 && !rouge && mot2.cls === "garde");
+    if (mot2 && !rouge) { bulle.querySelector(".toi").textContent = ""; bulle.querySelector(".etat").textContent = mot2.t; bulle.querySelector(".nova").textContent = ""; delete bulle.querySelector(".nova").dataset.id; bulle.classList.add("vu"); return; }
+    const ecoute = e.etat === "ecoute", voix = e.etat === "parle" || e.lecture, niv = Math.min(1, e.niveau || 0).toFixed(2);
     parle.classList.toggle("ecoute", ecoute); parle.classList.toggle("voix", !ecoute && voix); parle.classList.toggle("coupe", !!e.micCoupe);
     parle.classList.toggle("pense", !!fil && !ecoute && !voix && OCCUPE.test(e.etat));
     parle.style.setProperty("--niv", ecoute ? niv : "0");
@@ -378,7 +407,7 @@
     if (!fil) { bulle.classList.remove("vu"); return; }
     const reponse = !ecoute && e.novaId && e.novaId !== fil.novaAvant && e.nova ? e.nova : "";
     let etat = "";
-    if (ecoute) etat = `<span class="niv" style="--niv:${niv}"><i></i></span>je t'écoute…`;
+    if (ecoute) etat = `<span class="niv" style="--niv:${niv}"><i></i></span>${d ? "j'enregistre… rappuie : ça part tout seul" : "je t'écoute…"}`;
     else if (!reponse && ETATS[e.etat]) etat = ETATS[e.etat];
     else if (!reponse && !e.connecte) etat = ETATS.connexion;
     const q = sel => bulle.querySelector(sel);

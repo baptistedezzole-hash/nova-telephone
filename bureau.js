@@ -23,6 +23,9 @@
 #bur .barre { position:absolute; z-index:3; top:0; left:0; right:0; display:flex; align-items:center; gap:6px; padding:calc(6px + env(safe-area-inset-top,0px)) calc(8px + env(safe-area-inset-right,0px)) 6px calc(8px + env(safe-area-inset-left,0px)); background:linear-gradient(rgba(2,3,10,.82),rgba(2,3,10,0)); transition:opacity .25s, transform .25s; }
 #bur.cache .barre { opacity:0; transform:translateY(-100%); pointer-events:none; }
 #bur .barre button, #bur .touches button { min-width:38px; height:34px; padding:0 9px; border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(10,14,30,.72); color:inherit; font:500 12.5px/1 var(--sans,system-ui,sans-serif); display:flex; align-items:center; justify-content:center; gap:5px; }
+#bur .barre button.rouge { color:#fff; background:#e3122d; border-color:#ff6b7b; transform:scale(1.25); position:relative; z-index:2; animation:burRouge 1s ease-in-out infinite; }
+#bur .barre button.rouge::after { content:attr(data-t); position:absolute; top:calc(100% + 4px); left:50%; transform:translateX(-50%); padding:3px 7px; border-radius:99px; background:#e3122d; color:#fff; font:800 12px/1 system-ui,sans-serif; white-space:nowrap; }
+@keyframes burRouge { 50% { background:#ff2440; box-shadow:0 0 0 6px rgba(227,18,45,.38); } }
 #bur .barre button.on, #bur .touches button.on { border-color:rgba(233,214,168,.6); color:#e9d6a8; background:rgba(233,214,168,.14); }
 #bur .barre svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 #bur .stats { flex:1; min-width:0; font:500 10.5px/1.2 var(--mono,ui-monospace,monospace); letter-spacing:.06em; color:rgba(226,232,246,.55); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center; }
@@ -296,6 +299,14 @@
     else if (a === "ecran") { if (ecrans.length > 1) envoyer({ t: "ecran", i: (ecranI + 1) % ecrans.length }); }
     else if (a === "clavier") { ov.classList.contains("clavier") ? fermerClavier() : ouvrirClavier(); }
     else if (a === "micro" && window.NovaMicro && NovaMicro.coupe()) { if (!msgEl.classList.contains("vu")) message("Micro coupé : rallume-le avec le petit micro barré, à gauche du gros micro de Nova.", 3500); }   // 2026-11-13
+    else if (a === "micro" && window.NovaParole && NovaParole.dicter && NovaParole.dicter({ fin: (it, r) => {   // 30/12 : 2e appui = gardé et envoyé tout seul, comme l'orbe
+      if (!it) return message(r === "pris" ? "Ton micro est pris par ton appel." : r ? "Micro indisponible : " + r : "Je n'ai rien entendu", 2500);
+      NovaParole.suivre(it, q => message({ envoye: "✓ Envoyé", garde: "Gardé, partira avec le réseau", lent: "Gardé, ça part tout seul", vide: "Je n'ai rien entendu" }[q] || "Message annulé", 1500));
+    } }) !== false) {
+      const voir = () => { const d = NovaParole.dictee(); if (d && d.pris) NovaParole.jeter(); b.classList.toggle("rouge", !!d); if (!d) return clearInterval(h);
+        const s = d.t ? Math.floor((Date.now() - d.t) / 1000) : 0; b.dataset.t = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+      const h = setInterval(voir, 200); voir();
+    }
     else if (a === "micro") { try { if (typeof window.toucheSimple === "function") window.toucheSimple(); } catch (x) {} b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 600); }
     else if (a === "plein") pleinEcran();
     else if (a === "cacher") ov.classList.add("cache");

@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="f8b1ca4105ace01d">
+<meta name="nova-version" content="0eba2017a3016c4b">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -410,7 +410,8 @@ button.plus:active { transform: scale(.96); }
 #envoyer { color: #1a1408; background: linear-gradient(180deg, #f2e3bc, #d9c18c); }
 #fermerSaisie { color: var(--txt2); }
 #dicterSaisie { color: var(--txt2); background: rgba(255, 255, 255, .05); border: 1px solid var(--bord); }
-#dicterSaisie.enCours { color: #ffd0d0; background: rgba(160, 30, 45, .55); border-color: rgba(255, 120, 120, .7); }
+#dicterSaisie.enCours { color: #fff; background: #e3122d; border-color: #ff5a6c; animation: micRouge 1s ease-in-out infinite; }
+@keyframes micRouge { 50% { box-shadow: 0 0 0 9px rgba(227, 18, 45, .32); } }
 /* 2026-11-25 images dans le fil : bouton « joindre » dans la barre, menu Photo / Galerie au-dessus, miniatures dans les bulles */
 #saisie { gap: 8px; }
 #saisie #fermerSaisie { width: 36px; }
@@ -2115,6 +2116,7 @@ const Sortie = (() => {
   function reussi() { coupure = false; lent = false; dernierContact = Date.now(); }
   function dicteeVraie() {   // une phrase est vraiment en train d'être dite (pas le micro ouvert au repos dans le bruit)
     try {
+      if (dicteeDirecte()) return true;   // 2026-12-30 dictée d'un micro du haut
       if (local !== "ecoute") return false;
       if (reco) return true;
       return !!(enreg && (enreg.dit ? enreg.dit() : enreg.actif()));
@@ -2180,6 +2182,15 @@ const Sortie = (() => {
   let dernier = null;   // 2026-12-15 : le dernier message parti d'ici (même déjà livré), le seul que le bouton Annuler retire
   async function ajouter(it) { it.mid = it.mid || nouvelId(); it.t = it.t || tOrdre || Date.now(); mem.set(it.mid, it); if (!it.restaure) dernier = { mid: it.mid, t: Date.now(), conv: it.conv || "nova" }; rendre(); await ecrireBd(it); return it; }
   async function sauver(it) { if (it.annule) return; await ecrireBd(it); }
+  // 2026-12-30 copie de sûreté : pendant qu'il parle (écoute au toucher), l'audio déjà dit est réécrit toutes les 1,5 s dans IndexedDB, sous
+  // l'identifiant du futur message. Appli tuée en pleine dictée = il repart d'ici à la réouverture ; fin normale = remplacée par le vrai message.
+  const copies = new Set(), miens = new Set();
+  async function copier(it) {
+    copies.add(it.mid); miens.add(it.mid);
+    const d = await ouvrir(); if (!d || !copies.has(it.mid) || it.annule) return;
+    try { d.transaction("q", "readwrite").objectStore("q").put(Object.assign({}, it, { fini: false, copieT: Date.now() })); } catch (x) {}
+  }
+  function finCopie(mid, jeter) { copies.delete(mid); if (jeter && miens.has(mid)) ecrireBd({ mid }, true); }
   // 2026-11-12 bouton Annuler : retire les messages récents (même celui en cours d'envoi) et rend leurs identifiants.
   // Les mémos plus anciens (gardés pendant une coupure) ne sont pas touchés : ils restent exportables.
   function annuler(ageMax = 180000) {
@@ -2257,7 +2268,7 @@ const Sortie = (() => {
         // 2026-11-23 : pendant une dictée, rien ne part (l'audio déjà gardé peut être transcrit) ; tout repart juste après, dans l'ordre
         // 2026-12-12 : seulement une VRAIE dictée, et jamais plus d'une minute d'affilée (un micro coincé ne bloque plus la file)
         let dicte = dicteeVraie();
-        if (dicte) { if (!retenuDepuis) retenuDepuis = Date.now(); else if (Date.now() - retenuDepuis > 60000) dicte = false; } else retenuDepuis = 0;
+        if (dicte) { if (!retenuDepuis) retenuDepuis = Date.now(); else if (Date.now() - retenuDepuis > (dicteeDirecte() ? 960000 : 60000)) dicte = false; } else retenuDepuis = 0;
         // 2026-12-13 vocaux coincés : la transcription d'un vocal ne se fait plus DANS la file (elle pouvait l'arrêter 1 min 30 à
         // chaque essai) : elle tourne à côté (lancerTranscription). Dans la file, un vocal pas encore transcrit garde sa place
         // au plus 20 s (cas normal : 3 à 5 s, l'ordre est respecté) ; au-delà, ou s'il a déjà raté, les suivants passent.
@@ -2281,7 +2292,9 @@ const Sortie = (() => {
           // trop long ou déjà raté : il reste gardé (sa transcription continue à côté), les messages suivants partent
         }
         // dictées gardées pendant la coupure : transcrites dans l'ordre puis envoyées en UN seul message (pas de bouts de phrases)
-        const prets = dicte ? [] : trier().filter(x => x.pret);
+        // 2026-12-30 : une dictée faite depuis une page montrée (avant = nom de la page, pour = conversation) reste un message à part
+        const tousPrets = dicte ? [] : trier().filter(x => x.pret), cle = x => (x.pour || "") + "|" + (x.avant || "");
+        const prets = tousPrets.filter(x => cle(x) === cle(tousPrets[0])), page = prets.length && prets[0].pour ? { avant: prets[0].avant || "", conv: prets[0].pour } : null;
         if (prets.length && !(it && it.kind === "voix" && it.fini && it.avise)) {
           let t = prets.map(x => x.blobs.map(b => b.texte).filter(Boolean).join(" ").trim()).filter(Boolean).join(" ").trim(); const manuel = prets.some(x => x.manuel);
           if (t && prets.every(x => x.douteux) && (BRUIT_VOIX.test(t.replace(/[.!?…,;:]+/g, "").trim()) || /sous.?titr|amara\.org|abonne/i.test(t))) t = "";   // envoi forcé sur du silence : pas d'hallucination de Whisper
@@ -2289,8 +2302,10 @@ const Sortie = (() => {
           if (prets.some(x => x.annule)) { await Promise.all(fins); continue; }   // annulé pendant ce temps : rien ne part
           if (t && local === "ecoute" && !window.NovaDicteeTel) arreterEcoute();   // 2026-12-22 jamais pendant la dictée « Écrire à Nova » ; écoute au repos (mains libres) : elle laisse la place, elle reprendra après la réponse
           if (local === "envoi") local = "";
-          if (t) { tOrdre = Math.min(...prets.map(x => x.t || Date.now())); try { envoyerVoix(t, manuel); } finally { tOrdre = 0; } }   // garde sa place dans la file
-          else { if (local !== "ecoute") { local = ""; if (manuel) { toi(""); toast("Je n'ai rien entendu."); } if (mainsLibres) { reecouter = true; setTimeout(suite, 900); } } maj(); }
+          if (t) { tOrdre = Math.min(...prets.map(x => x.t || Date.now())); const av = dernier; try { envoyerVoix(t, manuel, page); } finally { tOrdre = 0; } if (dernier !== av) for (const x of prets) x.versMid = dernier.mid; }   // garde sa place dans la file
+          else if (page && prets[0].tape) { const av = dernier; envoyer(page.avant, page.conv); if (dernier !== av) for (const x of prets) x.versMid = dernier.mid; }   // rien dit, mais il avait écrit
+          else { for (const x of prets) x.vide = true; if (local !== "ecoute") { local = ""; if (manuel) { toi(""); toast("Je n'ai rien entendu."); } if (mainsLibres) { reecouter = true; setTimeout(suite, 900); } } maj(); }
+          for (const x of prets) x.parti = true;
           await Promise.all(fins);
           continue;
         }
@@ -2406,10 +2421,16 @@ const Sortie = (() => {
     if (coupure) { coupure = false; rendre(); }
     if (mem.size && etait && !occupe) planifier(0);
   }
-  async function restaurer() {
-    const d = await ouvrir(); let liste = [];
+  async function restaurer(seulCopies) {
+    const d = await ouvrir(); let liste = [], revoirCopies = false;
     if (d) liste = await new Promise(ok => { try { const q = d.transaction("q").objectStore("q").getAll(); q.onsuccess = () => ok(q.result || []); q.onerror = () => ok([]); } catch (x) { ok([]); } });
     else { try { liste = JSON.parse(lire("nova-sortie", "[]")); } catch (x) { liste = []; } }
+    liste = liste.filter(it => {   // 2026-12-30 copie de sûreté : reprise seulement si plus personne ne l'écrit (une autre fenêtre de l'appli enregistre peut-être)
+      if (miens.has(it.mid) || (seulCopies === true && !it.copieT)) return false;
+      if (it.copieT && Date.now() - it.copieT < 8000) { revoirCopies = true; return false; }
+      delete it.copieT; return true;
+    });
+    if (revoirCopies) setTimeout(() => restaurer(true), 9000);
     for (const it of liste) { if (it.kind === "voix") { it.fini = true; it.avise = true; (it.blobs || []).forEach(b => { if (b) b.tr = false; }); } if (!mem.has(it.mid)) mem.set(it.mid, it); }
     rendre(); if (mem.size) vider();
   }
@@ -2419,7 +2440,7 @@ const Sortie = (() => {
     if (occupe && Date.now() - occupeT > 240000) { gen++; occupe = false; revoir = false; }   // envoi suspendu depuis 4 min : la file est libérée
     if (mem.size && !occupe) vider();
   }, 8000);
-  return { contact, ajouter, sauver, vider, restaurer, nouvelId, rendre, exporter, annuler, annulerDernier, recents, dernier: () => dernier, nb: () => enAttente().length, _mem: mem };
+  return { contact, ajouter, sauver, copier, finCopie, coupe: () => coupure, vider, restaurer, nouvelId, rendre, exporter, annuler, annulerDernier, recents, dernier: () => dernier, nb: () => enAttente().length, _mem: mem };
 })();
 // =====================================================================================================
 // 2026-11-13 VIDÉOS : envoyées à part (jamais dans la file des messages, qui ne doit pas être bloquée par un gros fichier),
@@ -2700,13 +2721,13 @@ $("cVideo").onclick = () => { fermerChoixImage(); $("fichierVideo").click(); };
 $("cPdf").onclick = () => { fermerChoixImage(); $("fichierPdf").click(); };
 document.addEventListener("pointerdown", ev => { const c = $("choixImage"); if (c.style.display !== "none" && !c.contains(ev.target) && !ev.target.closest("#joindre, #btnImage, #brouillon .ajout")) fermerChoixImage(); }, true);
 for (const id of ["fichierPhoto", "fichierGalerie", "fichierVideo", "fichierPdf"]) $(id).onchange = async ev => { const l = [...ev.target.files]; ev.target.value = ""; fermerChoixImage(); await ajouterBrouillon(l); };
-async function envoyer(texte) {
+async function envoyer(texte, pour) {   // pour = conversation imposée (dictée depuis une page montrée) ; les images du brouillon restent alors où elles sont
   texte = (texte || "").trim(); if (!texte && !brouillon.length) return;
-  if (brouillon.length) return envoyerGroupe(texte);
+  if (brouillon.length && !pour) return envoyerGroupe(texte);
   local = "attente"; envoyeA = Date.now(); toi(texte); maj(); vib(6);
   usages++; garder("nova-usages", String(usages));
   if (sessionSeq === Infinity) sessionSeq = seq;   // un message envoyé d'ici : la réponse sera lue ici aussi
-  const it = await Sortie.ajouter({ kind: "texte", texte, conv });   // gardé d'abord, envoyé ensuite (dans l'ordre, sans doublon)
+  const it = await Sortie.ajouter({ kind: "texte", texte, conv: pour || conv });   // gardé d'abord, envoyé ensuite (dans l'ordre, sans doublon)
   // 2026-11-23 fiable : le message s'écrit TOUT DE SUITE dans le fil (avant, rien tant que le PC ne l'avait pas renvoyé)
   try { afficher({ id: "loc-" + it.mid, qui: "toi", conv: it.conv, texte, t: Math.round(Date.now() / 1000), loc: "attente" }); } catch (x) {}
   Sortie.vider();
@@ -3404,7 +3425,7 @@ setInterval(() => {
   else micInutile = 0;
 }, 2000);
 const BRUIT_VOIX = /^(merci|merci beaucoup|merci d'avoir regardé|au revoir|à bientôt|ok|oui|hum|euh)$/i;
-function envoyerVoix(brut, manuel) {   // mot de réveil « Nova » + filtre des hallucinations de Whisper sur du bruit
+function envoyerVoix(brut, manuel, page) {   // mot de réveil « Nova » + filtre des hallucinations de Whisper sur du bruit
   let t = (brut || "").trim();
   if (R_ECOUTE.motsFin) t = motFinal(t).texte;   // 2026-11-27 : « …, c'est tout » / « … Envoie. » à la fin n'est pas envoyé avec le message
   if (!t) { local = ""; maj(); return; }
@@ -3421,6 +3442,7 @@ function envoyerVoix(brut, manuel) {   // mot de réveil « Nova » + filtre des
     }
   }
   fenetreJusqua = Date.now() + 20000;
+  if (page) { envoyer((page.avant ? page.avant + " " : "") + t, page.conv); return; }
   if (dejaTape) { t = dejaTape + " " + t; dejaTape = ""; }
   envoyer(t);
 }
@@ -3449,12 +3471,23 @@ function avisMicroPris(jeter) {
   vib([8, 40, 8]);
 }
 function finMicroPris() { if (document.getElementById("micPris")) avis(""); }
+// 2026-12-30 DICTÉE D'UN MICRO DU HAUT (page montrée, appli ouverte, mode PC) : la même écoute au toucher que l'orbe (rien ne l'arrête
+// aux pauses, 2e appui = ça part), avec en plus de quoi prévenir le bouton. Voir NovaParole.dicter.
+let dicteePage = null, dicteeSuivante = null;
+function dicteeDirecte() { return !!dicteePage && !dicteePage.finie && dicteePage.id === ecouteId; }
+function finDicteePage(d, it) {
+  if (!d || d.finie) return; d.finie = true; if (dicteePage === d) dicteePage = null;
+  window.NovaDicteeTel = false; if (mainsLibres) reecouter = true; setTimeout(suite, 400);
+  try { d.fin && d.fin(it || null, it ? "" : d.pris ? "pris" : micErreur || ""); } catch (x) {}
+}
 async function ecouterPC(id, utt = null, calme = false) {
+  if (dicteeSuivante) { dicteePage = dicteeSuivante; dicteePage.id = id; dicteeSuivante = null; }
+  const dp = dicteePage && dicteePage.id === id ? dicteePage : null;
   if (!window.MediaRecorder && SR) { return ecouterTelephone(id); }
   const manuel = ptt || !mainsLibres;
   const flux = await ouvrirMicro();
-  if (!flux) { finirDesPret = false; expliquerMicro(); local = ""; ptt = false; maj(); return; }
-  if (id !== ecouteId) { if (!mainsLibres) fermerMicro(); return; }
+  if (!flux) { finirDesPret = false; expliquerMicro(); local = ""; ptt = false; maj(); finDicteePage(dp); return; }
+  if (id !== ecouteId) { if (!mainsLibres) fermerMicro(); if (utt && dp) { utt.fini = true; await Sortie.sauver(utt); Sortie.vider(); } finDicteePage(dp, utt); return; }
   micActif(true);
   const types = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"];
   const type = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
@@ -3481,7 +3514,17 @@ async function ecouterPC(id, utt = null, calme = false) {
   rec.ondataavailable = ev => { if (ev.data && ev.data.size) bouts.push(ev.data); };
   rec.onerror = () => { fermer(); stopRec(); };   // 2026-12-06 : enregistreur en erreur = on finit (et on réécoute), jamais bloqué
   rec.onstop = () => { if (!stopFait) finStop(); };
+  const mid = utt ? utt.mid : Sortie.nouvelId(); let copT = 0, depose = null;   // depose = le message gardé dans la file
+  const fiche = fin => dp && dp.conv ? Object.assign({ pour: dp.conv }, dp.infos ? dp.infos(fin) : {}) : {};
+  const copier = () => { if (!manuel || stopFait || rotation || !bouts.length || (utt && utt.annule)) return;
+    const b = { blob: new Blob(bouts, { type: rec.mimeType || type || "audio/webm" }), texte: null };
+    Sortie.copier(utt ? Object.assign({}, utt, { blobs: utt.blobs.concat(b) }) : Object.assign({ mid, t: debut, kind: "voix", blobs: [b], manuel: true, douteux: !parle, conv }, fiche(false))); };
+  if (manuel) copT = setInterval(copier, 1500);
   const finStop = async () => {
+    if (stopFait) return; clearInterval(copT); if (!rotation) Sortie.finCopie(mid);
+    try { await finStop0(); } finally { if (!utt && !depose) Sortie.finCopie(mid, true); if (!rotation) finDicteePage(dp, depose || (utt && utt.fini && !utt.annule ? utt : null)); }
+  };
+  const finStop0 = async () => {
     if (stopFait) return; stopFait = true; fermer();
     if (rotation) {   // coupe propre d'un très long discours : ce morceau est gardé, l'enregistrement suivant a déjà démarré
       if (utt.annule) return;
@@ -3490,10 +3533,10 @@ async function ecouterPC(id, utt = null, calme = false) {
       await Sortie.sauver(utt); Sortie.vider();
       return;
     }
-    if (garde) {   // 2026-11-07 : couper les mains libres (ou relancer l'écoute) en plein discours ne jette RIEN : ça part
+    if (garde || (forcer && !annule && id !== ecouteId && (utt || dureeFin >= 300))) {   // 2026-12-30 : 2e appui puis autre geste avant la fin de l'arrêt = ça part aussi   // 2026-11-07 : couper les mains libres (ou relancer l'écoute) en plein discours ne jette RIEN : ça part
       const blob = new Blob(bouts, { type: rec.mimeType || type || "audio/webm" });
-      if (utt) { if (bouts.length) utt.blobs.push({ blob, texte: null }); utt.fini = true; await Sortie.sauver(utt); }
-      else await Sortie.ajouter({ kind: "voix", blobs: [{ blob, texte: null }], fini: true, manuel: true, douteux: !parle, conv });
+      if (utt) { if (bouts.length) utt.blobs.push({ blob, texte: null }); utt.fini = true; Object.assign(utt, fiche(true)); await Sortie.sauver(utt); }
+      else await Sortie.ajouter(depose = Object.assign({ mid, kind: "voix", blobs: [{ blob, texte: null }], fini: true, manuel: true, douteux: !parle, conv }, fiche(true)));
       if (parle || utt) toast("Ta dictée est gardée : elle part quand même.", 3500);
       Sortie.vider(); return;
     }
@@ -3507,14 +3550,14 @@ async function ecouterPC(id, utt = null, calme = false) {
     local = "envoi"; toi("…"); maj();
     if (mesure) { NovaBT.phrase(mesure, source, fortTotal); NovaBT.ajuster(); }   // phrase finie : micro jugé, et la voiture rendue avant la réponse
     const blob = new Blob(bouts, { type: rec.mimeType || type || "audio/webm" });
-    if (utt) { if (bouts.length) utt.blobs.push({ blob, texte: null }); utt.fini = true; utt.manuel = manuel || forcer; await Sortie.sauver(utt); }
-    else await Sortie.ajouter({ kind: "voix", blobs: [{ blob, texte: null }], fini: true, manuel: manuel || forcer, douteux: forcer && !manuel && !parle, conv });
+    if (utt) { if (bouts.length) utt.blobs.push({ blob, texte: null }); utt.fini = true; utt.manuel = manuel || forcer; Object.assign(utt, fiche(true)); await Sortie.sauver(utt); }
+    else await Sortie.ajouter(depose = Object.assign({ mid, kind: "voix", blobs: [{ blob, texte: null }], fini: true, manuel: manuel || forcer, douteux: (forcer && !manuel || !!dp) && !parle, conv }, fiche(true)));
     Sortie.vider();
   };
-  rec.start(250);
+  rec.start(250); if (dp && !dp.t) dp.t = Date.now();
   const tourner = async () => {   // plus de ~100 s de parole d'un trait : coupe sans trou (le nouvel enregistrement démarre AVANT l'arrêt de celui-ci)
     if (rotation || annule) return; rotation = true; fermer();
-    if (!utt) utt = await Sortie.ajouter({ kind: "voix", blobs: [], fini: false, manuel, conv });
+    if (!utt) utt = await Sortie.ajouter(depose = Object.assign({ mid, kind: "voix", blobs: [], fini: false, manuel, conv }, fiche(false)));
     await ecouterPC(id, utt);
     stopRec();
   };
@@ -3664,10 +3707,46 @@ window.NovaParole = {
     vib(8); clearTimeout(tapAttente); tapAttente = 0;
     toucheSimple(); maj(); return true;
   },
+  // 2026-12-30 LES MICROS DU HAUT : 1er appui = j'enregistre (jusqu'au 2e, même avec des pauses) ; 2e appui = l'audio est gardé dans la file de
+  // l'orbe (Sortie) et part tout de suite, ou dès que le réseau revient. À appeler DANS le geste. o = { conv, infos(fin) -> { avant, tape },
+  // fin(message gardé | null, raison) }. Rend "debut", "fini", "" (appui trop rapproché, ignoré) ou false (pas possible ici).
+  dicter(o = {}) {
+    if (dicteeDirecte()) {
+      const d = dicteePage; if (d.stop || Date.now() - d.t0 < 400) return "";
+      d.stop = true; vib([10, 40, 10]); if (ecouteFinir) ecouteFinir(true); else finirDesPret = true;
+      maj(); return "fini";
+    }
+    if (Date.now() - (this._fin || 0) < 600) return "";
+    if (!window.MediaRecorder || (novaEtat === "permission" && (o.conv || conv) === "nova" && conv === "nova")) return false;
+    deverrouillerSon();
+    if (micCoupe) { toast("Micro coupé : rallume-le d'abord (petit rond du micro)."); return false; }
+    if (!micOuvert() && !micOuvre) ouvrirMicro();
+    vib(8); clearTimeout(tapAttente); tapAttente = 0;
+    if (enreg) { try { enreg.annuler(!!o.seul || !(enreg.dit && enreg.dit())); } catch (x) {} enreg = null; }   // l'écoute mains libres au repos laisse la place
+    const fin = o.fin; dicteeSuivante = Object.assign({}, o, { t0: Date.now(), t: 0, fin: (it, r) => { this._fin = Date.now(); fin && fin(it, r); } });
+    ecouter(true);
+    if (dicteeSuivante) { dicteeSuivante = null; return false; }
+    window.NovaDicteeTel = true; return "debut";
+  },
+  dictee: () => dicteeDirecte() ? { t: dicteePage.t, stop: !!dicteePage.stop, niveau: typeof niveauMicro === "number" ? niveauMicro : 0, pris: !!document.getElementById("micPris") } : null,
+  jeter() { if (!dicteeDirecte()) return; const d = dicteePage; d.pris = true; if (enreg) { enreg.annuler(true); enreg = null; } arreterEcoute(); finMicroPris(); maj(); if (!d.t) finDicteePage(d); },
+  // dit où en est un message gardé : "garde" (pas de réseau) ou "lent" (au plus une fois), puis "envoye" (reçu par le PC), "vide" ou "annule"
+  suivre(it, dire) {
+    const t0 = Date.now(); let dit = false;
+    const h = setInterval(() => {
+      const finir = q => { clearInterval(h); dire(q); };
+      if (it.annule) return finir("annule");
+      if (it.parti && it.vide) return finir("vide");
+      if (it.parti && !(it.versMid && Sortie._mem.has(it.versMid))) return finir("envoye");
+      if (!dit && (navigator.onLine === false || Sortie.coupe())) { dit = true; dire("garde"); }
+      else if (!dit && Date.now() - t0 > 15000) { dit = true; dire("lent"); }
+      if (Date.now() - t0 > 20 * 60000) clearInterval(h);
+    }, 150);
+  },
   etat() {
     const ne = etatConv();
     return { etat: local === "attente" ? (ne === "repos" ? "envoi" : ne) : (local || ne), local, lecture: !!lecture, connecte,
-      micCoupe, mainsLibres, niveau: typeof niveauMicro === "number" ? niveauMicro : 0, toi: $("toi").textContent || "",
+      micCoupe, mainsLibres, enPhrase: dicteeEnCours(), niveau: typeof niveauMicro === "number" ? niveauMicro : 0, toi: $("toi").textContent || "",
       nova: ST.texte || "", novaId: ST.id, pastille: ST.pastille || "", conv };
   },
 };

@@ -113,6 +113,15 @@
 #montre .mot .micro.ecrit { opacity:.65; animation:micEcrit 1s ease-in-out infinite; }
 @keyframes micEcrit { 50% { opacity:1; } }
 #montre .mot .micro.coupe { opacity:.45; }
+#montre .mot .micro.rouge { flex-basis:104px; min-height:104px; background:#e3122d; border:2px solid #ff6b7b; color:#fff; box-shadow:none; animation:micRougeM 1s ease-in-out infinite;
+  font:800 25px/1.15 var(--sans,system-ui,sans-serif); white-space:pre; font-variant-numeric:tabular-nums; }
+#montre .mot .micro.rouge small { display:block; margin-top:3px; font:700 11px/1.1 var(--sans,system-ui,sans-serif); }
+@keyframes micRougeM { 50% { background:#ff2440; box-shadow:0 0 0 10px rgba(227,18,45,.38); } }
+#montre.dicte .mot .laisser { visibility:hidden; }
+#montre.dicte .mot .ecoute { color:#fff; font-weight:700; }
+#montre .pastille.parti, #montre .pastille.garde { padding:11px 20px; font-size:16px; font-weight:800; color:#fff; border-color:transparent; white-space:normal; text-align:center; }
+#montre .pastille.parti { background:#0a9d4e; }
+#montre .pastille.garde { background:#d96200; }
 #montre .mot .ecoute { display:none; margin:7px 4px 0; font:500 12px/1.35 var(--sans,system-ui,sans-serif); color:#ffc7cd; }
 #montre .mot .ecoute.vu { display:block; }
 #montre .mot .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
@@ -678,7 +687,7 @@
   const mot = P.querySelector(".mot"), zone = mot.querySelector("textarea"), partir = mot.querySelector(".partir"), pastille = P.querySelector(".pastille");
   const composer = (texte, titre) => `[Écrit sur le téléphone depuis la page « ${titre || "Nova te montre"} »] ${texte}`;
   let pastT = 0;
-  const annoncer = (t, ms = 2600) => { pastille.textContent = t; pastille.classList.add("vu"); clearTimeout(pastT); pastT = setTimeout(() => pastille.classList.remove("vu"), ms); };
+  const annoncer = (t, ms = 2600, cls = "") => { pastille.textContent = t; pastille.classList.remove("parti", "garde"); if (cls) pastille.classList.add(cls); pastille.classList.add("vu"); clearTimeout(pastT); pastT = setTimeout(() => pastille.classList.remove("vu"), ms); };
   const garderBrouillon = t => { try { t ? localStorage.setItem("nova-montre-mot", t) : localStorage.removeItem("nova-montre-mot"); } catch (x) {} };
   const ajusterZone = () => { zone.style.height = "auto"; zone.style.height = Math.min(zone.scrollHeight + 2, innerHeight * 0.32) + "px"; partir.disabled = !zone.value.trim() && !window.NovaDicteeTel; };   // pendant une dictée : Envoyer reste actif
   function ouvrirMot() {
@@ -687,7 +696,7 @@
     P.classList.remove("liste-on"); P.classList.add("mot-on"); ajusterZone();
     setTimeout(() => { try { zone.focus(); } catch (x) {} }, 40);
   }
-  function fermerMot() { P.classList.remove("mot-on"); try { zone.blur(); } catch (x) {} }
+  function fermerMot() { if (direct) return; P.classList.remove("mot-on"); try { zone.blur(); } catch (x) {} }
 
   const FILE = "nova-montre-mots";   // secours seulement
   const lireFile = () => { try { return JSON.parse(localStorage.getItem(FILE) || "[]"); } catch (x) { return []; } };
@@ -729,7 +738,7 @@
   // Envoyer pendant la dictée = elle s'arrête, la fin est écrite, puis UN seul message part. Quitter la page pendant une
   // dictée = elle part quand même (et si le téléphone tue la page, elle part au prochain chargement : drapeau « envoi voulu »).
   const VEUT = "nova-montre-mot-envoyer", TIT = "nova-montre-mot-titre";
-  let titreMot = null, envoiDemande = false, partEnCours = false;
+  let direct = null, titreMot = null, envoiDemande = false, partEnCours = false;
   const veut = (oui) => { envoiDemande = !!oui; try { if (oui) { localStorage.setItem(VEUT, "1"); localStorage.setItem(TIT, titreMot || (ouvert && ouvert.titre) || ""); } else { localStorage.removeItem(VEUT); localStorage.removeItem(TIT); } } catch (x) {} };
   async function partirMot() {   // le message entier, en un bloc
     if (partEnCours) return; partEnCours = true;
@@ -757,6 +766,7 @@
     } finally { partEnCours = false; }
   }
   function envoyerMot() {   // bouton Envoyer (ou Ctrl+Entrée)
+    if (direct) return finirDirect();
     if (dic || attente) {
       veut(true); etatE("J'écris la fin de ta dictée… puis ça part tout seul.", "ecrit"); annoncer("Ça part dès que ta dictée est écrite.", 4000);
       if (dic) dic.stop("envoyer");
@@ -778,7 +788,7 @@
   const micB = mot.querySelector(".micro"), ligneE = mot.querySelector(".ecoute");
   let dic = null, attente = 0, chaine = Promise.resolve();
   const perdus = [];   // morceaux d'audio que le PC n'a pas pu écrire (3 essais) : jamais jetés
-  const marquer = () => { window.NovaDicteeTel = !!(dic || attente); ajusterZone(); };
+  const marquer = () => { window.NovaDicteeTel = !!(dic || attente || direct); ajusterZone(); };
   const etatE = (t, cls) => { ligneE.textContent = t || ""; ligneE.classList.toggle("vu", !!t); micB.classList.remove("on", "ecrit"); if (cls) micB.classList.add(cls); };
   // les fonctions et l'état de l'écran principal (index.html, même page) : lus avec garde, jamais supposés
   const g = n => { try { const f = { stopLecture: typeof stopLecture === "function" && stopLecture, arreterEcoute: typeof arreterEcoute === "function" && arreterEcoute,
@@ -914,7 +924,45 @@
     etat.stop = (mode = "garder") => { etat.arrete = true; etat.mode = mode; try { r && r.stop(); } catch (x) {} };
     try { lancer(); etatE("● J'écoute… parle autant que tu veux, puis touche Envoyer", "on"); } catch (x) { finDictee(etat, "garder"); etatE(MSGD.refus, ""); }
   }
+  // 2026-12-30 « que ça s'envoie tout seul quand je réappuie » : 1er appui = ça enregistre (bouton rouge, temps qui défile) ; 2e appui =
+  // l'audio part par le chemin de l'orbe (NovaParole.dicter : gardé sur le téléphone d'abord, écrit par le PC, un seul message, nom de la
+  // page en tête, avec ce qu'il avait tapé). Plus d'attente du texte ni d'Envoyer. Ancienne coquille sans NovaParole.dicter = dictée d'avant.
+  function finirDirect() { if (direct && !direct.stop && NovaParole.dicter()) direct.stop = true; }
+  function finDirect(it, raison, tape) {
+    clearInterval(direct && direct.h); direct = null; P.classList.remove("dicte"); micB.classList.remove("rouge"); micB.textContent = "🎤"; micB.setAttribute("aria-label", "Dicter le message (parler à Nova)");
+    baisserSon(false); etatE(""); ajusterZone(); titreMot = null;
+    if (!it) {
+      if (raison === "pris") { etatE("Ton micro est pris par ton appel : écris-moi ici.", ""); try { zone.focus(); } catch (x) {} return; }
+      if (raison) return etatE(/^(NotAllowed|Security)/.test(raison) ? MSGD.refus : MSGD.occupe, "");
+      return etatE(MSGD.rien, "");
+    }
+    if (it.tape) { if (zone.value.trim() === tape) zone.value = ""; garderBrouillon(zone.value); ajusterZone(); }   // parti avec la dictée
+    fermerMot(); annoncer("C'est gardé, ça part…", 20000, "garde");
+    NovaParole.suivre(it, q => q === "envoye" ? annoncer("✓ Envoyé", 1500, "parti") : q === "garde" ? annoncer("Gardé, partira avec le réseau", 2200, "garde")
+      : q === "lent" ? annoncer("Gardé, le PC est lent : ça part tout seul", 2200, "garde") : annoncer(q === "vide" ? "Je n'ai rien entendu" : "Message annulé", 2200, "garde"));
+  }
+  function dicterDirect() {
+    if (typeof NovaParole === "undefined" || !NovaParole.dicter || dic || attente) return false;
+    const titre = titreMot; let tape = "";
+    const infos = fin => { tape = fin ? zone.value.trim() : ""; return { avant: composer(tape, titre).trim(), tape: !!tape }; };   // la copie de sûreté ne reprend pas le texte tapé : il reste en brouillon
+    direct = { h: 0, stop: false };
+    if (NovaParole.dicter({ conv: "nova", seul: true, infos, fin: (it, r) => finDirect(it, r, tape) }) !== "debut") { if (direct) { direct = null; ajusterZone(); } return false; }
+    if (!direct) return true;
+    P.classList.add("dicte"); micB.classList.add("rouge"); micB.setAttribute("aria-label", "J'ai fini : envoyer"); baisserSon(true); ajusterZone();
+    const t0 = Date.now();
+    const voir = () => {
+      const d = NovaParole.dictee(); if (!direct || !d) return;
+      if (d.pris) return NovaParole.jeter();
+      const s = d.t ? Math.floor((Date.now() - d.t) / 1000) : 0;
+      micB.innerHTML = "● " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + "<small>" + (d.stop ? "ça part…" : "rappuie\nça part") + "</small>";
+      etatE(d.t ? "J'enregistre. Rappuie sur le rouge : ça part tout seul." : "J'ouvre le micro…", ""); micB.classList.add("rouge");
+      if (Date.now() - t0 > 15 * 60000) finirDirect();
+    };
+    direct.h = setInterval(voir, 200); voir();
+    return true;
+  }
   function dicter() {
+    if (direct) return finirDirect();
     if (dic) { dic.stop("garder"); return; }   // 2e toucher du 🎤 = arrêt, le texte reste dans la zone
     if (gv("micCoupe")) { etatE("Micro coupé : rallume-le d'abord (petit micro barré).", ""); return annoncer("Micro coupé : rallume-le d'abord", 3000); }
     if (window.isSecureContext === false) return etatE(MSGD.https, "");
@@ -922,6 +970,7 @@
     try { const d = g("deverrouillerSon"); d && d(); } catch (x) {}
     try { navigator.vibrate && navigator.vibrate(12); } catch (x) {}
     if (!attente && !zone.value.trim()) titreMot = (ouvert && ouvert.titre) || null; else titreMot = titreMot || (ouvert && ouvert.titre) || null;
+    if (dicterDirect()) return;
     const etat = { arrete: false, mode: null }; dic = etat; etat.stop = (mode = "garder") => { etat.arrete = true; etat.mode = mode; };
     prendreEcoute(); baisserSon(true); marquer();
     if (!window.MediaRecorder) return dicterReco(etat);
@@ -988,6 +1037,7 @@
   P.querySelector(".ecrire").addEventListener("click", () => { if (P.classList.contains("mot-on")) micB.classList.toggle("coupe", !!gv("micCoupe")); });
   // quitter (✕, geste retour, page cachée, appli fermée) pendant une dictée = elle part quand même, en entier
   function quitterDictee() {
+    if (direct) return finirDirect();   // gardée puis envoyée, comme un 2e appui
     if (!dic && !attente) return;
     veut(true);   // si le téléphone tue la page avant la fin : envoyé au prochain chargement
     if (dic) dic.stop("envoyer");
@@ -1000,7 +1050,7 @@
     if (!v) return;
     if (!b.trim()) return veut(false);
     try { titreMot = localStorage.getItem(TIT) || null; } catch (x) {}
-    setTimeout(() => { if (dic || attente || zone.value.trim() && zone.value.trim() !== b.trim()) return; zone.value = b; envoiDemande = true; partirMot(); }, 2500);
+    setTimeout(() => { if (direct || dic || attente || zone.value.trim() && zone.value.trim() !== b.trim()) return; zone.value = b; envoiDemande = true; partirMot(); }, 2500);
   })();
   setInterval(() => { if (lireFile().length && document.visibilityState === "visible") viderFile(); }, 8000);
   addEventListener("online", () => setTimeout(viderFile, 1200));
