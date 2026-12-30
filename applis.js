@@ -31,6 +31,7 @@
     labo: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.5-5.5"/><circle cx="15.5" cy="15" r="1.1" fill="currentColor"/><circle cx="8" cy="9.5" r="1" fill="currentColor"/>',
     trading: '<path d="M4 19h16"/><path d="M6 16l4-5 3 3 5-7"/><path d="M15 7h3v3"/>',
     jdr: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><path d="M12 3l-4.2 7.5h8.4zM7.8 10.5L4.2 16.5M16.2 10.5l3.6 6M7.8 10.5L12 21l4.2-10.5"/>',
+    marvel: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 7h16M4 17h16M8 3v4M12 3v4M16 3v4M8 17v4M12 17v4M16 17v4"/><path d="M12 8.7l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" fill="currentColor"/>',
     theatre: '<path d="M4 5.5c3 1.2 6 1.2 9 0v6a4.5 4.5 0 0 1-9 0z"/><path d="M6.5 9.5h1M9.5 9.5h1M6.6 13a2.3 2.3 0 0 0 3.8 0"/><path d="M14.5 9.6c1.8.5 3.6.4 5.5-.3v5.5a4.5 4.5 0 0 1-7.6 3.2"/><path d="M15.8 13.2h1M17.9 13h.9M15.9 16.4a2.3 2.3 0 0 1 3-.4"/>',
     grille: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
   };
@@ -42,6 +43,7 @@
     // 14/12 : « Coach piano » = UNE entrée (morceaux en travail Dido/Lacrimosa, lecture à vue, lecture de notes, sans piano, suivi).
     { cle: "coach-piano", titre: "Coach piano", ic: "lecture", teinte: "#ffd27a", url: "coach-piano.html", hl: true, micro: true },
     { cle: "lecture-vue", titre: "Piano", ic: "lecture", teinte: "#ffd27a", url: "lecture-vue.html", hl: true, micro: true, cache: true },   // gardée pour montrer.js / NovaApplis.lancer
+    { cle: "marvel", titre: "Marvel à rattraper", court: "Marvel", ic: "marvel", teinte: "#ff2e3e", url: "marvel.html", hl: true },   // 30/12 : tout est dans la page (affiches), coches gardées sur le téléphone
     { cle: "labo", titre: "Labo Netrunner", ic: "labo", teinte: "#3df2e0", url: "labo.html", hl: true },   // 26/11 : mesures servies par le PC
     { cle: "dates-hl", titre: "Mes dates", ic: "plan", teinte: "#2fd566", url: "dates.html", hl: true, cache: true },   // 29/12 : ouverte par workflow.js quand le PC ne répond pas
   ];
