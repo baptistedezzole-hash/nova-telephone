@@ -569,7 +569,7 @@ function gesteSon(a, b, d) {
   else if (a === "son.copier") { const m = morceau(i); copier(m.artiste + " - " + m.titre, "Titre copié"); }
   else if (a === "son.avis") faire({ genre: a, date: d.id, id: i, v: x.v === b.dataset.v ? "" : b.dataset.v });
   else if (a === "son.couper") volume(VOL.v || .7, !(VOL.coupe || !VOL.v), true);
-  else if (a === "son.n") { const n = +b.dataset.v; faire({ genre: "son.avis", date: d.id, id: i, n: x.n === n ? null : n }); }
+  else if (a === "son.n") { const n = +b.dataset.v; faire({ genre: "son.avis", date: d.id, id: i, ...(x.n === n ? { n: null } : x.v ? { n } : { n, v: "oui" }) }); }   // une note sans avis vaut « oui »
   else if (a === "son.aide") { ecrireBr("aide", "vue"); b.remove(); }
   else if (a === "son.filtre") { EC.filtre = EC.filtre ? null : new Set(d.ecoute.filter(k => !(d.avis || {})[k])); majSons(d); scrollTo(0, 0); setTimeout(voisins, 80); }
 }
