@@ -266,7 +266,7 @@
   function dessiner() {
     const g = n => T.querySelector(`[data-g="${n}"]`);
     let i = 0;
-    g("locales").replaceChildren(...LOCALES.filter(o => !o.cache).map(o => tuile(o, "hors ligne", false, () => ouvrirLocale(o), i++)));
+    g("locales").replaceChildren(...LOCALES.filter(o => !o.cache || (o.cle === "dates-hl" && !window.NovaWorkflow)).map(o => tuile(o, "hors ligne", false, () => ouvrirLocale(o), i++)));
     const cles = (listePc || Object.keys(PC).map(cle => ({ cle }))).filter(a => PC[a.cle]);
     g("pc").replaceChildren(...cles.map(a => tuile({ cle: a.cle, ...PC[a.cle] }, "PC", pcOk === false || !navigator.onLine, b => ouvrirPc(a.cle, b), i++)));
     g("raccourcis").replaceChildren(...RACCOURCIS.filter(r => r.ok()).map(r => tuile(r, "", r.reseau && !navigator.onLine, () => {
