@@ -138,10 +138,11 @@
     if (base && conf && conf.base !== base && !LOCAL_OK.test(base)) { conf.base = base; sauver(); }
     dispatchEvent(new CustomEvent("nova-chemin", { detail: { chemin: NA.chemin } }));
   }
-  let recherche = null, derniere = 0;
+  let recherche = null, derniere = 0, absentDepuis = 0;   // absentDepuis : 2026-12-30, PC introuvable depuis (0 = il répond)
   NA.decouvrir = function (force) {   // « où est le PC maintenant ? » (une seule à la fois, pas plus d'une toutes les 4 s)
     if (recherche) return recherche;
-    if (!conf || !conf.appareil || (!force && Date.now() - derniere < 4000)) return Promise.resolve(!!NA.base);
+    const ecart = absentDepuis && Date.now() - absentDepuis > 60000 ? 30000 : 4000;   // 2026-12-30 : absent depuis 1 min = toutes les 30 s
+    if (!conf || !conf.appareil || (!force && Date.now() - derniere < ecart)) return Promise.resolve(!!NA.base);
     recherche = (async () => {
       try {
         const msgs = await lireBoite();
@@ -579,13 +580,52 @@
     addEventListener("load", () => setTimeout(partir, 250));
     setTimeout(partir, 4000);   // jamais bloqué dessus
   }
+  // ---------- 2026-12-30 « Parler à Nova dans Claude » (Remote Control) ----------
+  // Tant qu'ils sont reliés, le PC donne l'identifiant de la conversation en cours (GET /api/montrer/session-claude, clé
+  // d'appareil) ; le téléphone le garde. Aucun jeton dedans : il faut être connecté à SON compte Claude pour l'ouvrir.
+  // Identifiant inconnu = la liste des sessions. Jamais de claude.ai dans un cadre : on ouvre l'appli Claude, c'est tout.
+  const CLE_CLAUDE = "nova-claude-session", SESSION_OK = /^session_[A-Za-z0-9]{10,64}$/;
+  function lienClaude() {
+    const s = stock.lire(CLE_CLAUDE), chemin = "claude.ai/code" + (SESSION_OK.test(s) ? "/" + s : "");
+    return NA.android ? "intent://" + chemin + "#Intent;scheme=https;package=com.anthropic.claude;S.browser_fallback_url=" +
+      encodeURIComponent("https://" + chemin) + ";end" : "https://" + chemin;
+  }
+  async function lireSessionClaude() {
+    try {
+      if (!NA.base || !conf || !conf.appareil || document.visibilityState !== "visible") return;
+      const r = await window.fetch("/api/montrer/session-claude", { cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (SESSION_OK.test(d.session || "")) stock.ecrire(CLE_CLAUDE, d.session);
+      else if (d.session === "") stock.ecrire(CLE_CLAUDE, null);   // le PC est sûr : pas de conversation reliée (absent = il ne sait pas : on garde)
+    } catch (x) {}
+  }
+  setInterval(lireSessionClaude, 30000);
+  addEventListener("nova-chemin", () => { if (NA.base) setTimeout(lireSessionClaude, 300); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(lireSessionClaude, 1500); });
+  // Le texte en cours : gardé quand on quitte Nova (Android peut fermer l'appli derrière Claude), remis si la page a redémarré.
+  const CLE_TEXTE = "nova-texte-garde", champ = () => document.getElementById("champ");
+  document.addEventListener("visibilitychange", () => {
+    const c = champ();
+    if (c) stock.ecrire(CLE_TEXTE, document.visibilityState === "hidden" && c.value.trim() ? c.value : null);
+  });
+  addEventListener("load", () => {
+    const c = champ(), t = stock.lire(CLE_TEXTE);
+    if (c && t && !c.value) c.value = t;
+    if (c && document.visibilityState === "visible") stock.ecrire(CLE_TEXTE, null);
+  });
+  const ecrit = () => { const c = champ(); return !!c && (document.activeElement === c || !!c.value.trim()); };
+
   // ---------- 2026-11-12 adresse fixe : l'écran d'attente (jamais de page vide) ----------
   var voileAttente = null;
   function attente() {
     if (!PAGES) return;
     const montrer = !NA.base;
-    if (!montrer) { if (voileAttente) { voileAttente.remove(); voileAttente = null; } return; }
+    if (!montrer) { absentDepuis = 0; if (voileAttente) { voileAttente.remove(); voileAttente = null; } return; }
+    if (!absentDepuis) absentDepuis = Date.now();
     if (voileAttente && voileAttente.ferme) return;
+    const perdu = Date.now() - absentDepuis >= 10000 && !!(conf && conf.appareil), petit = ecrit();
+    if (!voileAttente && petit && !perdu) return;   // il écrit : rien par-dessus son texte pour une petite coupure
     const sansCle = !(conf && conf.appareil) && !NA.jeton;
     if (!voileAttente) {
       voileAttente = document.createElement("div");
@@ -603,13 +643,36 @@
         button { font: inherit; margin-top: 6px; padding: 11px 20px; border: 0; border-radius: 999px; color: #fff;
           background: linear-gradient(135deg, rgba(150,80,255,.9), rgba(255,90,170,.8)); }
         button.x { background: none; color: rgba(233,220,255,.6); margin: 0; }
+        a { display: none; box-sizing: border-box; width: 100%; margin-top: 8px; padding: 19px 16px; border-radius: 20px; color: #1c0f04; background: #ff9d3c;
+          font-size: 19px; font-weight: 700; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+        a:active { transform: scale(.98); }
+        :host(.perdu) a { display: block; } :host(.perdu) .o { width: 84px; height: 84px; }
+        :host(.perdu) .r { background: none; border: 1px solid rgba(233,220,255,.35); }
+        @media (max-height: 480px) { :host(.perdu) .o { display: none; } :host(.perdu) .c { gap: 8px; padding: 10px; } }
+        /* il est en train d'écrire : un bandeau en haut, son texte reste visible et utilisable */
+        :host(.petit) { inset: auto; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; border-radius: 18px; border: 1px solid rgba(255,157,60,.6); }
+        :host(.petit) .c { max-width: none; width: 100%; box-sizing: border-box; padding: 12px 14px; gap: 6px; }
+        :host(.petit) .o, :host(.petit) .r, :host(.petit) p { display: none; }
+        :host(.petit) h1 { margin: 0; font-size: 16px; font-weight: 600; } :host(.petit) a { margin: 4px 0 0; padding: 13px; font-size: 17px; }
+        :host(.petit) .x { padding: 6px 20px; font-size: 14px; }
         @media (prefers-reduced-motion: reduce) { .o { animation: none; } }
-      </style><div class="c"><div class="o"></div><h1></h1><p></p><button class="r">Réessayer</button><button class="x">Continuer sans le PC</button></div>`;
+      </style><div class="c"><div class="o"></div><h1></h1><p></p><a target="_blank" rel="noopener noreferrer">Parler à Nova dans Claude</a><button class="r">Réessayer</button><button class="x">Continuer sans le PC</button></div>`;
       o.querySelector(".r").onclick = () => { derniere = 0; (conf && conf.appareil ? NA.decouvrir(true) : echangerQR()).catch(() => null).then(() => attente()); };
       o.querySelector(".x").onclick = () => { voileAttente.ferme = true; voileAttente.style.display = "none"; };
       (document.body || document.documentElement).appendChild(voileAttente);
     }
     const o = voileAttente.shadowRoot;
+    voileAttente.classList.toggle("perdu", perdu);
+    voileAttente.classList.toggle("petit", perdu && petit);
+    if (perdu) {
+      const connue = SESSION_OK.test(stock.lire(CLE_CLAUDE)), a = o.querySelector("a"), lien = lienClaude();
+      if (a.getAttribute("href") !== lien) a.setAttribute("href", lien);
+      o.querySelector("h1").textContent = "Ton PC ne répond pas ici";
+      o.querySelector("p").textContent = (connue ? "S'il est allumé, continue la même conversation dans l'appli Claude."
+        : "S'il est allumé, ouvre l'appli Claude et choisis la conversation « Nova » la plus récente.") + " Je le cherche toujours : Nova reviendra toute seule.";
+      o.querySelector(".r").style.display = "";
+      return;
+    }
     o.querySelector("h1").textContent = sansCle ? "Relie l'appli à ton PC" : "Je cherche ton PC…";
     o.querySelector("p").textContent = sansCle
       ? "Sur le PC, dis « montre-moi le QR code du téléphone », puis scanne-le avec l'appareil photo."
