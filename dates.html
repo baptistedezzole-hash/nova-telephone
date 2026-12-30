@@ -68,6 +68,10 @@ label.ch{display:block;margin-bottom:12px;font-size:15px;font-weight:600;color:v
 .vol{display:flex;align-items:center;gap:10px;margin-top:8px}.vol button{flex:none;width:52px;height:48px;border-radius:12px;border:2px solid var(--bord);background:var(--carte);display:grid;place-items:center;padding:0;color:#fff}.vol .croix,.vol.coupe .ondes{display:none}.vol.coupe .croix{display:block}.vol.coupe button{background:var(--rouge);border-color:var(--rouge)}
 .vol input{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:48px;margin:0;padding:0;border:0;background:none;touch-action:none;cursor:pointer}.vol input::-webkit-slider-runnable-track{height:16px;border-radius:8px;box-shadow:0 0 0 2px var(--bord);background:linear-gradient(90deg,var(--c) var(--v,100%),#05070c var(--v,100%))}.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;margin-top:-9px;border-radius:50%;background:#fff;border:0}.vol.coupe input{opacity:.45}
 .vol input::-moz-range-track{height:16px;border-radius:8px;background:linear-gradient(90deg,var(--c) var(--v,100%),#05070c var(--v,100%))}.vol input::-moz-range-thumb{width:34px;height:34px;border-radius:50%;background:#fff;border:0}
+.tit{flex:1;min-width:0;padding:9px 14px;border-radius:14px;background:#ffd60a;color:#0c0f16}.tete .tit p{color:#0c0f16;font-weight:600}.tit em,.inf em{display:block;font-style:normal;font-weight:800;font-size:18px;margin-top:3px}.tit:active,.inf:active{background:#fff}
+.inf{display:block;width:100%;min-height:52px;margin-top:-4px;padding:8px 14px;border-radius:14px;background:#ffd60a;color:#0c0f16;text-align:center}.inf em{margin:0}
+.bl{border:2px solid var(--k);border-radius:16px;margin-bottom:14px;background:var(--carte);overflow:hidden}.bl h2{padding:10px 14px;background:var(--k);color:#080a10;font-size:22px}.if{padding:11px 14px;border-top:1px solid var(--bord)}.bl h2+.if{border:0}.if>b{display:block;color:var(--gris);font-size:16px;font-weight:600}.if>span{display:block;font-size:18px;line-height:1.35}.if .btns{margin-top:8px}.if .btn{min-height:54px;font-size:18px}.if .btn.ap{background:var(--factures);color:#080a10}.if .btn.it{background:var(--mails);color:#080a10}
+.if a:not(.btn){color:#fff;font-weight:700;text-underline-offset:4px}.if.ok>span{color:var(--gris)}.puces{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.puces i{font-style:normal;font-weight:600;padding:5px 10px;border-radius:9px;background:#2c3548}.fi{display:block;width:100%;background:#fff}.fi img{display:block;width:100%}
 .aide{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;font-size:15px;color:var(--gris);min-height:44px}.aide b{color:#fff}.aide i{margin-left:auto;font-style:normal;font-size:20px}
 .mom{margin:18px 2px 8px;font-size:18px;font-weight:700;scroll-margin-top:200px}.mom span{color:var(--gris);font-weight:500}
 .son{background:var(--carte);border:2px solid var(--bord);border-radius:16px;margin-bottom:10px;padding:10px;scroll-margin:200px 0}.son.ici{border-color:var(--c)}
@@ -213,7 +217,7 @@ function chargerCopie() {
   const rien = () => { M.innerHTML = '<p class="vide">Rien de gardé ici : ouvre Mes dates une fois avec du réseau.</p>'; };
   try {
     const r = indexedDB.open("nova-dates-copie", 1); r.onupgradeneeded = () => r.result.createObjectStore("copie"); r.onerror = rien;
-    r.onsuccess = () => { const q = r.result.transaction("copie").objectStore("copie").get("etat"); q.onerror = rien; q.onsuccess = () => { r.result.close(); const x = q.result; if (!x) return rien(); const premier = !S; S = x.etat; copieT = x.t; if (premier) lireAdresse(); document.body.classList.add("hl"); dessiner(premier); }; };
+    r.onsuccess = () => { const q = r.result.transaction("copie").objectStore("copie").get("etat"); q.onerror = rien; q.onsuccess = () => { r.result.close(); const x = q.result; if (!x) return rien(); const premier = !S; S = x.etat; copieT = x.t; for (const [k, v] of Object.entries(S.fiches || {})) FI.set(k, v); if (premier) lireAdresse(); document.body.classList.add("hl"); dessiner(premier); }; };
   } catch (x) { rien(); }
 }
 async function charger() {
@@ -221,12 +225,12 @@ async function charger() {
   const moi = ++lecture, avant = new Set(finis.keys());
   try {
     const r = await fetch("~nova/dates/etat", { cache: "no-store" });
-    if (r.status === 403) { if (!F.size || S) parent.postMessage({ nova: "dates-perime", ou: "dates" + (ouvert && ouvert !== "heures" ? ":" + ouvert.replace("/ecoute", "").replace(/\/$/, "").replace("/", ":") : "") }, "*"); return; }
+    if (r.status === 403) { if (!F.size || S) parent.postMessage({ nova: "dates-perime", ou: "dates" + (ouvert && ouvert !== "heures" ? ":" + ouvert.replace(/\/(ecoute|infos)/, "").replace(/\/$/, "").replace("/", ":") : "") }, "*"); return; }
     if (!r.ok) throw 0;
     const x = await r.json(); if (moi !== lecture) return;
     const premier = !S; S = x; coupe = false; for (const k of avant) finis.delete(k);
     if (premier) { parent.postMessage({ nova: "dates-pret", cle: S.cle }, "*"); lireAdresse(); }
-    const { cle, ...etat } = S, c = JSON.stringify(etat); if (c !== copiee && parent !== window) { copiee = c; parent.postMessage({ nova: "dates-copie", etat }, "*"); }
+    garderCopie(); prendreFiches();
     dessiner(premier);
   } catch (x) {
     coupe = true; if (!S) { M.innerHTML = '<p class="vide">Le PC ne répond pas. Je réessaie toute seule.</p>'; setTimeout(charger, 4000); }
@@ -237,10 +241,10 @@ let tic = 0; setInterval(() => { tic++; if (S && !document.hidden && (tic % 5 ==
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) charger(); });
 
 /* ---------- où on est : l'adresse le retient, le bouton retour du téléphone marche ---------- */
-function lireAdresse() { if (location.hash === "#d=heures") { ouvert = "heures"; return; } const m = /^#d=([a-z0-9]{8})(?:\/(mails|prep|factures|ecoute))?$/.exec(location.hash); ouvert = m ? m[1] + "/" + (m[2] || "") : ""; }
+function lireAdresse() { if (location.hash === "#d=heures") { ouvert = "heures"; return; } const m = /^#d=([a-z0-9]{8})(?:\/(mails|prep|factures|ecoute|infos))?$/.exec(location.hash); ouvert = m ? m[1] + "/" + (m[2] || "") : ""; }
 function aller(ou) { if (!ou) { if (ouvert) location.replace("#"); return; } const [d, s] = ou.split(":"), a = "#d=" + d + (s ? "/" + s : ""); if (location.hash === a) return; if (ouvert) location.replace(a); else { profondeur++; location.hash = a; } }
-addEventListener("hashchange", () => { const a = ouvert.slice(0, 8); lireAdresse(); sur = ""; faute = null; if (!ouvert) profondeur = 0; dessiner(true); if (a !== ouvert.slice(0, 8)) scrollTo(0, 0); });
-const retour = () => { const e = ouvert.slice(8) === "/ecoute"; if (profondeur > 0) { profondeur--; history.back(); } else location.replace(e ? "#d=" + ouvert.slice(0, 8) : "#"); };
+addEventListener("hashchange", () => { const a = ouvert.slice(0, 8), i = ouvert.slice(8) === "/infos"; lireAdresse(); sur = ""; faute = null; if (!ouvert) profondeur = 0; dessiner(true); if (a !== ouvert.slice(0, 8) || i !== (ouvert.slice(8) === "/infos")) scrollTo(0, 0); });
+const retour = () => { const e = /^\/(ecoute|infos)$/.test(ouvert.slice(8)); if (profondeur > 0) { profondeur--; history.back(); } else location.replace(e ? "#d=" + ouvert.slice(0, 8) : "#"); };
 
 /* ---------- ce qui reste ---------- */
 const mailsR = d => d.mails.filter(m => !m.envoye && !(m.jusque && m.jusque < auj())), prepR = d => d.prep.filter(p => !p.fait);
@@ -266,7 +270,8 @@ function actuel(d) {
     if (e.sous) { let b = 0; e.sous.forEach(s => { let t = new Date(j.jour + "T" + s.h).getTime(); while (t < Math.max(b, T[i])) t += 864e5; b = t; if (t <= n) r = e.id + " " + s.id; }); } } }); });
   return r.split(" ");
 }
-const lier = t => h(t).replace(/\+?\d(?:[ .]?\d){8,}/g, n => `<a target="_blank" href="tel:${n.replace(/[ .]/g, "")}">${n}</a>`).replace(/\b(?:https?:&#47;&#47;)?((?:www\.)?[a-z0-9.-]+\.(?:ch|fr|com|it)(?:\/[\w./-]*)?)\b/g, (m, u) => `<a target="_blank" rel="noopener" href="https://${u}">${m}</a>`);
+const TEL = /(?:\+\d|\b0)(?:[ .]?\d){8,}/g, MEL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const lier = t => h(t).replace(/([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|((?:\+\d|\b0)(?:[ .]?\d){8,})|\b(?:https?:\/\/)?((?:www\.)?[a-z0-9.-]+\.(?:ch|fr|com|it)(?:\/[\w./-]*)?)\b/g, (m, e, n, u) => `<a target="_blank" rel="noopener" href="${e ? "mailto:" + e : n ? "tel:" + n.replace(/[ .]/g, "") : "https://" + u}">${m}</a>`);
 const carteDe = q => "https://www.google.com/maps/" + (q.includes(" > ") ? "dir/?api=1&origin=" + encodeURIComponent(q.split(" > ")[0]) + "&destination=" + encodeURIComponent(q.split(" > ")[1]) : "dir/?api=1&destination=" + encodeURIComponent(q));
 function etapeH(d, e, P, la, passe) {
   const plein = e.detail || e.adresse || e.itineraire || e.sous || (e.moment && d.ecoute), o = P[e.id] ?? false, ici = la.includes(e.id);
@@ -292,7 +297,7 @@ setInterval(() => { if (S && V && !document.hidden && ouvert.length > 8 && ouver
 function carte(d) {
   const n = ecart(d.jour), mot = n === 0 ? "Ce soir" : n === 1 ? "Demain" : "";
   return `<button class="date" data-a="ouvrir" data-id="${h(d.id)}"><span class="haut"><span class="dans ${mot ? "mot" : ""} ${n < 0 ? "passe" : ""}">${mot ? `<b>${mot}</b>` : `${n < 0 ? "il y a" : "dans"}<b>${Math.abs(n)}</b>jour${Math.abs(n) > 1 ? "s" : ""}`}</span>
-  <span class="ou"><b>${h(court(d))}</b><span>${h(clair(d.jour))}</span><span>${h(d.ville ? d.lieu : d.detail)}</span></span></span><span class="past">${pastille(d, "mails")}${pastille(d, "prep")}${pastille(d, "factures")}</span></button>`;
+  <span class="ou"><b>${h(court(d))}</b><span>${h(clair(d.jour))}</span><span>${h(d.ville ? d.lieu : d.detail)}</span></span></span><span class="past">${pastille(d, "mails")}${pastille(d, "prep")}${pastille(d, "factures")}</span></button>${n >= 0 && (d.infos.length || d.fiche) ? `<button class="inf" data-a="infos" data-id="${h(d.id)}"><em>Toutes les infos</em></button>` : ""}`;
 }
 const jeter = (a, id) => `<button class="x ${sur === a + id ? "sur" : ""}" data-a="${sur === a + id ? a : "sur"}" data-v="${a}" data-id="${h(id)}" aria-label="Retirer">${sur === a + id ? "Retirer ?" : "✕"}</button>`;
 const ajout = (a, t) => `<div class="ajout" data-f="${a}"><input name="t" data-br="${a}" value="${h(lireBr(a))}" placeholder="${t}" aria-label="${t}" maxlength="160" enterkeyhint="done" autocomplete="off"><button class="rond plein" data-a="ajouter" aria-label="Ajouter">+</button></div>`;
@@ -362,14 +367,67 @@ function factures(d) {
   + (d.factures.length ? "" : `<div class="l ${d.sans_facture ? "fait" : ""}"><button class="coche" data-a="sans" role="checkbox" aria-checked="${!!d.sans_facture}" aria-label="Pas de facture"></button><button class="quoi" data-a="sans" tabindex="-1"><b style="text-decoration:none">Pas de facture pour cette date</b></button></div>`);
 }
 const notes = d => d.ecoute.filter(i => (d.avis || {})[i]).length;
-const infosR = d => d.infos.filter(i => !(d.deroule && d.deroule.masque || []).includes(i.t));   // déjà dit dans le déroulé
+
+/* ---------- toutes les infos, sur un seul écran : seulement ce qui est déjà dans la date ---------- */
+const FI = new Map(); let ficheEn = false;   // les fiches techniques, gardées aussi dans la copie sans réseau
+async function prendreFiches() {
+  if (HL || ficheEn || !S) return; ficheEn = true; let neuf = false;
+  for (const d of S.dates.filter(d => d.fiche && ecart(d.jour) >= -1 && !FI.has(d.id))) try {
+    const base = `~nova/dates/piece/${d.id}/fiche`, r = await fetch(base, { cache: "no-store" }), x = await r.json(), L = []; if (!r.ok || !x.pages) continue;
+    for (let n = 1; n <= Math.min(4, x.pages); n++) {
+      const q = await fetch(`${base}/${n}`); if (!q.ok) throw 0; let b = await q.blob();
+      if (b.size > 600000) { const i = await createImageBitmap(b), k = Math.min(1, 1600 / i.width), c = document.createElement("canvas"); c.width = i.width * k; c.height = i.height * k; c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); b = await new Promise(o => c.toBlob(o, "image/jpeg", .75)); }
+      L.push(await new Promise((o, non) => { const f = new FileReader(); f.onload = () => o(f.result); f.onerror = non; f.readAsDataURL(b); }));
+    }
+    FI.set(d.id, L); neuf = true;
+  } catch (e) {}   // pas de réseau : repris au prochain passage
+  ficheEn = false; if (neuf) { garderCopie(); dessiner(false); }
+}
+function garderCopie() {   // ce que l'appli garde pour lire sans réseau (file.js), sans la clé de la page
+  if (HL || parent === window) return; const { cle, ...etat } = S, c = JSON.stringify(etat), k = c + [...FI.keys()]; if (k === copiee) return; copiee = k;
+  const f = Object.fromEntries([...FI].filter(([i]) => trouve(S.dates, i))); if (FI.size && JSON.stringify(f).length < 2.2e6) etat.fiches = f;
+  parent.postMessage({ nova: "dates-copie", etat }, "*");
+}
+const nu = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), chiffres = n => n.replace(/\D/g, "").slice(-9);
+function rayon(i) {
+  const t = nu(i.t);
+  return /^(musique|morceau|a eviter|playlist)/.test(t) ? "mus" : /^(hotel|reservation|chambre|logement)/.test(t) ? "hot" : /^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|retour|col |route|vignette|douane|trajet|peage|parking|train|vol )/.test(t) ? "rou"
+    : /^(adresse|lieu|arrivee|installation|balance|portes|ouverture|set|diner|repas|minuit|fin|horaire)/.test(t) ? "ou" : /^(fourni|a ta charge|materiel|sono|lumiere)/.test(t) ? "mat" : /argent|cachet|paiement|facture|tarif|prix|montant/.test(t) ? "arg" : i.v.match(TEL) || i.v.match(MEL) ? "con" : "not";
+}
+function ligneI(t, v, o = {}) {   // le texte phrase par phrase, puis de gros boutons : appeler, écrire, y aller
+  const tels = [...new Set(v.match(TEL) || []), ...(o.tels || [])], mels = [...new Set([...(v.match(MEL) || []), ...(o.mels || [])])], net = v.replace(TEL, "").replace(MEL, "");
+  const L = net.split(/\n|(?<=[.!?])\s+(?=[A-ZÀ-Þ0-9+(])/).map(s => s.replace(/,(\s*,)+/g, ",").replace(/\(\s*\)/g, "").replace(/\s+([.,])/g, "$1").replace(/^[\s,:.]+|[\s,:.]+$/g, "")).filter(Boolean);
+  return `<div class="if ${o.ok ? "ok" : ""}">${t ? `<b>${h(t)}</b>` : ""}${o.puces ? `<div class="puces">${v.split(/,\s*/).map(x => `<i>${h(x)}</i>`).join("")}</div>` : L.map(s => `<span>${lier(s)}</span>`).join("")}
+  ${tels.length || mels.length || o.iti ? `<div class="btns">${tels.map(n => `<a class="btn ap" target="_blank" href="tel:${n.replace(/[ .]/g, "")}">Appeler ${h(n)}</a>`).join("")}${mels.map(m => `<a class="btn" target="_blank" href="mailto:${h(m)}">${h(m)}</a>`).join("")}${o.iti ? `<a class="btn it" target="_blank" rel="noopener" href="${h(carteDe(o.iti))}">Itinéraire</a>` : ""}</div>` : ""}</div>`;
+}
+function pageInfos(d) {
+  const R = { ou: [], con: [], rou: [], hot: [], mat: [], arg: [], mus: [], not: [] }, E = (d.deroule ? d.deroule.jours : []).flatMap(j => j.etapes.flatMap(e => [e, ...(e.sous || [])])), vus = new Set(d.infos.flatMap(i => i.v.match(TEL) || []).map(chiffres));
+  const routes = [...new Set(E.map(e => e.itineraire).filter(x => x && !x.includes(" > ")))], vers = (t, v) => routes.find(r => v.includes(r.split(",")[0])) || (/^adresse/i.test(t) ? v : "");
+  R.ou.push(ligneI("Quand", JL[midi(d.jour).getDay()] + clair(d.jour).replace(/^\S+/, "") + ", " + dans(ecart(d.jour))), ligneI("Où", d.lieu + (d.ville ? ", " + d.ville : ""))); if (d.detail) R.ou.push(ligneI("Quoi", d.detail));
+  const C = [];
+  for (const i of d.infos) { const k = rayon(i); if (k === "con") C.push({ t: i.t, v: i.v }); else R[k].push(ligneI(i.t, i.v, { iti: k === "ou" || k === "hot" ? vers(i.t, i.v) : "", puces: /^morceau/i.test(i.t) })); }
+  for (const e of E) for (const l of (e.detail || "").split("\n")) for (const n of l.match(TEL) || []) if (!vus.has(chiffres(n))) { vus.add(chiffres(n)); const v = l.indexOf(","), nom = v > 0 && v < 40 ? l.slice(0, v) : e.titre; C.push({ t: nom, v: v > 0 && v < 40 ? l.slice(v + 1) : l }); }
+  for (const m of d.mails) {
+    if (m.adresse) { const c = C.find(c => nu(c.t).split(/\W/)[0] === nu(m.qui).split(/\W/)[0]); if (c) { c.t = m.qui; (c.mels = c.mels || []).push(m.adresse); } else C.push({ t: m.qui, v: "", mels: [m.adresse] }); }
+    const eu = (m.texte || "").split("\n").filter(l => l.includes("€")); if (eu.length || /€|cachet|facture/i.test(m.pourquoi || "")) R.arg.push(ligneI("Mail à " + m.qui + (m.envoye ? ", envoyé" : ", pas encore envoyé"), [m.pourquoi, ...eu].filter(Boolean).join("\n")));
+  }
+  R.con = C.map(c => ligneI(c.t, c.v, { mels: c.mels }));
+  for (const c of (V.droits || {}).cachets || []) if (c.date === d.id) R.arg.push(ligneI("Cachets", [c.n ? c.n + " cachet" + (c.n > 1 ? "s" : "") : "", c.h ? nbH(c.h) : "", STAT[c.statut]].filter(Boolean).join(", ")));
+  for (const f of d.factures) R.arg.push(ligneI("Facture", f.nom + (f.montant ? ", " + String(f.montant).replace(".", ",") + " €" : "") + ({ a_envoyer: ", à envoyer", envoyee: ", envoyée", payee: ", payée" }[f.etat] || "")));
+  for (const f of d.frais || []) R.arg.push(ligneI("Notes de frais", f.nom + ", " + f.etat));
+  const pr = [...prepR(d), ...d.prep.filter(p => p.fait)]; if (pr.length) R.mat.push(`<div class="if"><b>Reste à préparer : ${prepR(d).length}</b></div>` + prepR(d).map(p => ligneI("", p.texte)).join("") + d.prep.filter(p => p.fait).map(p => ligneI("", "✓ " + p.texte, { ok: true })).join(""));
+  const im = FI.get(d.id), bl = (t, k, x) => x ? `<section class="bl" style="--k:${k}"><h2>${t}</h2>${x}</section>` : "";
+  return `<div class="tete"><button class="rond" data-a="retour" aria-label="Retour"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><h1>${h(court(d))}</h1><p>Toutes les infos</p></div></div>
+  ${HL ? `<p class="sansres">Hors ligne, version du ${new Date(copieT).toLocaleString("fr-FR", { weekday: "short", hour: "numeric", minute: "2-digit" })}</p>` : ""}
+  ${bl("Où et quand", "#ffd60a", R.ou.join(""))}${bl("Contacts", "#2fd566", R.con.join(""))}${bl("Hôtel", "#ff9414", R.hot.join(""))}${bl("Route", "#3d9bff", R.rou.join(""))}${bl("Matériel", "#ff5a4d", R.mat.join(""))}${bl("Argent", "#2fd566", R.arg.join(""))}${bl("Musique", "#ff4fa0", R.mus.join(""))}
+  ${d.fiche ? bl("Fiche technique", "#fff", im ? `<button class="fi" data-a="voir" data-id="fiche" aria-label="Agrandir la fiche">${im.map(u => `<img src="${u}" alt="Fiche technique">`).join("")}</button>` : `<div class="if"><span>${HL ? "Pas encore gardée ici : ouvre Mes dates une fois avec du réseau." : "Elle arrive…"}</span></div>`) : ""}${bl("Notes", "#00c8ff", R.not.join(""))}`;
+}
 function detail(d) {
   const s = ouvert.slice(9) || ["mails", "prep", "factures"].find(s => reste(d, s)[0]) || "mails";
-  return `<div class="tete"><button class="rond" data-a="retour" aria-label="Retour"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><h1>${h(court(d))}</h1><p>${h(clair(d.jour))}, ${dans(ecart(d.jour))}</p></div><button class="rond" data-a="neuve" data-id="${h(d.id)}" aria-label="Changer la date">✎</button></div>
+  return `<div class="tete"><button class="rond" data-a="retour" aria-label="Retour"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button class="tit" data-a="infos" data-id="${h(d.id)}"><h1>${h(court(d))}</h1><p>${h(clair(d.jour))}, ${dans(ecart(d.jour))}</p><em>Toutes les infos ›</em></button><button class="rond" data-a="neuve" data-id="${h(d.id)}" aria-label="Changer la date">✎</button></div>
   ${HL ? `<p class="sansres">Hors ligne, version du ${new Date(copieT).toLocaleString("fr-FR", { weekday: "short", hour: "numeric", minute: "2-digit" })}</p>` : ""}
   ${d.ecoute && d.ecoute.length && !HL ? `<button class="ecouter" data-a="ecoute"><span>Écouter et choisir</span><small>${notes(d)} sur ${d.ecoute.length}</small></button>` : ""}
   ${derouleH(d)}
-  ${infosR(d).length || d.detail || d.fiche ? `<details id="k-inf" style="margin:0"><summary>Horaires et contacts</summary><div>${d.ville ? `<div class="info"><b>Lieu</b><span>${h(d.lieu + ", " + d.ville)}</span></div>` : ""}${d.detail ? `<div class="info"><b>Quoi</b><span>${h(d.detail)}</span></div>` : ""}${infosR(d).map(i => `<div class="info"><b>${h(i.t)}</b><span>${lier(i.v)}</span></div>`).join("")}${d.fiche && !HL ? '<button class="btn" style="margin-top:8px;width:100%" data-a="voir" data-id="fiche">Voir la fiche</button>' : ""}</div></details>` : ""}
   <div class="onglets" role="tablist">${["mails", "prep", "factures"].map(k => { const [n, ok] = reste(d, k); return `<button class="${k} ${k === s ? "on" : ""}" role="tab" aria-selected="${k === s}" data-a="onglet" data-v="${k}">${NOMS[k]}<i>${n || (ok ? "✓" : "")}</i></button>`; }).join("")}</div>
   <section class="${s}">${{ mails, prep, factures }[s](d)}</section>`;
 }
@@ -380,7 +438,7 @@ function dessiner(force) {
   if (d && d.ecoute && !HL) prendreSons(d.id);
   if (d && d.ecoute && !HL && ouvert.slice(8) === "/ecoute") { dernier = ""; return ecouter(d); }
   stopSon(); EC.vue = "";
-  const t = d ? detail(d) : ouvert === "heures" ? pageHeures() : liste(); if (t === dernier) return;
+  const t = d ? ouvert.slice(8) === "/infos" ? pageInfos(d) : detail(d) : ouvert === "heures" ? pageHeures() : liste(); if (t === dernier) return;
   const a = document.activeElement; if (!force && a && M.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;   // il écrit : on ne touche à rien
   const plis = [...M.querySelectorAll("details[open]")].map(x => x.id), br = a && a.dataset ? a.dataset.br : "";
   M.innerHTML = dernier = t; for (const i of plis) { const x = document.getElementById(i); if (x) x.open = true; }
@@ -576,7 +634,7 @@ function gesteSon(a, b, d) {
 function fermer() { if (form) form.remove(); form = null; const v = document.querySelector(".voir"); if (v) v.remove(); }
 async function voir(d, i) {
   fermer(); const z = document.createElement("div"); z.className = "voir"; z.innerHTML = '<button class="rond" data-a="fermer" aria-label="Fermer">✕</button><p>Un instant…</p>'; document.body.append(z);
-  const u = apercu.get(i), p = z.querySelector("p"); if (u) { p.outerHTML = `<img src="${u}" alt="Facture">`; return; }
+  const u = apercu.get(i), p = z.querySelector("p"), f = i === "fiche" && FI.get(d.id); if (f) { p.outerHTML = f.map(u => `<img src="${u}" alt="Fiche technique">`).join(""); return; } if (u) { p.outerHTML = `<img src="${u}" alt="Facture">`; return; }
   try {
     const r = await fetch(`~nova/dates/piece/${d.id}/${i}`, { cache: "no-store" }), x = await r.json(); if (!r.ok || !x.pages) throw 0;
     p.outerHTML = Array.from({ length: x.pages }, (_, n) => `<img src="~nova/dates/piece/${h(d.id)}/${h(i)}/${n + 1}" alt="Page ${n + 1}">`).join("");
@@ -592,7 +650,7 @@ document.addEventListener("click", e => {
   if (a === "heures") aller("heures"); else if (a === "cachet") ouvrirForm("cachet", id ? trouve(V.droits.cachets, id) : null, b.dataset.jour ? { jour: b.dataset.jour, date: b.dataset.date } : null);
   else if (a === "choix") { form.querySelector(`[name="${b.dataset.k}"]`).value = b.dataset.v; for (const y of b.parentNode.children) { y.className = y === b ? "on" : ""; y.setAttribute("aria-pressed", y === b); } form.oninput(); }
   else if (a === "cachet.retirer") { if (!b.classList.contains("rouge")) { b.classList.add("rouge"); b.textContent = "Oui, le retirer"; return; } fermer(); faire({ genre: a, id }); }
-  else if (a === "ouvrir") aller(id); else if (a === "retour") retour(); else if (a === "onglet") aller(D + ":" + b.dataset.v); else if (a === "fermer") fermer(); else if (a === "valider") form.valider(); else if (a === "ajouter") ajouter(b.closest(".ajout"));
+  else if (a === "infos") { profondeur++; location.hash = "#d=" + id + "/infos"; } else if (a === "ouvrir") aller(id); else if (a === "retour") retour(); else if (a === "onglet") aller(D + ":" + b.dataset.v); else if (a === "fermer") fermer(); else if (a === "valider") form.valider(); else if (a === "ajouter") ajouter(b.closest(".ajout"));
   else if (a === "neuve") ouvrirForm("date", id ? d : null); else if (a === "mail") ouvrirForm("mail", id ? trouve(d.mails, id) : null);
   else if (a === "adopter") faire({ genre: "gig.adopter", gig: id, id: alea(8) });
   else if (a === "sur") { sur = b.dataset.v + id; dessiner(true); setTimeout(() => { if (sur === b.dataset.v + id) { sur = ""; dessiner(true); } }, 3500); }
