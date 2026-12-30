@@ -285,7 +285,7 @@ function actuel(d) {
 }
 const TEL = /(?:\+\d|\b0)(?:[ .]?\d){8,}/g, MEL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const lier = t => h(t).replace(/([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|((?:\+\d|\b0)(?:[ .]?\d){8,})|\b(?:https?:\/\/)?((?:www\.)?[a-z0-9.-]+\.(?:ch|fr|com|it)(?:\/[\w./-]*)?)\b/g, (m, e, n, u) => `<a target="_blank" rel="noopener" href="${e ? "mailto:" + e : n ? "tel:" + n.replace(/[ .]/g, "") : "https://" + u}">${m}</a>`);
-const carteDe = q => "https://www.google.com/maps/" + (q.includes(" > ") ? "dir/?api=1&origin=" + encodeURIComponent(q.split(" > ")[0]) + "&destination=" + encodeURIComponent(q.split(" > ")[1]) : "dir/?api=1&destination=" + encodeURIComponent(q));
+const carteDe = q => "https://waze.com/ul?q=" + encodeURIComponent(q.split(" > ").pop().trim()) + "&navigate=yes";   // Waze part toujours de sa position : seule l'arrivée compte
 function etapeH(d, e, P, la, passe) {
   const plein = e.detail || e.adresse || e.itineraire || e.sous || (e.moment && d.ecoute), o = P[e.id] ?? false, ici = la.includes(e.id);
   return `<div class="et ${ici ? "la" : passe ? "passe" : ""}"><button ${plein ? `data-a="der" data-id="${h(e.id)}" aria-expanded="${!!o}"` : "disabled"}><span>${h(hDire(e.h))}</span><b>${h(e.titre)}${ici ? '<em class="m">maintenant</em>' : ""}${e.confirmer ? "<em>à confirmer</em>" : ""}</b><i>${plein ? o ? "▴" : "▾" : ""}</i></button>
