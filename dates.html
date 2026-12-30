@@ -64,7 +64,10 @@ label.ch{display:block;margin-bottom:12px;font-size:15px;font-weight:600;color:v
 .et em{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:6px;font-style:normal;font-size:14px;font-weight:700;background:var(--prep);color:#080a10;white-space:nowrap}.et em.m{background:#ffd60a}
 .dd{padding:0 0 14px;color:#dbe3f2}.dd p{margin-bottom:10px;white-space:pre-line}.dd a:not(.btn){display:inline-block;color:#fff;font-weight:700;padding:4px 0;text-underline-offset:4px}.dd .btns{margin-top:4px}
 #ec{--c:#ff2f87;padding-bottom:190px}.ec-haut{position:sticky;top:0;z-index:6;background:var(--fond);padding:8px 0 10px;margin-bottom:4px}.ec-haut .tete{margin:0}.ec-haut p b{color:#fff}
-.filtre{width:100%;min-height:48px;margin-top:10px;border-radius:12px;border:2px solid var(--bord);background:var(--carte);font-weight:700;text-align:center}.filtre.on{background:#fff;color:#0c0f16;border-color:#fff}
+.filtre{flex:none;margin-left:auto;min-height:48px;padding:0 10px;font-size:15px;border-radius:12px;border:2px solid var(--bord);background:var(--carte);font-weight:700;text-align:center}.filtre.on{background:#fff;color:#0c0f16;border-color:#fff}
+.vol{display:flex;align-items:center;gap:10px;margin-top:8px}.vol button{flex:none;width:52px;height:48px;border-radius:12px;border:2px solid var(--bord);background:var(--carte);display:grid;place-items:center;padding:0;color:#fff}.vol .croix,.vol.coupe .ondes{display:none}.vol.coupe .croix{display:block}.vol.coupe button{background:var(--rouge);border-color:var(--rouge)}
+.vol input{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:48px;margin:0;padding:0;border:0;background:none;touch-action:none;cursor:pointer}.vol input::-webkit-slider-runnable-track{height:16px;border-radius:8px;box-shadow:0 0 0 2px var(--bord);background:linear-gradient(90deg,var(--c) var(--v,100%),#05070c var(--v,100%))}.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;margin-top:-9px;border-radius:50%;background:#fff;border:0}.vol.coupe input{opacity:.45}
+.vol input::-moz-range-track{height:16px;border-radius:8px;background:linear-gradient(90deg,var(--c) var(--v,100%),#05070c var(--v,100%))}.vol input::-moz-range-thumb{width:34px;height:34px;border-radius:50%;background:#fff;border:0}
 .aide{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;font-size:15px;color:var(--gris);min-height:44px}.aide b{color:#fff}.aide i{margin-left:auto;font-style:normal;font-size:20px}
 .mom{margin:18px 2px 8px;font-size:18px;font-weight:700;scroll-margin-top:200px}.mom span{color:var(--gris);font-weight:500}
 .son{background:var(--carte);border:2px solid var(--bord);border-radius:16px;margin-bottom:10px;padding:10px;scroll-margin:200px 0}.son.ici{border-color:var(--c)}
@@ -73,9 +76,9 @@ label.ch{display:block;margin-bottom:12px;font-size:15px;font-weight:600;color:v
 .jo{flex:none;width:64px;height:64px;border-radius:50%;background:var(--c);color:#080a10;display:grid;place-items:center}.jo svg{width:30px;height:30px;fill:currentColor;pointer-events:none}.jo .pa,.jo .rot,.joue .jo .pl,.charge .jo .pl{display:none}.joue .jo .pa,.charge .jo .rot{display:block}
 .rot{width:30px;height:30px;border-radius:50%;border:5px solid #080a10;border-right-color:transparent;animation:tour .8s linear infinite}@keyframes tour{to{transform:rotate(1turn)}}
 .pas{display:flex;gap:8px;margin-top:10px}.pas button{flex:1;min-height:48px;border-radius:10px;background:#2c3548;font-weight:700;font-size:15px;text-align:center;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.pas button:active{background:#46526b}
-.av{display:grid;grid-template-columns:1fr 1fr 1fr 1.05fr;gap:8px;margin-top:10px}.av button,.no button{min-height:52px;border-radius:12px;border:2px solid var(--bord);background:#0f131c;text-align:center;font-weight:800;font-size:17px}
-.av .oui.on{background:var(--factures);border-color:var(--factures);color:#080a10}.av .bof.on{background:var(--prep);border-color:var(--prep);color:#080a10}.av .non.on{background:var(--rouge);border-color:var(--rouge);color:#fff}.av .nt.on{background:#fff;border-color:#fff;color:#0c0f16}.av .nt{color:var(--gris);font-weight:700}
-.no{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}.no .on{background:#fff;border-color:#fff;color:#0c0f16}
+.av{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}.av button,.no button{min-height:52px;border-radius:12px;border:2px solid var(--bord);background:#0f131c;text-align:center;font-weight:800;font-size:17px}
+.av .oui.on{background:var(--factures);border-color:var(--factures);color:#080a10}.av .bof.on{background:var(--prep);border-color:var(--prep);color:#080a10}.av .non.on{background:var(--rouge);border-color:var(--rouge);color:#fff}
+.no{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}.no button{min-height:48px;color:#c3cbdc;touch-action:manipulation}@media(min-width:560px){.no{grid-template-columns:repeat(10,1fr);gap:6px}}.no .on{background:#fff;border-color:#fff;color:#0c0f16}
 #lec{--c:#ff2f87;position:fixed;left:0;right:0;bottom:0;z-index:12;background:#171c28;border-top:2px solid var(--c);padding:10px 14px calc(12px + env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none}#lec>div{max-width:592px;margin:auto}
 #lec .l1{display:flex;gap:12px;align-items:center}#lec .l1 b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#lec .l1 span{font-variant-numeric:tabular-nums;font-weight:700}#lec .jo{width:52px;height:52px}
 #gl{position:relative;height:60px;margin:0 12px;touch-action:none;cursor:pointer}#gl::before{content:"";position:absolute;left:0;right:0;top:22px;height:16px;border-radius:8px;background:#05070c;box-shadow:0 0 0 2px var(--bord)}#gl i{position:absolute;left:0;top:22px;height:16px;border-radius:8px;background:var(--c)}#gl u{position:absolute;top:13px;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:#fff}
@@ -416,7 +419,10 @@ function ouvrirForm(genre, x, base) {
   document.body.append(form); if (!x && genre !== "cachet") champ(CH[genre][0][0]).focus();
 }
 /* ---------- écouter et choisir : UN seul son pour toute la page ---------- */
-const EC = { L: new Map(), vue: "", filtre: null, deplie: 0, vers: "" }, PRE = new Map(), LEC = document.getElementById("lec"), NOMP = { intro: "Intro", couplet: "Couplet", refrain: "Refrain", drop: "Drop" };
+const EC = { L: new Map(), vue: "", filtre: null, vers: "" }, PRE = new Map(), LEC = document.getElementById("lec"), NOMP = { intro: "Intro", couplet: "Couplet", refrain: "Refrain", drop: "Drop" };
+/* volume général : un seul réglage pour tous les morceaux, gardé sur cet appareil ; « db » = morceau trop fort, baissé d'autant */
+const VOL = (() => { let s = ""; try { s = localStorage.getItem("nova-volume") || ""; } catch (x) {} try { s = s || (document.cookie.match(/(?:^|; )nova_volume=([\d.]+-[01])/) || [])[1] || ""; } catch (x) {} const m = /^([\d.]+)-([01])$/.exec(s); return { v: m && +m[1] <= 1 ? +m[1] : 1, coupe: !!m && m[2] === "1" }; })();
+const regler = a => { a.muted = VOL.coupe; a.volume = Math.min(1, VOL.v * VOL.v * 10 ** ((a.db || 0) / 20)); };
 let AU = null, jeton = 0, son = null, glisse = false, gard = 0;   // son : {id, etat: charge|joue|pause|fini|mort, bis, mot, vers}
 const PL = '<svg class="pl" viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z"/></svg><svg class="pa" viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg><i class="rot"></i>';
 const morceau = i => (EC.L.get(ouvert.slice(0, 8)) || { morceaux: [] }).morceaux.find(m => m.id === i);
@@ -427,8 +433,8 @@ async function prendreSons(id) {
   try { const r = await fetch("~nova/dates/ecoute/" + id, { cache: "no-store" }); if (!r.ok) throw 0; EC.L.set(id, await r.json()); if (ouvert === id + "/ecoute") dessiner(true); }
   catch (x) { setTimeout(() => { EC["p" + id] = false; if (ouvert.slice(0, 8) === id) prendreSons(id); }, 3000); }
 }
-function lecteur(u) {   // un élément par morceau préparé ; seul AU a le droit de jouer
-  const a = new Audio(); a.preload = "auto"; a.src = u; const moi = f => () => { if (a === AU && son) f(); };
+function lecteur(u, db = 0) {   // un élément par morceau préparé ; seul AU a le droit de jouer
+  const a = new Audio(); a.preload = "auto"; a.db = db; regler(a); a.src = u; const moi = f => () => { if (a === AU && son) f(); };
   a.addEventListener("playing", () => { if (a !== AU || !son) return a.pause(); if (a.paused) return; if (son.etat === "charge" && !son.bis) son.mot = ""; etatSon("joue"); });
   a.addEventListener("waiting", moi(() => { if (son.etat === "joue" && !a.paused) etatSon("charge"); }));
   a.addEventListener("loadedmetadata", moi(() => { if (son.vers != null) { a.currentTime = Math.min(son.vers, duree() - .2); son.vers = null; } barre(); }));
@@ -440,7 +446,7 @@ function jeterSon(a) { a.pause(); a.removeAttribute("src"); a.load(); }
 function preparer(m) {
   if (!m || son && son.id === m.id) return; const u = adr(m); if (!u) return; let a = PRE.get(u);
   if (a) { PRE.delete(u); PRE.set(u, a); return; }
-  PRE.set(u, lecteur(u)); while (PRE.size > 9) { const [k, v] = PRE.entries().next().value; PRE.delete(k); jeterSon(v); }
+  PRE.set(u, lecteur(u, m.db)); while (PRE.size > 9) { const [k, v] = PRE.entries().next().value; PRE.delete(k); jeterSon(v); }
 }
 function voisins() {
   if (!EC.vue || !navigator.onLine) return; const v = [...M.querySelectorAll(".son:not([hidden])")], vis = v.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 60 && r.top < innerHeight; });
@@ -451,32 +457,39 @@ const passagesDe = (d, m) => { const c = (d.passages || {})[m.id] || {}; return 
 function rangee(m) {
   return `<article class="son" data-s="${m.id}"><div class="un"><button class="po" data-a="son.jouer" data-id="${m.id}" tabindex="-1" aria-hidden="true"><img src="${h(m.img)}" alt="" loading="lazy" decoding="async"></button>
   <button class="ti" data-a="son.copier" data-id="${m.id}" aria-label="Copier le titre"><b>${h(m.titre)}</b><span>${h(m.artiste)}</span>${m.acheter ? '<span class="tag">à acheter, extrait seul</span>' : ""}</button><button class="jo" data-a="son.jouer" data-id="${m.id}" aria-label="Écouter ${h(m.titre)}">${PL}</button></div><div class="pas" ${m.ici ? "" : "hidden"}></div>
-  <div class="av">${[["oui", "Oui"], ["bof", "Bof"], ["non", "Non"]].map(([v, t]) => `<button class="${v}" data-a="son.avis" data-v="${v}" data-id="${m.id}">${t}</button>`).join("")}<button class="nt" data-a="son.note" data-id="${m.id}">Note</button></div></article>`;
+  <div class="av">${[["oui", "Oui"], ["bof", "Bof"], ["non", "Non"]].map(([v, t]) => `<button class="${v}" data-a="son.avis" data-v="${v}" data-id="${m.id}">${t}</button>`).join("")}</div>
+  <div class="no" role="group" aria-label="Note sur 10">${Array.from({ length: 10 }, (_, k) => `<button data-a="son.n" data-id="${m.id}" data-v="${k + 1}" aria-label="${k + 1} sur 10">${k + 1}</button>`).join("")}</div></article>`;
 }
 function ecouter(d) {
-  const E = EC.L.get(d.id), tete = '<div class="tete"><button class="rond" data-a="retour" aria-label="Retour"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><h1 style="font-size:23px">Écouter et choisir</h1><p id="ec-n"></p></div></div>';
-  if (!E) { M.innerHTML = tete + '<p class="vide">Un instant…</p>'; EC.vue = ""; return; }
+  const E = EC.L.get(d.id), tete = '<div class="tete"><button class="rond" data-a="retour" aria-label="Retour"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><h1 style="font-size:20px">Écouter et choisir</h1><p id="ec-n"></p></div>', vol = `<div class="vol" id="vol"><button data-a="son.couper"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h4l5 4.5v-14l-5 4.5z" fill="currentColor"/><path class="ondes" d="M16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/><path class="croix" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button><input type="range" min="0" max="100" step="1" aria-label="Volume de tous les morceaux"></div>`;
+  if (!E) { M.innerHTML = tete + '</div><p class="vide">Un instant…</p>'; EC.vue = ""; return; }
   if (EC.vue !== d.id || !document.getElementById("ec")) {
     EC.vue = d.id; EC.filtre = null; let mo = "";
-    M.innerHTML = `<div id="ec"><div class="ec-haut">${tete}<button class="filtre" data-a="son.filtre"></button>${lireBr("aide") ? "" : '<button class="aide" data-a="son.aide"><span><b>≈</b> estimé. Pas au bon endroit ? Appui long dessus pendant que ça joue.</span><i>✕</i></button>'}</div>`
+    M.innerHTML = `<div id="ec"><div class="ec-haut">${tete}<button class="filtre" data-a="son.filtre"></button></div>${vol}${lireBr("aide") ? "" : '<button class="aide" data-a="son.aide"><span><b>≈</b> estimé. Pas au bon endroit ? Appui long dessus pendant que ça joue.</span><i>✕</i></button>'}</div>`
       + E.morceaux.map(m => (m.moment !== mo ? `<h2 class="mom" data-mom="${h(mo = m.moment)}">${h(m.moment)} <span>${h((E.moments || {})[m.moment] || "")}</span></h2>` : "") + rangee(m)).join("") + '<p class="vide" id="ec-fini" hidden>Tout est noté.</p></div>';
-    const v = EC.vers && [...M.querySelectorAll(".mom")].find(x => x.dataset.mom === EC.vers); EC.vers = ""; majSons(d); if (v) v.scrollIntoView(); else scrollTo(0, 0); setTimeout(voisins, 60); return;
+    const v = EC.vers && [...M.querySelectorAll(".mom")].find(x => x.dataset.mom === EC.vers); EC.vers = ""; dessinerVol(); majSons(d); if (v) v.scrollIntoView(); else scrollTo(0, 0); setTimeout(voisins, 60); return;
   }
   majSons(d);
 }
+function dessinerVol() {
+  const z = document.getElementById("vol"); if (!z) return; const p = Math.round(VOL.v * 100), i = z.querySelector("input"), b = z.querySelector("button"), c = VOL.coupe || !p;
+  z.classList.toggle("coupe", c); if (+i.value !== p) i.value = p; i.style.setProperty("--v", p + "%"); i.setAttribute("aria-valuetext", c ? "coupé" : p + " %"); b.setAttribute("aria-label", c ? "Remettre le son" : "Couper le son"); b.setAttribute("aria-pressed", c);
+}
+function volume(v, coupe, garder) {
+  VOL.v = v; VOL.coupe = coupe; if (AU) regler(AU); PRE.forEach(regler); dessinerVol(); if (!garder) return; const s = v + "-" + +coupe;
+  try { localStorage.setItem("nova-volume", s); } catch (x) {} try { document.cookie = "nova_volume=" + s + ";path=/;max-age=31536000;SameSite=Strict"; } catch (x) {}   // cookie : le port du PC change, pas lui
+}
+for (const t of ["input", "change"]) M.addEventListener(t, e => { if (e.target.closest("#vol")) { e.stopPropagation(); volume(+e.target.value / 100, false, t === "change"); } });
 function majSons(d) {
   const A = d.avis || {}, n = notes(d), t = d.ecoute.length, vus = new Set();
   document.getElementById("ec-n").innerHTML = `<b>${n} sur ${t}</b> notés`;
-  const f = M.querySelector(".filtre"); f.className = "filtre " + (EC.filtre ? "on" : ""); f.textContent = EC.filtre ? "Voir tout" : `Pas encore notés (${t - n})`; f.setAttribute("aria-pressed", !!EC.filtre);
+  const f = M.querySelector(".filtre"); f.className = "filtre " + (EC.filtre ? "on" : ""); f.textContent = EC.filtre ? "Voir tout" : `À noter (${t - n})`; f.setAttribute("aria-pressed", !!EC.filtre);
   for (const e of M.querySelectorAll(".son")) {
     const i = +e.dataset.s, a = A[i] || {}, m = morceau(i);
     e.hidden = !!EC.filtre && !EC.filtre.has(i); if (!e.hidden) vus.add(m.moment);
     const p = passagesDe(d, m).map(([k, s, est]) => `<button data-a="son.passage" data-id="${i}" data-k="${k}" data-t="${s}">${est ? "≈ " : ""}${NOMP[k]}</button>`).join(""), z = e.querySelector(".pas"); if (z.dataset.h !== p) { z.innerHTML = p; z.dataset.h = p; }
     for (const b of e.querySelectorAll(".av [data-v]")) { b.classList.toggle("on", a.v === b.dataset.v); b.setAttribute("aria-pressed", a.v === b.dataset.v); }
-    const nt = e.querySelector(".nt"); nt.classList.toggle("on", !!a.n); nt.textContent = a.n ? a.n + "/10" : "Note";
-    let no = e.querySelector(".no");
-    if (EC.deplie === i && !no) { no = document.createElement("div"); no.className = "no"; no.innerHTML = Array.from({ length: 10 }, (_, k) => `<button data-a="son.n" data-id="${i}" data-v="${k + 1}">${k + 1}</button>`).join(""); e.append(no); }
-    if (no) { if (EC.deplie !== i) no.remove(); else for (const b of no.children) b.className = +b.dataset.v === a.n ? "on" : ""; }
+    for (const b of e.querySelector(".no").children) { b.className = +b.dataset.v === a.n ? "on" : ""; b.setAttribute("aria-pressed", +b.dataset.v === a.n); }
   }
   for (const x of M.querySelectorAll(".mom")) x.hidden = !vus.has(x.dataset.mom);
   document.getElementById("ec-fini").hidden = vus.size > 0;
@@ -503,8 +516,8 @@ function lancer(i, t0 = null, bis = false) {
   if (AU) { jeterSon(AU); AU = null; } for (const a of PRE.values()) a.pause();
   glisse = false; son = { id: i, etat: "charge", mot: bis ? "Extrait de 30 secondes" : "", bis, vers: null };
   if (!u) return mort();
-  AU = PRE.get(u) || lecteur(u); PRE.delete(u);
-  if (AU.error) { const a = AU; AU = null; jeterSon(a); AU = lecteur(u); }
+  const db = bis ? 0 : m.db; AU = PRE.get(u) || lecteur(u, db); PRE.delete(u);
+  if (AU.error) { const a = AU; AU = null; jeterSon(a); AU = lecteur(u, db); }
   if (t0) allerA(t0); etatSon("charge");
   AU.play().catch(x => { if (t === jeton && x.name === "NotAllowedError") etatSon("pause"); });   // une demande périmée ne fait rien
   attendre(t);
@@ -555,8 +568,8 @@ function gesteSon(a, b, d) {
   else if (a === "son.passage") passage(i, +b.dataset.t);
   else if (a === "son.copier") { const m = morceau(i); copier(m.artiste + " - " + m.titre, "Titre copié"); }
   else if (a === "son.avis") faire({ genre: a, date: d.id, id: i, v: x.v === b.dataset.v ? "" : b.dataset.v });
-  else if (a === "son.note") { EC.deplie = EC.deplie === i ? 0 : i; majSons(d); }
-  else if (a === "son.n") { const n = +b.dataset.v; EC.deplie = 0; faire({ genre: "son.avis", date: d.id, id: i, n: x.n === n ? null : n }); }
+  else if (a === "son.couper") volume(VOL.v || .7, !(VOL.coupe || !VOL.v), true);
+  else if (a === "son.n") { const n = +b.dataset.v; faire({ genre: "son.avis", date: d.id, id: i, n: x.n === n ? null : n }); }
   else if (a === "son.aide") { ecrireBr("aide", "vue"); b.remove(); }
   else if (a === "son.filtre") { EC.filtre = EC.filtre ? null : new Set(d.ecoute.filter(k => !(d.avis || {})[k])); majSons(d); scrollTo(0, 0); setTimeout(voisins, 80); }
 }
