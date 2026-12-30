@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="nova-version" content="a4f346685bdc42c3">
+<meta name="nova-version" content="6421ab0cdd547a85">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <!-- COQUILLE (A) : appli plein écran (manifest, icônes, service worker, jeton -> cookie : voir appli.js) -->
 <meta name="theme-color" content="#02030a">
@@ -3439,6 +3439,16 @@ function chronoDebut() {
   maj(); chronoT = setInterval(maj, 500);
 }
 function chronoFin(garderChrono) { if (garderChrono) return; clearInterval(chronoT); chronoT = 0; const el = document.getElementById("chrono"); if (el) el.style.display = "none"; }
+// 2026-12-30 MICRO PRIS PAR UN APPEL : pendant un appel (Discord…), Android ouvre bien le micro mais ne donne que des zéros, sans aucune
+// erreur : la dictée partait vide et Nova restait muette. 2 s de vide d'affilée = on le dit, avec « Écrire » à portée.
+function avisMicroPris(jeter) {
+  if (document.getElementById("micPris")) return;
+  avisMicro = false;
+  avis('🎙️ Je n\'entends rien : ton micro est sûrement pris par ton appel. Écris-moi.<br><button type="button" id="micPris" style="margin-top:9px;font:inherit;font-weight:600;padding:10px 18px;border-radius:999px;border:1px solid rgba(255,201,138,.45);background:rgba(255,201,138,.14);color:#fff3df">Écrire</button>');
+  document.getElementById("micPris").onclick = ev => { ev.stopPropagation(); jeter(); avis(""); ouvrirSaisie(); };
+  vib([8, 40, 8]);
+}
+function finMicroPris() { if (document.getElementById("micPris")) avis(""); }
 async function ecouterPC(id, utt = null, calme = false) {
   if (!window.MediaRecorder && SR) { return ecouterTelephone(id); }
   const manuel = ptt || !mainsLibres;
@@ -3510,6 +3520,7 @@ async function ecouterPC(id, utt = null, calme = false) {
   };
   const piste = flux.getAudioTracks()[0];
   let dernierReveil = 0;
+  let videDepuis = 0, sonRecu = !!utt;   // 2026-12-30 micro pris par un appel
   const minut = setInterval(() => {
     const now = Date.now();
     // 2026-12-06 : contexte audio suspendu (écran, appel, autre appli) = l'analyseur rend un son figé : on le relance, au plus 1 fois/s ;
@@ -3518,6 +3529,11 @@ async function ecouterPC(id, utt = null, calme = false) {
     if (!piste || piste.readyState === "ended" || !piste.enabled || piste.muted) buf.fill(0); else an.getFloatTimeDomainData(buf);
     const r = det.trame(buf, sr, now);
     if (mesure) mesure.trame(buf, sr, r);
+    if (r.e !== null) { videDepuis = 0; sonRecu = true; finMicroPris(); }
+    else if (r.muet && piste && piste.enabled && micCtx && micCtx.state === "running") {
+      if (!videDepuis) videDepuis = now;
+      else if (now - videDepuis > 2000) avisMicroPris(() => { if (!sonRecu && enreg && id === ecouteId) { enreg.annuler(true); enreg = null; ecouteFinir = null; } });   // rien entendu du tout : rien à envoyer
+    } else videDepuis = 0;
     if (typeof r.fond === "number" && r.e !== null) { dernierFond = r.fond; dernierFondT = now; }
     niveauMicro = r.niveau;
     if (r.parle) { dernierFort = r.derniereVoix || now; fortTotal = Math.max(fortTotal, r.voixMs); if (!parle) { parle = true; fortDepuis = r.debut || now; if (!manuel && mainsLibres && !chronoT) chronoDebut(); } }
